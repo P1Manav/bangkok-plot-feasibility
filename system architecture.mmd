@@ -1,0 +1,78 @@
+flowchart TB
+
+  subgraph OFFLINE["OFFLINE - research and data pipeline (dev machine, free tools only)"]
+    direction TB
+    SRC["Primary sources: BMA / DPT zoning map and tables, Building Control Act, Ministerial Regulations (Thai PDFs)"]
+    OCR["pdftotext or Tesseract OCR (tha+eng)"]
+    LLM["Ollama local LLM: Qwen2.5 or Typhoon. Thai to English draft translation and rule extraction"]
+    HUM["Human verification against source text. Every rule tagged verified or unverified with citation"]
+    RULES["Rules packs (JSON + schema): plan2013.json (default), plan4thDraft.json (swappable)"]
+    OVP["Overpass API extract (OSM): buildings, roads, landuse for study area"]
+    PREP["prep script (Node): reproject, simplify, estimate heights and road widths, flag estimates"]
+    DATA["Static assets: site.geojson, roads.geojson, zone.geojson (hand-digitised study area)"]
+    SRC --> OCR --> LLM --> HUM --> RULES
+    OVP --> PREP --> DATA
+  end
+
+  subgraph CLIENT["BROWSER APP - static, no backend, no API keys"]
+    direction TB
+
+    subgraph UI["UI layer - React + TypeScript + Vite"]
+      MAP["MapLibre GL map: OpenFreeMap basemap, 3D context buildings, roads"]
+      DRAW["terra-draw: draw and edit plot polygon, vertex drag"]
+      EDGE["Edge editor: mark each plot edge as road or neighbour, set road width per edge"]
+      CTRL["Controls: building type, rules pack toggle, FAR bonus toggles, rule layer toggles"]
+      CHECK["Panels: rules applied, metrics, pass/fail checklist, per-floor GFA table"]
+      TABS["Concept switcher: Design A, Design B, optional C"]
+    end
+
+    STORE["State store (Zustand): plot, edges, roadWidths, buildingType, rulesPack, bonuses, selectedDesign"]
+
+    subgraph WORKER["Web Worker (Comlink) - all geometry off main thread"]
+      direction TB
+      VAL["1 Validate and repair polygon: self-intersection, winding, min area"]
+      PROJ["2 Project to local metric CRS (proj4, UTM 47N) so areas and distances are real metres"]
+      RES["3 Rule resolver: zone lookup, rules pack, road-width gates (10m cap, 6m access, large-building), bonus FAR"]
+      SET["4 Setback layer: subtract per-edge inward quads from plot"]
+      HGT["5 Height-plane layer: per road edge, subtract region where h over 2 exceeds distance to opposite road boundary"]
+      CAP["6 Height caps: 23m rule, zone max height"]
+      SLC["7 Floor slicing: footprint polygon per level, stepped volume"]
+      FAR["8 FAR budget: cumulative GFA, truncate mass from ground up at budget"]
+      OSRC["9 OSR check: open space versus total floor area, verify definition"]
+      GEN["10 Concept generators: Slab or bar, Podium + tower, optional Courtyard"]
+      MET["11 Metrics and checklist: FAR, OSR, height, setbacks, access, floor sum reconciliation"]
+      OUT["12 Unproject to GeoJSON: envelope slices, designs, ghost layers per rule"]
+      VAL --> PROJ --> RES --> SET --> HGT --> CAP --> SLC --> FAR --> OSRC --> GEN --> MET --> OUT
+    end
+
+    RENDER["MapLibre fill-extrusion layers: plot, rule ghost layers, allowed envelope, selected concept"]
+  end
+
+  subgraph QA["QUALITY - automated"]
+    UNIT["Vitest: fixture plots (rect, L, triangle, sliver, concave courtyard, corner, narrow soi, too small)"]
+    INV["Invariants: sum of floors = GFA, GFA at most FAR x area, design inside envelope, envelope inside plot"]
+    E2E["Playwright: draw plot, change road width, toggle type, assert live update and no reload"]
+    PERF["Perf budget: edit to render under 50 ms typical, 60 fps vertex drag"]
+  end
+
+  subgraph SHIP["DELIVERY - free hosting"]
+    GH["GitHub repo: README, DECISIONS.md, KNOWN_ISSUES.md, rules sources"]
+    HOST["Static hosting: Vercel or Netlify or GitHub Pages, public link, no sign-in"]
+    DOC["Submission doc: live link, repo, one-pager, transcripts, setup answers, best project, about"]
+  end
+
+  RULES --> RES
+  DATA --> MAP
+  DATA --> RES
+  MAP --> DRAW --> STORE
+  EDGE --> STORE
+  CTRL --> STORE
+  TABS --> STORE
+  STORE -->|"debounced messages"| VAL
+  OUT --> RENDER --> MAP
+  OUT --> CHECK
+  UNIT --> VAL
+  INV --> MET
+  E2E --> CLIENT
+  PERF --> WORKER
+  CLIENT --> GH --> HOST --> DOC

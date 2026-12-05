@@ -1,0 +1,503 @@
+{
+  "schemaVersion": "1.0.0",
+  "packId": "plan2013",
+  "name": "Bangkok Comprehensive Plan B.E. 2556 (2013)",
+  "legalStatus": "enacted",
+  "effectiveYearBE": 2556,
+  "zone": {
+    "code": "ย.7-21",
+    "category": "ย.7",
+    "colorName": "Orange (Medium-Density Residential)",
+    "colorHex": "#F97316",
+    "district": "Phra Khanong, Bangkok",
+    "studyCorridor": "Sukhumvit Rd (East side, Soi 81 – Soi 101/1, BTS Bang Chak – Punnawithi)",
+    "boundarySummary": "North: Khlong Toei–Phra Khanong border, Soi Sukhumvit 52, Soi Sukhumvit 81; East: Khlong Bang Nang Chin, Khlong Bang O, Soi Wachiratham Sathit 5; South: Soi Sukhumvit 101/1 & Khlong Bang O; West: Chalerm Maha Nakhon Expressway.",
+    "source": {
+      "document": "Bangkok Comprehensive Plan Ministerial Regulation B.E. 2556 (กฎกระทรวงให้ใช้บังคับผังเมืองรวมกรุงเทพมหานคร พ.ศ. ๒๕๕๖)",
+      "clause": "ข้อ ๑๔ และรายการประกอบแผนผัง ย.๗-๒๑",
+      "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 55 / Royal Gazette Vol. 130 Pt. 41 Kor)"
+    }
+  },
+  "buildingTypes": [
+    {
+      "id": "condo",
+      "label": "Condominium / Multi-Family Residential",
+      "thaiLegalTerm": "อาคารอยู่อาศัยรวม / อาคารชุด",
+      "floorToFloorMeters": {
+        "id": "floorToFloorMeters",
+        "label": "Assumed typical floor-to-floor height",
+        "value": 3.2,
+        "unit": "m",
+        "source": {
+          "document": "Architectural feasibility standard (statutes regulate 2.6 m min clear ceiling under MR 55 ข้อ 21, not floor-to-floor)",
+          "clause": "Design assumption (ref. MR 55 ข้อ 21)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf"
+        },
+        "status": "unverified",
+        "notes": "Typical Bangkok residential condo slab-to-slab height; not fixed by statute."
+      },
+      "farApplies": true,
+      "osrApplies": true
+    }
+  ],
+  "rules": {
+    "farBase": {
+      "id": "farBase",
+      "label": "Maximum Base FAR (Zone ย.7)",
+      "value": 5.0,
+      "unit": "ratio",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๑๔ วรรคสาม (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 30)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๕ : ๑"
+    },
+    "bcaMaxFarCap": {
+      "id": "bcaMaxFarCap",
+      "label": "National High-Rise / Extra-Large Max FAR Cap",
+      "value": 10.0,
+      "unit": "ratio",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๕",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "อัตราส่วนพื้นที่อาคารรวมกันทุกชั้นของอาคารทุกหลังต่อพื้นที่ดิน... ไม่เกิน 10 ต่อ 1"
+    },
+    "osrMinPercent": {
+      "id": "osrMinPercent",
+      "label": "Minimum OSR (% of Total Floor Area)",
+      "value": 6.0,
+      "unit": "% of GFA",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๑๔ วรรคสาม (๒)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 30)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละหก"
+    },
+    "osrDenominator": {
+      "id": "osrDenominator",
+      "label": "OSR Denominator Definition",
+      "value": "total_floor_area",
+      "unit": "definition",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๔",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "อัตราส่วนของที่ว่างอันปราศจากสิ่งปกคลุมของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคารต่อพื้นที่อาคารรวมทุกชั้นของอาคารทุกหลัง"
+    },
+    "osrPermeableMinPercent": {
+      "id": "osrPermeableMinPercent",
+      "label": "Minimum Permeable / Tree-Planting Share of Open Space",
+      "value": 50,
+      "unit": "% of required OSR",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๑๔ วรรคสาม (๒)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 30)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "และให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง"
+    },
+    "bcaOpenSpaceMinPercentGeneral": {
+      "id": "bcaOpenSpaceMinPercentGeneral",
+      "label": "BMA Minimum Uncovered Open Space (General Residential)",
+      "value": 30,
+      "unit": "% of plot area",
+      "source": {
+        "document": "BMA Building Control Ordinance B.E. 2544 (cf. MR 55 ข้อ 33 uses 30% of max floor)",
+        "clause": "ข้อ ๕๒ (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 15)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "อาคารอยู่อาศัย ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ที่ดิน"
+    },
+    "bcaOpenSpaceMinPercentHighRise": {
+      "id": "bcaOpenSpaceMinPercentHighRise",
+      "label": "Minimum Uncovered Open Space (High-Rise / Extra-Large Residential)",
+      "value": 30,
+      "unit": "% of plot area",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๖ (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร"
+    },
+    "highRiseHeightThresholdM": {
+      "id": "highRiseHeightThresholdM",
+      "label": "High-Rise Building Height Threshold",
+      "value": 23.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535)",
+        "clause": "ข้อ ๑",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 1)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "“อาคารสูง” หมายความว่า อาคารที่บุคคลอาจเข้าอยู่หรือเข้าใช้สอยได้โดยมีความสูงตั้งแต่ 23.00 เมตรขึ้นไป"
+    },
+    "extraLargeGfaThresholdSqm": {
+      "id": "extraLargeGfaThresholdSqm",
+      "label": "Extra-Large Building GFA Threshold",
+      "value": 10000,
+      "unit": "m2",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535)",
+        "clause": "ข้อ ๑",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 1)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "“อาคารขนาดใหญ่พิเศษ” ... มีพื้นที่รวมกันทุกชั้นหรือชั้นหนึ่งชั้นใดในหลังเดียวกันตั้งแต่ 10,000 ตารางเมตรขึ้นไป"
+    },
+    "highRiseUnder30000MinRoadWidthM": {
+      "id": "highRiseUnder30000MinRoadWidthM",
+      "label": "Min Road Width for High-Rise / Extra-Large <= 30,000 m2",
+      "value": 10.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๒ วรรคหนึ่ง",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "ไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร"
+    },
+    "highRiseOver30000MinRoadWidthM": {
+      "id": "highRiseOver30000MinRoadWidthM",
+      "label": "Min Road Width for High-Rise / Extra-Large > 30,000 m2",
+      "value": 18.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๒ วรรคสอง",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "มากกว่า 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 18.00 เมตร"
+    },
+    "highRiseMinFrontageAndAccessM": {
+      "id": "highRiseMinFrontageAndAccessM",
+      "label": "Min Road Frontage & Fire Access Width (High-Rise / Extra-Large)",
+      "value": 12.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๒ วรรคสาม",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified"
+    },
+    "highRisePerimeterFireRoadM": {
+      "id": "highRisePerimeterFireRoadM",
+      "label": "Fire Truck Perimeter Road Width (High-Rise / Extra-Large)",
+      "value": 6.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๓",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "ต้องจัดให้มีถนนที่มีผิวการจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ปราศจากสิ่งปกคลุมโดยรอบอาคาร"
+    },
+    "condoOver10000MinRoadWidthM": {
+      "id": "condoOver10000MinRoadWidthM",
+      "label": "Zone ย.7 Min Road Width for Condo > 10,000 m2 (outside transit radius)",
+      "value": 30.0,
+      "unit": "m",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๑๔ (๑๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 27)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "การอยู่อาศัยประเภทอาคารอยู่อาศัยรวมที่มีพื้นที่อาคารรวมเกิน ๑๐,๐๐๐ ตารางเมตร เว้นแต่ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๓๐ เมตร หรือตั้งอยู่ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน"
+    },
+    "condoOver10000TransitRadiusM": {
+      "id": "condoOver10000TransitRadiusM",
+      "label": "Zone ย.7 Transit Exemption Radius for Condo > 10,000 m2",
+      "value": 500,
+      "unit": "m",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๑๔ (๑๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 27)"
+      },
+      "status": "verified"
+    },
+    "roadSetbackUnder6mRoadLowM": {
+      "id": "roadSetbackUnder6mRoadLowM",
+      "label": "Road Setback from Centerline (Road < 6 m, Building <= 8 m / <= 2F)",
+      "value": 3.0,
+      "unit": "m from centerline",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๔๑ วรรคหนึ่ง",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
+      },
+      "status": "verified"
+    },
+    "roadSetbackUnder10mRoadTallCenterlineM": {
+      "id": "roadSetbackUnder10mRoadTallCenterlineM",
+      "label": "Road Setback from Centerline (Road < 10 m, Building > 8 m or > 2F)",
+      "value": 6.0,
+      "unit": "m from centerline",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543) & BMA Ordinance B.E. 2544",
+        "clause": "MR 55 ข้อ ๔๑ (๑) / BMA 2544 ข้อ ๕๐ (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
+      },
+      "status": "verified"
+    },
+    "roadSetback10to20mRoadFraction": {
+      "id": "roadSetback10to20mRoadFraction",
+      "label": "Road Setback Fraction (Road 10–20 m, from road boundary)",
+      "value": 0.1,
+      "unit": "x road_width",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543) & BMA Ordinance B.E. 2544",
+        "clause": "MR 55 ข้อ ๔๑ (๒) / BMA 2544 ข้อ ๕๐ (๒)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
+      },
+      "status": "verified"
+    },
+    "roadSetbackOver20mRoadM": {
+      "id": "roadSetbackOver20mRoadM",
+      "label": "Road Setback (Road > 20 m, from road boundary)",
+      "value": 2.0,
+      "unit": "m from road boundary",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543) & BMA Ordinance B.E. 2544",
+        "clause": "MR 55 ข้อ ๔๑ (๓) / BMA 2544 ข้อ ๕๐ (๓)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
+      },
+      "status": "verified"
+    },
+    "neighbourSetbackUpTo9mM": {
+      "id": "neighbourSetbackUpTo9mM",
+      "label": "Neighbour Setback with Openings (Height <= 9 m)",
+      "value": 2.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543) & BMA Ordinance B.E. 2544",
+        "clause": "MR 55 ข้อ ๕๐ (๑) / BMA 2544 ข้อ ๕๔",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 11)"
+      },
+      "status": "verified"
+    },
+    "neighbourSetback9to23mM": {
+      "id": "neighbourSetback9to23mM",
+      "label": "Neighbour Setback with Openings (Height > 9 m and < 23 m)",
+      "value": 3.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543) & BMA Ordinance B.E. 2544",
+        "clause": "MR 55 ข้อ ๕๐ (๒) / BMA 2544 ข้อ ๕๔",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 11)"
+      },
+      "status": "verified"
+    },
+    "highRiseAllSidesSetbackM": {
+      "id": "highRiseAllSidesSetbackM",
+      "label": "All-Sides Setback for High-Rise (>= 23 m) or Extra-Large (>= 10,000 m2)",
+      "value": 6.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 33 (B.E. 2535, amended No. 50 B.E. 2540)",
+        "clause": "ข้อ ๔",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "ส่วนที่เป็นขอบเขตนอกสุดของอาคารสูงหรืออาคารขนาดใหญ่พิเศษ... ต้องห่างจากเขตที่ดินของผู้อื่นหรือถนนสาธารณะไม่น้อยกว่า 6.00 เมตร"
+    },
+    "heightPlaneSlopeFactor": {
+      "id": "heightPlaneSlopeFactor",
+      "label": "Height-Plane Slope (h <= 2 x distance to opposite road boundary)",
+      "value": 2.0,
+      "unit": "ratio",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๔๔",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
+      },
+      "status": "verified",
+      "thaiExcerpt": "ความสูงของอาคารไม่ว่าจากจุดหนึ่งจุดใด ต้องไม่เกินสองเท่าของระยะราบ วัดจากจุดนั้นไปตั้งฉากกับแนวเขตด้านตรงข้ามของถนนสาธารณะที่อยู่ใกล้อาคารนั้นที่สุด"
+    },
+    "cornerUnequalRoadMaxNarrowLengthM": {
+      "id": "cornerUnequalRoadMaxNarrowLengthM",
+      "label": "Corner Unequal-Road Rule: Max Length Along Narrower Road Using Wider Plane",
+      "value": 60.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๔๖",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 10)"
+      },
+      "status": "verified"
+    },
+    "unequalFlankingMaxDistanceM": {
+      "id": "unequalFlankingMaxDistanceM",
+      "label": "Flanking Unequal-Roads Rule: Max Road Separation & Width Along Wider Road",
+      "value": 60.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๔๕",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 10)"
+      },
+      "status": "verified"
+    },
+    "bonusPublicBenefitCapPercent": {
+      "id": "bonusPublicBenefitCapPercent",
+      "label": "Combined Public-Benefit FAR Bonus Cap",
+      "value": 20,
+      "unit": "% of base FAR",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๕๗",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 79)"
+      },
+      "status": "verified"
+    },
+    "bonusCombinedTotalCapPercent": {
+      "id": "bonusCombinedTotalCapPercent",
+      "label": "Overall Maximum FAR Bonus Cap (all measures combined)",
+      "value": 20,
+      "unit": "% of base FAR",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๕๗",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 79)"
+      },
+      "status": "verified"
+    },
+    "parkingUnitThresholdSqm": {
+      "id": "parkingUnitThresholdSqm",
+      "label": "Condo Unit Area Triggering 1 Space / Unit",
+      "value": 60,
+      "unit": "m2 per unit",
+      "source": {
+        "document": "BMA Building Control Ordinance B.E. 2544",
+        "clause": "ข้อ ๘๓ (๓) และ ข้อ ๘๔ (๓)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27–28)"
+      },
+      "status": "verified"
+    },
+    "parkingLargeBuildingRatioSqm": {
+      "id": "parkingLargeBuildingRatioSqm",
+      "label": "Large Building Parking Floor-Area Ratio (1 space per N m2 GFA)",
+      "value": 120,
+      "unit": "m2 per space",
+      "source": {
+        "document": "BMA Building Control Ordinance B.E. 2544",
+        "clause": "ข้อ ๘๓ (๑๖) และ ข้อ ๘๔ (๑๖)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+      },
+      "status": "verified"
+    },
+    "enclosedParkingCountsTowardFar": {
+      "id": "enclosedParkingCountsTowardFar",
+      "label": "Enclosed / Basement Parking Counts Toward FAR",
+      "value": true,
+      "unit": "boolean",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556 (all-floors GFA; only Clause 54 bonus public parking exempt)",
+        "clause": "ข้อ ๔ และ ข้อ ๕๔",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (pp. 2, 78)"
+      },
+      "status": "unverified",
+      "notes": "Conservative legal reading: Clause 4 sums all floors with no general parking exclusion; Clause 54 exempts bonus public transit parking only. Open-sided parking structures can vary in BMA review."
+    },
+    "assumedAvgCondoUnitSizeSqm": {
+      "id": "assumedAvgCondoUnitSizeSqm",
+      "label": "Assumed Typical Unit Size for Parking Sanity Check (<60 m2 vs >=60 m2)",
+      "value": 35,
+      "unit": "m2 per unit",
+      "source": {
+        "document": "Pre-architectural feasibility assumption (Bangkok BTS corridor 1-bed average)",
+        "clause": "Design assumption (BMA 2544 ข้อ 83(3) triggers 1/unit only when >= 60 m2)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified",
+      "notes": "Because 35 m2 < 60 m2, statutory minimum follows 1 space per 120 m2 GFA (Large Building rule)."
+    }
+  },
+  "bonuses": [
+    {
+      "id": "stormwater_retention",
+      "label": "On-site Stormwater Retention (>= 1 m3 per 50 m2 plot -> +5%, up to +20%)",
+      "value": 20,
+      "unit": "% max FAR bonus",
+      "category": "public_benefit",
+      "applicableToCondo": true,
+      "requiresTransitProximityM": null,
+      "condition": "Requires >= 4 m3 retention per 50 m2 plot for full +20% (5% per 1 m3/50 m2).",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๕๕",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 78)"
+      },
+      "status": "unverified",
+      "notes": "Conservative legal reading: Clause 4 sums all floors with no general parking exclusion; Clause 54 exempts bonus public transit parking only. Open-sided parking structures can vary in BMA review."
+    },
+    {
+      "id": "green_building_trees",
+      "label": "Green / Energy-Efficient Building (TREES Tier 1–4: +5% to +20%)",
+      "value": 20,
+      "unit": "% max FAR bonus",
+      "category": "public_benefit",
+      "applicableToCondo": true,
+      "requiresTransitProximityM": null,
+      "condition": "Certified by Thai Green Building Institute (Tier 1: +5%, Tier 2: +10%, Tier 3: +15%, Tier 4: +20%).",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๕๖",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 78)"
+      },
+      "status": "unverified",
+      "notes": "Conservative legal reading: Clause 4 sums all floors with no general parking exclusion; Clause 54 exempts bonus public transit parking only. Open-sided parking structures can vary in BMA review."
+    },
+    {
+      "id": "low_income_housing",
+      "label": "Low-Income / Below-Market Housing (>= 20% below market, up to +20%)",
+      "value": 20,
+      "unit": "% max FAR bonus",
+      "category": "public_benefit",
+      "applicableToCondo": true,
+      "requiresTransitProximityM": null,
+      "condition": "Extra GFA <= 4x affordable housing area provided within project.",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๕๒",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 77)"
+      },
+      "status": "unverified",
+      "notes": "Conservative legal reading: Clause 4 sums all floors with no general parking exclusion; Clause 54 exempts bonus public transit parking only. Open-sided parking structures can vary in BMA review."
+    },
+    {
+      "id": "public_park_plaza",
+      "label": "Public Open Space / Park (Ineligible in ย.7 & private condo)",
+      "value": 0,
+      "unit": "% FAR bonus",
+      "category": "public_benefit",
+      "applicableToCondo": false,
+      "requiresTransitProximityM": null,
+      "condition": "Clause 53 applies only to Zones ย.8–ย.10 and พ.2–พ.5, and only for Public Buildings (อาคารสาธารณะ).",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556",
+        "clause": "ข้อ ๕๓",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 77)"
+      },
+      "status": "verified"
+    }
+  ]
+}
