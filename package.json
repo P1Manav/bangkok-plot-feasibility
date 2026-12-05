@@ -27,6 +27,7 @@
   "devDependencies": {
     "@playwright/test": "^1.51.0",
     "@types/geojson": "^7946.0.16",
+    "@types/node": "^26.6.11",
     "@types/proj4": "^2.5.7",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",

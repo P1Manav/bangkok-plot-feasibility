@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest';
+import {
+  evaluateFeasibility,
+  type PlotEdgeInput,
+  type RulesPack,
+  type UtmPolygon,
+} from '../src/engine';
+import { differenceUtm } from '../src/engine/polygonOps';
+import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
+import plan2013Raw from '../rules/plan2013.json';
+import plan4thRaw from '../rules/plan4thDraft.json';
+
+const plan2013 = plan2013Raw as unknown as RulesPack;
+const plan4thDraft = plan4thRaw as unknown as RulesPack;
+
+// Anchor in Phra Khanong study area (near BTS Bang Chak)
+const ORIGIN_UTM: [number, number] = [673650, 1514920];
+
+function rectMeters(w: number, h: number, dx = 0, dy = 0): [number, number][] {
+  const pts: [number, number][] = [
+    [ORIGIN_UTM[0] + dx, ORIGIN_UTM[1] + dy],
+    [ORIGIN_UTM[0] + dx + w, ORIGIN_UTM[1] + dy],
+    [ORIGIN_UTM[0] + dx + w, ORIGIN_UTM[1] + dy + h],
+    [ORIGIN_UTM[0] + dx, ORIGIN_UTM[1] + dy + h],
+  ];
+  return pts.map(toLngLat);
+}
+
+function polyMeters(pts: Array<[number, number]>): [number, number][] {
+  return pts.map(([x, y]) => toLngLat([ORIGIN_UTM[0] + x, ORIGIN_UTM[1] + y]));
+}
+
+function assertEngineInvariants(res: ReturnType<typeof evaluateFeasibility>) {
+  expect(res.valid).toBe(true);
+  const plotPoly: UtmPolygon[] = [[res.edges.map((e) => e.startUtm)]];
+
+  // 1. Envelope strictly inside plot
+  for (const slice of res.allowedEnvelopeSlices) {
+    const outside = differenceUtm(slice.polygonsUtm, plotPoly);
+    expect(polygonsAreaUtm(outside)).toBeLessThan(0.5);
+  }
+
+  // 2. Envelope floor sum === envelopeCappedGfaSqm and <= maxAllowedGfaSqm
+  const envSum = res.allowedEnvelopeSlices.reduce((a, s) => a + s.footprintAreaSqm, 0);
+  expect(Math.abs(envSum - res.envelopeCappedGfaSqm)).toBeLessThan(0.1);
+  expect(res.envelopeCappedGfaSqm).toBeLessThanOrEqual(res.maxAllowedGfaSqm + 0.5);
+
+  // 3. Every available concept design satisfies invariants
+  const availConcepts = res.concepts.filter((c) => c.available);
+  expect(availConcepts.length).toBeGreaterThanOrEqual(2);
+
+  for (const c of availConcepts) {
+    const floorSum = c.slices.reduce((a, s) => a + s.footprintAreaSqm, 0);
+    expect(Math.abs(floorSum - c.totalGfaSqm)).toBeLessThan(0.1);
+    expect(c.totalGfaSqm).toBeLessThanOrEqual(res.effectiveFarCap * res.plotAreaSqm + 0.5);
+
+    // Every design slice strictly inside corresponding envelope slice
+    for (const slice of c.slices) {
+      const envSlice = res.allowedEnvelopeSlices.find((e) => e.floorNumber === slice.floorNumber);
+      expect(envSlice).toBeDefined();
+      if (envSlice) {
+        const spill = differenceUtm(slice.polygonsUtm, envSlice.polygonsUtm);
+        expect(polygonsAreaUtm(spill)).toBeLessThan(0.5);
+      }
+    }
+  }
+}
+
+describe('Bangkok Zoning Geometry Engine', () => {
+  it('1. Rectangle on 30 m road unlocks high-rise & >10,000 m² with passing concepts', () => {
+    const plot = rectMeters(50, 45); // 2,250 m2
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const res = evaluateFeasibility({
+      plotRingLngLat: plot,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.highRiseAllowed).toBe(true);
+    expect(res.over10000Allowed).toBe(true);
+    expect(res.envelopeMaxHeightM).toBeGreaterThan(23);
+    expect(res.concepts.some((c) => c.overallPass)).toBe(true);
+  });
+
+  it('2. L-shaped concave plot preserves true outline, produces Concept C courtyard/L-wing', () => {
+    const lShape = polyMeters([
+      [0, 0],
+      [60, 0],
+      [60, 25],
+      [28, 25],
+      [28, 55],
+      [0, 55],
+    ]);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+      { index: 4, role: 'neighbour', roadWidthM: 0 },
+      { index: 5, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const res = evaluateFeasibility({
+      plotRingLngLat: lShape,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.plotAreaSqm).toBeCloseTo(60 * 25 + 28 * 30, -1);
+    expect(res.concepts.find((c) => c.id === 'C')?.available).toBe(true);
+  });
+
+  it('3. Triangle plot handles acute corners without self-intersection', () => {
+    const tri = polyMeters([
+      [0, 0],
+      [70, 0],
+      [35, 55],
+    ]);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 16 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const res = evaluateFeasibility({
+      plotRingLngLat: tri,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.allowedEnvelopeSlices.length).toBeGreaterThan(2);
+  });
+
+  it('4. Sliver plot falls back safely when 6 m high-rise setback would wipe out core', () => {
+    // 10m x 55m = 550 m2 on a 30m road: 6m setbacks leave <0m width, so engine falls back to <23m regime (2m/3m)
+    const sliver = rectMeters(55, 11);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const res = evaluateFeasibility({
+      plotRingLngLat: sliver,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.envelopeMaxHeightM).toBeLessThan(23);
+  });
+
+  it('5. Concave U-courtyard plot remains valid and generates Courtyard design', () => {
+    const uShape = polyMeters([
+      [0, 0],
+      [70, 0],
+      [70, 50],
+      [50, 50],
+      [50, 22],
+      [20, 22],
+      [20, 50],
+      [0, 50],
+    ]);
+    const edges: PlotEdgeInput[] = Array.from({ length: 8 }, (_, idx) => ({
+      index: idx,
+      role: idx === 0 ? ('road' as const) : ('neighbour' as const),
+      roadWidthM: idx === 0 ? 30 : 0,
+    }));
+    const res = evaluateFeasibility({
+      plotRingLngLat: uShape,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.concepts.find((c) => c.id === 'C')?.available).toBe(true);
+  });
+
+  it('6. Corner plot with unequal roads (30 m + 6 m) applies MR55 Clause 46 wider-road height plane', () => {
+    const corner = rectMeters(45, 40);
+    const singleNarrowEdges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 6 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const cornerUnequalEdges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 6 },
+      { index: 1, role: 'road', roadWidthM: 30 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const narrowOnly = evaluateFeasibility({
+      plotRingLngLat: corner,
+      edges: singleNarrowEdges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    const cornerRes = evaluateFeasibility({
+      plotRingLngLat: corner,
+      edges: cornerUnequalEdges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(narrowOnly);
+    assertEngineInvariants(cornerRes);
+    expect(cornerRes.envelopeMaxHeightM).toBeGreaterThan(narrowOnly.envelopeMaxHeightM);
+    expect(
+      cornerRes.ghostLayers.height_plane.constraints.some((c) => c.clause.includes('45/46'))
+    ).toBe(true);
+  });
+
+  it('7 & 8. Monotonic road-width response: 6 m soi vs 12 m road vs 30 m road', () => {
+    // 1,400 m2 plot: max FAR GFA = 7,000 m2 (<10,000), so 12m road reaches >=23m via slender tower
+    const midPlot = rectMeters(40, 35);
+    const makeMidRes = (w: number) =>
+      evaluateFeasibility({
+        plotRingLngLat: midPlot,
+        edges: [
+          { index: 0, role: 'road', roadWidthM: w },
+          { index: 1, role: 'neighbour', roadWidthM: 0 },
+          { index: 2, role: 'neighbour', roadWidthM: 0 },
+          { index: 3, role: 'neighbour', roadWidthM: 0 },
+        ],
+        buildingTypeId: 'condo',
+        rulesPack: plan2013,
+        activeBonusIds: [],
+      });
+
+    const r6 = makeMidRes(6);
+    const r12 = makeMidRes(12);
+    assertEngineInvariants(r6);
+    assertEngineInvariants(r12);
+
+    // 6 m soi: strictly < 23 m & < 10,000 m2
+    expect(r6.highRiseAllowed).toBe(false);
+    expect(r6.envelopeMaxHeightM).toBeLessThan(23);
+    expect(r6.envelopeCappedGfaSqm).toBeLessThan(10000);
+
+    // 12 m road (outside 500 m BTS): high-rise >=23 m allowed, still <10,000 m2
+    expect(r12.highRiseAllowed).toBe(true);
+    expect(r12.over10000Allowed).toBe(false);
+    expect(r12.envelopeMaxHeightM).toBeGreaterThanOrEqual(23);
+
+    // Larger 2,750 m2 plot: 6 m soi caps <10,000 m2 while 30 m road unlocks >10,000 m2
+    const bigPlot = rectMeters(55, 50);
+    const makeBigRes = (w: number) =>
+      evaluateFeasibility({
+        plotRingLngLat: bigPlot,
+        edges: [
+          { index: 0, role: 'road', roadWidthM: w },
+          { index: 1, role: 'neighbour', roadWidthM: 0 },
+          { index: 2, role: 'neighbour', roadWidthM: 0 },
+          { index: 3, role: 'neighbour', roadWidthM: 0 },
+        ],
+        buildingTypeId: 'condo',
+        rulesPack: plan2013,
+        activeBonusIds: [],
+      });
+    const big6 = makeBigRes(6);
+    const big30 = makeBigRes(30);
+    assertEngineInvariants(big6);
+    assertEngineInvariants(big30);
+    expect(big6.envelopeCappedGfaSqm).toBeLessThan(10000);
+    expect(big30.over10000Allowed).toBe(true);
+    expect(big30.envelopeCappedGfaSqm).toBeGreaterThan(big6.envelopeCappedGfaSqm);
+  });
+
+  it('9. Too-small plot (< 25 m²) returns valid=false gracefully without throwing', () => {
+    const tiny = rectMeters(3, 4); // 12 m2
+    const res = evaluateFeasibility({
+      plotRingLngLat: tiny,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(res.valid).toBe(false);
+    expect(res.errorMessage).toBeDefined();
+  });
+
+  it('10. Self-intersecting bowtie plot is repaired and passes invariants', () => {
+    const bowtie = polyMeters([
+      [0, 0],
+      [50, 50],
+      [50, 0],
+      [0, 50],
+    ]);
+    const res = evaluateFeasibility({
+      plotRingLngLat: bowtie,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(res.repairedFromSelfIntersection).toBe(true);
+    assertEngineInvariants(res);
+  });
+
+  it('11. Rules pack switch (2013 -> 4th Draft + bonuses) updates FAR budget & OSR thresholds', () => {
+    const plot = rectMeters(50, 45);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const station = [toLngLat([ORIGIN_UTM[0] + 100, ORIGIN_UTM[1] + 50])]; // within 500 m
+
+    const r2013 = evaluateFeasibility({
+      plotRingLngLat: plot,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: ['stormwater_retention'],
+      stationsLngLat: station,
+    });
+    const rDraft4 = evaluateFeasibility({
+      plotRingLngLat: plot,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      activeBonusIds: ['tod_transit_500m', 'stormwater_retention'],
+      stationsLngLat: station,
+    });
+
+    assertEngineInvariants(r2013);
+    assertEngineInvariants(rDraft4);
+    expect(r2013.baseFar).toBe(5.0);
+    expect(r2013.bonusFarPercent).toBe(20);
+    expect(rDraft4.baseFar).toBe(5.5);
+    expect(rDraft4.bonusFarPercent).toBe(25); // capped by Clause 95 at 25%
+    expect(rDraft4.maxAllowedGfaSqm).toBeGreaterThan(r2013.maxAllowedGfaSqm);
+  });
+});

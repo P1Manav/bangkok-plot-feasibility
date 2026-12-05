@@ -1,0 +1,220 @@
+import type { Feature, Polygon } from 'geojson';
+
+export type VerificationStatus = 'verified' | 'unverified';
+export type EdgeRole = 'road' | 'neighbour';
+export type GhostStage = 'plot' | 'setbacks' | 'height_plane' | 'caps' | 'far_mass';
+
+export interface RuleSource {
+  document: string;
+  clause: string;
+  urlOrPage: string;
+}
+
+export interface RuleEntry<T = number | boolean | string | null> {
+  id: string;
+  label: string;
+  value: T;
+  unit: string;
+  source: RuleSource;
+  status: VerificationStatus;
+  thaiExcerpt?: string;
+  notes?: string;
+}
+
+export interface BonusRule extends RuleEntry<number> {
+  category: 'public_benefit' | 'tod' | 'tdr';
+  applicableToCondo: boolean;
+  requiresTransitProximityM: number | null;
+  condition?: string;
+}
+
+export interface BuildingTypeConfig {
+  id: string;
+  label: string;
+  thaiLegalTerm: string;
+  farApplies: boolean;
+  osrApplies: boolean;
+  floorToFloorMeters: RuleEntry<number>;
+}
+
+export interface RulesPack {
+  schemaVersion: string;
+  packId: 'plan2013' | 'plan4thDraft';
+  name: string;
+  legalStatus: 'enacted' | 'draft';
+  effectiveYearBE: number;
+  zone: {
+    code: string;
+    category: string;
+    colorName: string;
+    colorHex: string;
+    district: string;
+    studyCorridor: string;
+    boundarySummary: string;
+    source: RuleSource;
+  };
+  buildingTypes: BuildingTypeConfig[];
+  rules: {
+    farBase: RuleEntry<number>;
+    bcaMaxFarCap: RuleEntry<number>;
+    osrMinPercent: RuleEntry<number>;
+    osrDenominator: RuleEntry<string>;
+    osrPermeableMinPercent: RuleEntry<number>;
+    osrTreePlantingMinPercent?: RuleEntry<number>;
+    bcaOpenSpaceMinPercentGeneral: RuleEntry<number>;
+    bcaOpenSpaceMinPercentHighRise: RuleEntry<number>;
+    highRiseHeightThresholdM: RuleEntry<number>;
+    extraLargeGfaThresholdSqm: RuleEntry<number>;
+    highRiseUnder30000MinRoadWidthM: RuleEntry<number>;
+    highRiseOver30000MinRoadWidthM: RuleEntry<number>;
+    highRiseMinFrontageAndAccessM: RuleEntry<number>;
+    highRisePerimeterFireRoadM: RuleEntry<number>;
+    condoOver10000MinRoadWidthM: RuleEntry<number>;
+    condoOver10000TransitRadiusM: RuleEntry<number>;
+    condoOver10000InterchangeRadiusM?: RuleEntry<number>;
+    roadSetbackUnder6mRoadLowM: RuleEntry<number>;
+    roadSetbackUnder10mRoadTallCenterlineM: RuleEntry<number>;
+    roadSetback10to20mRoadFraction: RuleEntry<number>;
+    roadSetbackOver20mRoadM: RuleEntry<number>;
+    neighbourSetbackUpTo9mM: RuleEntry<number>;
+    neighbourSetback9to23mM: RuleEntry<number>;
+    highRiseAllSidesSetbackM: RuleEntry<number>;
+    heightPlaneSlopeFactor: RuleEntry<number>;
+    cornerUnequalRoadMaxNarrowLengthM: RuleEntry<number>;
+    unequalFlankingMaxDistanceM: RuleEntry<number>;
+    bonusPublicBenefitCapPercent: RuleEntry<number>;
+    bonusCombinedTotalCapPercent: RuleEntry<number>;
+    parkingUnitThresholdSqm: RuleEntry<number>;
+    parkingLargeBuildingRatioSqm: RuleEntry<number>;
+    enclosedParkingCountsTowardFar: RuleEntry<boolean>;
+    assumedAvgCondoUnitSizeSqm?: RuleEntry<number>;
+    [key: string]: RuleEntry | undefined;
+  };
+  bonuses: BonusRule[];
+}
+
+export interface PlotEdgeInput {
+  index: number;
+  role: EdgeRole;
+  roadWidthM: number;
+  roadName?: string;
+  osmEstimated?: boolean;
+}
+
+export interface ResolvedEdgeInfo extends PlotEdgeInput {
+  lengthM: number;
+  startLngLat: [number, number];
+  endLngLat: [number, number];
+  midLngLat: [number, number];
+  startUtm: [number, number];
+  endUtm: [number, number];
+  inwardNormalUtm: [number, number];
+  setbackLowRiseM: number;
+  setbackMidRiseM: number;
+  setbackHighRiseM: number;
+}
+
+export interface FeasibilityInput {
+  plotRingLngLat: [number, number][];
+  edges?: PlotEdgeInput[];
+  buildingTypeId: string;
+  rulesPack: RulesPack;
+  activeBonusIds: string[];
+  stationsLngLat?: [number, number][];
+  zoneFeatures?: Feature<Polygon>[];
+}
+
+export interface ConstraintAttribution {
+  ruleId: string;
+  label: string;
+  clause: string;
+  document: string;
+  status: VerificationStatus;
+  effectSummary: string;
+}
+
+export type UtmRing = [number, number][];
+export type UtmPolygon = UtmRing[]; // [outer, ...holes]
+export type LngLatRing = [number, number][];
+export type LngLatPolygon = LngLatRing[];
+
+export interface FloorSlice {
+  floorNumber: number;
+  minHeightM: number;
+  heightM: number;
+  footprintAreaSqm: number;
+  cumulativeAreaSqm: number;
+  polygonsLngLat: LngLatPolygon[];
+  polygonsUtm: UtmPolygon[];
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  pass: boolean;
+  actual: string;
+  limit: string;
+  reason: string;
+  ruleId: string;
+  clause: string;
+  status: VerificationStatus;
+}
+
+export interface ConceptDesign {
+  id: 'A' | 'B' | 'C';
+  name: string;
+  subtitle: string;
+  available: boolean;
+  unavailableReason?: string;
+  slices: FloorSlice[];
+  totalGfaSqm: number;
+  groundFootprintAreaSqm: number;
+  maxHeightM: number;
+  floorCount: number;
+  farUsed: number;
+  openSpaceSqm: number;
+  osrActualPercent: number;
+  openSpacePlotPercent: number;
+  parkingSpacesRequired: number;
+  minEdgeClearanceM: number;
+  checklist: ChecklistItem[];
+  overallPass: boolean;
+}
+
+export interface GhostLayerData {
+  stage: GhostStage;
+  label: string;
+  slices: FloorSlice[];
+  constraints: ConstraintAttribution[];
+}
+
+export interface FeasibilityResult {
+  valid: boolean;
+  errorMessage?: string;
+  validationWarnings: string[];
+  repairedFromSelfIntersection: boolean;
+  outsideZone: boolean;
+  straddlingZone: boolean;
+  plotAreaSqm: number;
+  plotPerimeterM: number;
+  plotPolygonLngLat: LngLatPolygon;
+  nearestStationM: number | null;
+  withinTransitRadius: boolean;
+  edges: ResolvedEdgeInfo[];
+  effectiveMaxRoadWidthM: number;
+  baseFar: number;
+  bonusFarPercent: number;
+  effectiveFarCap: number;
+  maxAllowedGfaSqm: number;
+  effectiveHeightCapM: number;
+  heightCapReason: string;
+  highRiseAllowed: boolean;
+  over10000Allowed: boolean;
+  ghostLayers: Record<GhostStage, GhostLayerData>;
+  allowedEnvelopeSlices: FloorSlice[];
+  envelopeMaxHeightM: number;
+  envelopeCappedGfaSqm: number;
+  concepts: ConceptDesign[];
+  appliedRules: ConstraintAttribution[];
+  computeTimeMs: number;
+}
