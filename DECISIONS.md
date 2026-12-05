@@ -7,7 +7,7 @@
    - *Reason:* `MR 56 ข้อ ๔` and `Draft 4 ข้อ ๒` define OSR as `Open Space / Total Floor Area`, while `MR 33 ข้อ 6(1)/(2)` enforces `30% of plot area` for residential/mixed-use (`BMA 2544 ข้อ 52(1)`) and `10%` for commercial office/hotel buildings, measured against the ground-projected union of all floor slices (capturing cantilevers).
 
 3. **Pure TypeScript Geometry Core (`src/engine/`) with `clipper2-ts` + `proj4` (EPSG:32647)**
-   - *Reason:* Running `clipper2-ts` in UTM 47N metres avoids WebMercator latitude distortion (`~3%` at `13.7°N`) and WASM init stalls; precomputed edge-pair bounds + LRU caching yield `12.3 ms` median / `47.5 ms` p95 latency on 320 cold random star plots.
+   - *Reason:* Running `clipper2-ts` in UTM 47N metres avoids WebMercator latitude distortion (`~3%` at `13.7°N`) and WASM init stalls; precomputed edge-pair bounds + rule-value-fingerprinted LRU caching yield `6.77 ms` median / `28.09 ms` p95 (`40.70 ms` max) latency on `320` random star plots.
 
 4. **Conservative Whole-Building Setback Band & Euclidean Capsule Subtraction**
    - *Reason:* Both `envelope.ts` and the checklist apply the whole-building height band uniformly (`unverified` badged under `MR 55 ข้อ 50`), subtracting rounded segment capsules per edge so concave L-shapes and courtyards hold clearance around reflex corners.
@@ -21,5 +21,5 @@
 7. **Exact Shoelace Reconciliation + Per-Floor Use Tagging**
    - *Reason:* Binary-search inward offsetting trims top slabs and assigns `Parking`, `Retail / Podium`, `Office`, `Hotel`, or `Residential` uses so polygon areas, table sums, Net/Core breakdowns, units/keys, and reported GFA reconcile identically.
 
-8. **Code-Split Client-Side 3D Workbench & Overture + OSM Context Pipeline**
-   - *Reason:* Dynamic lazy loading of MapLibre (`main` entry `< 500 kB`), static Overture + OSM GeoJSON (`8,337` buildings, `1,525` roads), free OpenFreeMap tiles, and zero runtime API keys keep initial load snappy and deployable anywhere statically.
+8. **Code-Split Client-Side 3D Workbench, Google 2.5D + Overture + OSM Context Pipeline & Sensitivity UI**
+   - *Reason:* Dynamic lazy loading of MapLibre (`main` entry `~542 kB`), `8,336` context buildings (`97.84%` measured via Google Open Buildings 2.5D Temporal `CC BY 4.0` + OSM tags), `1,525` roads (`corridor_buildings_measured` prioritized over unverified named overrides), interactive `"What if road is X m?"` sensitivity matrix (`6–30 m`), `verify:quotes` CI quote auditing, free OpenFreeMap tiles, and zero runtime API keys keep initial load snappy and statically deployable anywhere.

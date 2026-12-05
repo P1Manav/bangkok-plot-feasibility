@@ -8,9 +8,9 @@
    - *Issue:* BMA does not publish a clean open GeoJSON API for zoning parcels; `zone.geojson` (`ย.7-21`, `ย.10-5`, `ย.9-26`) is aligned to mapped roads/canals from official descriptions and marked `"approximate": true`. Plots centered outside mapped polygons cleanly disable feasibility instead of extrapolating.
    - *Next:* Georeference official BMA GIS raster/vector tiles for parcel-exact boundary snapping.
 
-3. **Context Building Heights & Road ROW Estimates (`~99%` Building Heights Estimated)**
-   - *Issue:* Across `8,337` footprints in `public/data/site.geojson` (`3,837` OSM + `4,500` Overture Maps infill), only `0.04%` (`3`) carry an explicit OSM `height` tag and `0.97%` (`81`) carry floor counts; the remaining `8,253` use a documented deterministic heuristic (`footprint area`, Sukhumvit/BTS distance, landuse). Unsurveyed road segments (`653` of `1,525`) fall back to highway-class defaults and carry an amber `estimated` badge in UI.
-   - *Next:* Join BMA road-ROW (`เขตทาง`) registries and LiDAR/DSM elevation datasets.
+3. **Context Building Residuals & Road ROW Estimates (`2.16%` Residual Building Heights, `~99%` Road ROWs Unverified)**
+   - *Issue:* Across `8,336` deduplicated footprints in `public/data/site.geojson`, `97.84%` now carry measured heights (`8,073` Google Open Buildings 2.5D Temporal `CC BY 4.0`, `80` OSM `levels_x_3m`, `3` `osm_height`) while `180` (`2.16%`) use a continuous deterministic heuristic (`heuristic_continuous`). Conversely, `1,524` of `1,525` road segments in `public/data/roads.geojson` (`718` building-corridor spans, `137` named overrides, `653` class defaults, `16` lane estimates) lack cadastral `osm_width` and carry `widthVerified: false`, an amber `estimated` badge, a `"Result depends on estimated road width"` warning banner, and an interactive width sensitivity matrix (`EdgeEditorOverlay` & `Edges` tab).
+   - *Next:* Join BMA cadastral road-ROW (`เขตทาง`) registries when published.
 
 4. **Whole-Building Setback Band & Parking Thresholds (`UNVERIFIED` Badges)**
    - *Issue:* Whether `< 23 m` setbacks follow whole-building max height across every floor or per-wall elevation under `MR 55 ข้อ 50` vs `BMA 2544 ข้อ 54`, assumed `< 60 m²` average unit size (`35 m²`), floor-to-floor heights (`3.2–4.2 m`), and enclosed parking FAR deductions carry visible `unverified` badges.

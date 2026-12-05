@@ -19,7 +19,7 @@ Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a li
   - Subtracts Euclidean segment capsules using the conservative whole-building setback band (`unverified`, `MR 55 ข้อ 41/50` vs `MR 33 ข้อ 4` `6.0 m` all-sides) and enforces `2x` opposite-roadway height planes (`MR 55 ข้อ 44`) with strict corner (`[0..60 m]` along narrower road) and opposing-flanking exemptions (`MR 55 ข้อ 45/46`).
   - Trims top slabs via binary-search inward offsetting so polygon shoelace areas reconcile identically with GFA, Net, and Core tables.
 - **Responsive Code-Split 3D Architecture:**
-  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker (`rAF` debounced, monotonic job cancellation, LRU memoization hitting `12.3 ms` p50 / `47.5 ms` p95 across 320 cold random star plots; main entry JS `499.55 kB`).
+  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker (`rAF` debounced, monotonic job cancellation, rule-fingerprinted LRU cache hitting `6.77 ms` p50 / `28.09 ms` p95 across 320 random star plots; `RoadSensitivityTable` interactive `6–30 m` matrix).
 
 ---
 
@@ -44,10 +44,12 @@ Continuous Integration runs automatically on GitHub Actions ([.github/workflows/
 | :--- | :--- |
 | `npm run dev` | Start Vite dev server with hot reload |
 | `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` |
-| `npm test` | Run headless Vitest suite ([tests/engine.test.ts](tests/engine.test.ts): 19 unit/adversarial fixtures + [tests/fuzz.test.ts](tests/fuzz.test.ts): 320 seeded plots) |
+| `npm test` | Run Vitest suite (`engine.test.ts`: 23 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
+| `npm run verify:quotes` | Verify every `"verified"` Thai quote across `rules/*.json` against `data-sources/*.txt` |
 | `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite ([e2e/feasibility.spec.ts](e2e/feasibility.spec.ts)) |
+| `npm run smoke:live` | Smoke test deployed Vercel URL in headless Chromium (`LIVE_URL` override supported) |
 | `npm run preview` | Preview built `dist/` locally |
-| `npm run prep-site` | Pull Phra Khanong OSM buildings, roads, landuse & BTS stations via Overpass into `public/data/` (`scripts/enrich-site.ts` fuses Overture infill) |
+| `npm run enrich:site` | Fuse OSM + Overture footprints + Google 2.5D Temporal heights + corridor road widths into `public/data/` |
 
 ---
 
@@ -64,7 +66,7 @@ vercel --prod --yes
 
 ## Data Sources, Research & Attributions
 
-- **Context Buildings & Roads (`public/data/*.geojson`):** Fused OpenStreetMap (© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL) + [Overture Maps](https://overturemaps.org/) (`2026-11-18.0`) footprint infill yielding **`8,337` buildings** (`3` explicit `osm_height`, `81` tagged floors, `8,253` documented heuristic estimates -> `99%` estimated legend in UI) and **`1,525` road segments** (enriched with `606` building-corridor widths, `249` arterial overrides, `653` class defaults).
+- **Context Buildings & Roads (`public/data/*.geojson`):** Fused OpenStreetMap (© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL) + [Overture Maps](https://overturemaps.org/) (`2026-11-18.0`) + [Google Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/) (`CC BY 4.0`, `2023-06-30`) yielding **`8,336` deduplicated buildings** (`8,073` `google_25d_temporal` `96.85%`, `80` `levels_x_3m`, `3` `osm_height`, `180` continuous residual heuristic `2.16%`) and **`1,525` road segments** (`718` building-corridor measured, `137` named corridor overrides, `653` class defaults, `16` lane estimates, `1` `osm_width`).
 - **Basemap Vector Tiles & Fonts:** Free [OpenFreeMap](https://openfreemap.org/) (`positron` style, OpenMapTiles / Natural Earth / OSM).
 - **Primary Thai Regulatory Sources:**
   - Bangkok Comprehensive Plan B.E. 2556 (`mr56-bma-full.pdf`, Royal Gazette Vol. 130 Part 41 Kor, 16 May B.E. 2556).
@@ -83,5 +85,6 @@ vercel --prod --yes
 - [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) — Engineering and legal interpretation judgment calls.
 - [docs/AI_MISSES.md](docs/AI_MISSES.md) — Running log of where initial AI/LLM assumptions differed from primary Thai statutory texts.
 - [docs/EXTENDING.md](docs/EXTENDING.md) — Worked `< 10-minute` examples for adding sub-zones, setback rules, and building types.
+- [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) — 5-minute walkthrough and live-edit curveball guide.
 - [DECISIONS.md](DECISIONS.md) — Architectural & product choices.
 - [KNOWN_ISSUES.md](KNOWN_ISSUES.md) — Known gaps and roadmap.
