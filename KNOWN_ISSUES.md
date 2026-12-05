@@ -2,7 +2,7 @@
 
 1. **4th Revision Draft Enactment Timeline**
    - *Issue:* The 4th Revision Draft (`ย.10-5` east / `ย.9-26` west of Sukhumvit Rd) was approved at committee level on `9 April 2026` and enters a `90-day public posting` before targeted enactment around `2027`. Thus the enacted 2013 rule pack (`ย.7-21`) remains the default legal baseline.
-   - *Next:* Reconcile final Royal Gazette clauses upon enactment and update `legalStatus` in [plan4thDraft.json](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/rules/plan4thDraft.json) and [plan4thDraftWest.json](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/rules/plan4thDraftWest.json).
+   - *Next:* Reconcile final Royal Gazette clauses upon enactment and update `legalStatus` in [plan4thDraft.json](rules/plan4thDraft.json) and [plan4thDraftWest.json](rules/plan4thDraftWest.json).
 
 2. **Hand-Digitised Study Zone Polygons (`public/data/zone.geojson`)**
    - *Issue:* BMA does not publish a clean open GeoJSON API for zoning parcels; `zone.geojson` (`ย.7-21`, `ย.10-5`, `ย.9-26`) is aligned to mapped roads/canals from official descriptions and marked `"approximate": true`. Plots centered outside mapped polygons cleanly disable feasibility instead of extrapolating.
@@ -14,7 +14,7 @@
 
 4. **Whole-Building Setback Band & Parking Thresholds (`UNVERIFIED` Badges)**
    - *Issue:* Whether `< 23 m` setbacks follow whole-building max height across every floor or per-wall elevation under `MR 55 ข้อ 50` vs `BMA 2544 ข้อ 54`, assumed `< 60 m²` average unit size (`35 m²`), floor-to-floor heights (`3.2–4.2 m`), and enclosed parking FAR deductions carry visible `unverified` badges.
-   - *Next:* Complete architect sign-off in [VERIFICATION_CHECKLIST.md](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/docs/VERIFICATION_CHECKLIST.md).
+   - *Next:* Complete architect sign-off in [VERIFICATION_CHECKLIST.md](docs/VERIFICATION_CHECKLIST.md).
 
 5. **Local Road Frontage Check vs. Full Street-Network Graph Connectivity**
    - *Issue:* `MR 33 Clause 2` verifies `>= 10 m / 18 m` road width and `>= 12 m` continuous frontage directly on adjacent plot edges, without running downstream graph reachability across `roads.geojson` to connect to the wider arterial network.

@@ -1,78 +1,85 @@
 flowchart TB
 
-  subgraph OFFLINE["OFFLINE - research and data pipeline (dev machine, free tools only)"]
+  subgraph OFFLINE["OFFLINE - Primary Legal Research & Spatial Context Enrichment"]
     direction TB
-    SRC["Primary sources: BMA / DPT zoning map and tables, Building Control Act, Ministerial Regulations (Thai PDFs)"]
-    OCR["pdftotext or Tesseract OCR (tha+eng)"]
-    LLM["Ollama local LLM: Qwen2.5 or Typhoon. Thai to English draft translation and rule extraction"]
-    HUM["Human verification against source text. Every rule tagged verified or unverified with citation"]
-    RULES["Rules packs (JSON + schema): plan2013.json (default), plan4thDraft.json (swappable)"]
-    OVP["Overpass API extract (OSM): buildings, roads, landuse for study area"]
-    PREP["prep script (Node): reproject, simplify, estimate heights and road widths, flag estimates"]
-    DATA["Static assets: site.geojson, roads.geojson, zone.geojson (hand-digitised study area)"]
-    SRC --> OCR --> LLM --> HUM --> RULES
-    OVP --> PREP --> DATA
+    SRC["Primary sources: Bangkok Plan B.E. 2556, 4th Draft (East Y.10-5 / West Y.9-26), MR 33/55, BMA 2544 PDFs"]
+    OCR["Text extraction: PyMuPDF / pdftotext Thai UTF-8"]
+    LLM["Local Ollama (qwen2.5:7b) draft translation & human verification"]
+    RULES["Schema-validated rules packs: plan2013.json, plan4thDraft.json, plan4thDraftWest.json, schema.json"]
+    OVP["Overpass OSM (3,837 bldgs, 1,525 roads, BTS) + Overture Maps (2026-11-18.0)"]
+    ENRICH["scripts/enrich-site.ts: Overture infill, height heuristic, corridor width measurement, named overrides"]
+    DATA["Static assets: site.geojson (8,337 bldgs), roads.geojson, landuse.geojson, stations.geojson, zone.geojson"]
+    SRC --> OCR
+    OCR --> LLM
+    LLM --> RULES
+    OVP --> ENRICH
+    ENRICH --> DATA
   end
 
-  subgraph CLIENT["BROWSER APP - static, no backend, no API keys"]
+  subgraph CLIENT["BROWSER APP - Static Code-Split Bundle, Zero Runtime API Keys"]
     direction TB
 
-    subgraph UI["UI layer - React + TypeScript + Vite"]
-      MAP["MapLibre GL map: OpenFreeMap basemap, 3D context buildings, roads"]
-      DRAW["terra-draw: draw and edit plot polygon, vertex drag"]
-      EDGE["Edge editor: mark each plot edge as road or neighbour, set road width per edge"]
-      CTRL["Controls: building type, rules pack toggle, FAR bonus toggles, rule layer toggles"]
-      CHECK["Panels: rules applied, metrics, pass/fail checklist, per-floor GFA table"]
-      TABS["Concept switcher: Design A, Design B, optional C"]
+    subgraph UI["UI Layer - React 19 + TypeScript + Lazy MapLibre"]
+      MAP["MapLibre GL JS (lazy chunk) + OpenFreeMap positron basemap + sun light azimuth"]
+      DRAW["terra-draw: polygon draw, vertex drag, OSM edge prefill"]
+      EDGE["EdgeEditorOverlay: road vs neighbour role & road width with estimated badge"]
+      HDR["HeaderBar: 4 types (condo, office, hotel, mixed_use), presets, 2013 vs 4th Draft, dark/light theme"]
+      GHOST["GhostLayersControl: Plot, Setbacks, Height Plane, Road Caps, Allowed Mass, Concept 3D, OSM Context, Sun"]
+      INSP["InspectorPanel: Binding Constraint & Rules Applied drawer, parking strategy, bonuses, checklist + fixHints, Floor Use/GFA/Net/Core table"]
     end
 
-    STORE["State store (Zustand): plot, edges, roadWidths, buildingType, rulesPack, bonuses, selectedDesign"]
+    STORE["Zustand store (useAppStore.ts): plot, edges, packId, buildingTypeId, activeBonusIds, parkingStrategy, sunAzimuthDeg"]
 
-    subgraph WORKER["Web Worker (Comlink) - all geometry off main thread"]
+    subgraph WORKER["Web Worker (Comlink) - Pure TypeScript Geometry Core (src/engine/)"]
       direction TB
-      VAL["1 Validate and repair polygon: self-intersection, winding, min area"]
-      PROJ["2 Project to local metric CRS (proj4, UTM 47N) so areas and distances are real metres"]
-      RES["3 Rule resolver: zone lookup, rules pack, road-width gates (10m cap, 6m access, large-building), bonus FAR"]
-      SET["4 Setback layer: subtract per-edge inward quads from plot"]
-      HGT["5 Height-plane layer: per road edge, subtract region where h over 2 exceeds distance to opposite road boundary"]
-      CAP["6 Height caps: 23m rule, zone max height"]
-      SLC["7 Floor slicing: footprint polygon per level, stepped volume"]
-      FAR["8 FAR budget: cumulative GFA, truncate mass from ground up at budget"]
-      OSRC["9 OSR check: open space versus total floor area, verify definition"]
-      GEN["10 Concept generators: Slab or bar, Podium + tower, optional Courtyard"]
-      MET["11 Metrics and checklist: FAR, OSR, height, setbacks, access, floor sum reconciliation"]
-      OUT["12 Unproject to GeoJSON: envelope slices, designs, ghost layers per rule"]
-      VAL --> PROJ --> RES --> SET --> HGT --> CAP --> SLC --> FAR --> OSRC --> GEN --> MET --> OUT
+      LRU["LRU cache (64 entries) + rAF debounce & monotonic job cancellation"]
+      VAL["validateAndRepairPlot: self-intersection union, winding, min/sliver/max area checks"]
+      PROJ["proj4 EPSG:32647 UTM 47N projection & zone centroid containment (Y.7-21 / Y.10-5 / Y.9-26)"]
+      RES["resolveRegulationContext: 4 building-type gates, BTS TOD distance, FAR bonuses, road caps"]
+      SET["applySetbacksAtHeight: whole-building capsule subtraction & high-rise 6m all-sides"]
+      HGT["applyHeightPlaneAtHeight: MR 55 Cl. 44 slope + precomputed Cl. 45/46 60m exemptions"]
+      CAP["Regime solver & top-floor binary trim: FAR ceiling + shoelace reconciliation"]
+      OSRC["OSR & BCA open space check over ground union of all floors (incl. cantilevers)"]
+      GEN["Concept generators (A Slab, B Podium+Tower, C Courtyard) + per-floor use/net/core/units tagging"]
+      CHK["Per-edge setback, independent height-plane audit, parking, and fixHint checklist"]
+      LRU --> VAL
+      VAL --> PROJ
+      PROJ --> RES
+      RES --> SET
+      SET --> HGT
+      HGT --> CAP
+      CAP --> OSRC
+      OSRC --> GEN
+      GEN --> CHK
     end
-
-    RENDER["MapLibre fill-extrusion layers: plot, rule ghost layers, allowed envelope, selected concept"]
   end
 
-  subgraph QA["QUALITY - automated"]
-    UNIT["Vitest: fixture plots (rect, L, triangle, sliver, concave courtyard, corner, narrow soi, too small)"]
-    INV["Invariants: sum of floors = GFA, GFA at most FAR x area, design inside envelope, envelope inside plot"]
-    E2E["Playwright: draw plot, change road width, toggle type, assert live update and no reload"]
-    PERF["Perf budget: edit to render under 50 ms typical, 60 fps vertex drag"]
+  subgraph QA["QUALITY & CI - GitHub Actions"]
+    DOCS["Markdown link hygiene & schema validation checks"]
+    UNIT["Vitest: 19 unit & adversarial fixtures + per-floor reconciliation invariants"]
+    FUZZ["Fuzz harness: 320 seeded star plots (<50ms p95 / <120ms max, 0 breaches)"]
+    E2E["Playwright Chromium WebGL: L-plot draw, 4 types, East/West split, drawer, themes, mobile"]
   end
 
-  subgraph SHIP["DELIVERY - free hosting"]
-    GH["GitHub repo: README, DECISIONS.md, KNOWN_ISSUES.md, rules sources"]
-    HOST["Static hosting: Vercel or Netlify or GitHub Pages, public link, no sign-in"]
-    DOC["Submission doc: live link, repo, one-pager, transcripts, setup answers, best project, about"]
+  subgraph SHIP["DEPLOYMENT - Static Hosting"]
+    GH["GitHub repository (master) + CI workflow"]
+    VER["Vercel static production: bangkok-plot-feasibility-seven.vercel.app"]
+    GH --> VER
   end
 
   RULES --> RES
   DATA --> MAP
   DATA --> RES
-  MAP --> DRAW --> STORE
+  MAP --> DRAW
+  DRAW --> STORE
   EDGE --> STORE
-  CTRL --> STORE
-  TABS --> STORE
-  STORE -->|"debounced messages"| VAL
-  OUT --> RENDER --> MAP
-  OUT --> CHECK
-  UNIT --> VAL
-  INV --> MET
+  HDR --> STORE
+  STORE --> LRU
+  CHK --> MAP
+  CHK --> INSP
+  GHOST --> MAP
+  DOCS --> GH
+  UNIT --> WORKER
+  FUZZ --> WORKER
   E2E --> CLIENT
-  PERF --> WORKER
-  CLIENT --> GH --> HOST --> DOC
+  CLIENT --> GH

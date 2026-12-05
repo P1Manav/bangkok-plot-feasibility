@@ -2,7 +2,7 @@
 
 ## 1. Fuzz Harness Summary (`320` Seeded Random Star-Shaped Plots)
 
-Executed via [tests/fuzz.test.ts](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/tests/fuzz.test.ts) (`seed = 20261205`, `3–11` vertices, radius `8–78 m`, road widths `{6, 8, 12, 18, 30}`, alternating `plan2013` / `plan4thDraft` with randomized bonuses and independent verifier checks that import zero engine geometry helpers):
+Executed via [tests/fuzz.test.ts](../tests/fuzz.test.ts) (`seed = 20261205`, `3–11` vertices, radius `8–78 m`, road widths `{6, 8, 12, 18, 30}`, alternating `plan2013` / `plan4thDraft` with randomized bonuses and independent verifier checks that import zero engine geometry helpers):
 
 | Metric | Phase 0 Baseline | Phase 1 (Correctness) | Phase 5 (Optimized Engine) |
 | :--- | :--- | :--- | :--- |
@@ -25,11 +25,11 @@ Executed via [tests/fuzz.test.ts](file:///d:/Projects/general%20machines%20+%20s
 
 ## 2. Site Context Data Quality (`public/data/`)
 
-Enriched via [scripts/enrich-site.ts](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/scripts/enrich-site.ts) combining OpenStreetMap Overpass extracts with Overture Maps (`2026-11-18.0`) footprint infill across Phra Khanong (`Soi 81–101/1`):
+Enriched via [scripts/enrich-site.ts](../scripts/enrich-site.ts) combining OpenStreetMap Overpass extracts with Overture Maps (`2026-11-18.0`) footprint infill across Phra Khanong (`Soi 81–101/1`):
 
 | Layer | Total Features | Breakdown by Source Tag | Completeness Notes |
 | :--- | :--- | :--- | :--- |
-| `site.geojson` (Buildings) | **`8,337`** | `osm_height`: `3` (`0.04%`), `levels_x_3m`: `80` (`0.96%`), `overture_floors_x_3m`: `1` (`0.01%`), `heuristic_estimated`: `8,253` (`98.99%`) | Replaced flat `9.0 m` fallback with documented area/Sukhumvit/BTS/landuse heuristic (`99%` estimated legend badged in UI). Landmark towers documented in [RESEARCH.md](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/docs/RESEARCH.md) Section 6. |
+| `site.geojson` (Buildings) | **`8,337`** | `osm_height`: `3` (`0.04%`), `levels_x_3m`: `80` (`0.96%`), `overture_floors_x_3m`: `1` (`0.01%`), `heuristic_estimated`: `8,253` (`98.99%`) | Replaced flat `9.0 m` fallback with documented area/Sukhumvit/BTS/landuse heuristic (`99%` estimated legend badged in UI). Landmark towers documented in [RESEARCH.md](./RESEARCH.md) Section 6. |
 | `roads.geojson` (Roads) | **`1,525`** | `osm_width`: `1`, `lanes_x_3.25m`: `16`, `named_corridor_override`: `249`, `corridor_buildings_measured`: `606`, `class_default`: `653` | Unsurveyed widths carry an amber `estimated` badge in Edge Editor & Edges tab. |
 | `zone.geojson` (Zoning) | **`3`** | `ย.7-21` (2013), `ย.10-5` (Draft 4 East), `ย.9-26` (Draft 4 West) | Street/canal-aligned polygons marked `"approximate": true`; plots outside mapped bounds disable evaluation cleanly. |
 
