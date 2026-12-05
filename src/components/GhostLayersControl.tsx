@@ -13,6 +13,8 @@ const GHOST_ITEMS: Array<{ key: keyof GhostVisibility; label: string; color: str
 export function GhostLayersControl() {
   const ghostVisibility = useAppStore((s) => s.ghostVisibility);
   const toggleGhostLayer = useAppStore((s) => s.toggleGhostLayer);
+  const sunAzimuthDeg = useAppStore((s) => s.sunAzimuthDeg);
+  const setSunAzimuthDeg = useAppStore((s) => s.setSunAzimuthDeg);
 
   return (
     <div className="floating-card ghost-strip" role="group" aria-label="3D rule layer toggles">
@@ -44,6 +46,36 @@ export function GhostLayersControl() {
           Est. heights (99%)
         </span>
       )}
+      <label
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 5,
+          marginLeft: 4,
+          paddingLeft: 6,
+          borderLeft: '1px solid var(--border)',
+          fontSize: 10.5,
+          fontWeight: 600,
+          color: 'var(--text-secondary)',
+        }}
+        title="Rotate MapLibre 3D directional sun shading"
+      >
+        <span>Sun</span>
+        <input
+          type="range"
+          min={0}
+          max={360}
+          step={15}
+          value={sunAzimuthDeg}
+          onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
+          aria-label="Sun light angle"
+          data-testid="sun-angle-slider"
+          style={{ width: 58, accentColor: 'var(--accent)', cursor: 'pointer' }}
+        />
+        <span className="mono" style={{ minWidth: 28 }}>
+          {sunAzimuthDeg}°
+        </span>
+      </label>
     </div>
   );
 }

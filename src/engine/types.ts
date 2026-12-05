@@ -171,12 +171,18 @@ export type UtmPolygon = UtmRing[]; // [outer, ...holes]
 export type LngLatRing = [number, number][];
 export type LngLatPolygon = LngLatRing[];
 
+export type FloorUseType = 'Parking' | 'Retail / Podium' | 'Residential' | 'Office' | 'Hotel';
+
 export interface FloorSlice {
   floorNumber: number;
   minHeightM: number;
   heightM: number;
   footprintAreaSqm: number;
   cumulativeAreaSqm: number;
+  useType?: FloorUseType;
+  netUsableAreaSqm?: number;
+  coreAreaSqm?: number;
+  estimatedUnitsOrKeys?: number;
   polygonsLngLat: LngLatPolygon[];
   polygonsUtm: UtmPolygon[];
 }
@@ -188,6 +194,7 @@ export interface ChecklistItem {
   actual: string;
   limit: string;
   reason: string;
+  fixHint?: string;
   ruleId: string;
   clause: string;
   status: VerificationStatus;
@@ -201,6 +208,9 @@ export interface ConceptDesign {
   unavailableReason?: string;
   slices: FloorSlice[];
   totalGfaSqm: number;
+  netSaleableAreaSqm: number;
+  coreAreaSqm: number;
+  estimatedUnitCount: number;
   groundFootprintAreaSqm: number;
   maxHeightM: number;
   floorCount: number;

@@ -2,6 +2,7 @@ import type {
   ChecklistItem,
   ConceptDesign,
   FloorSlice,
+  FloorUseType,
   ParkingStrategy,
   ResolvedEdgeInfo,
   RulesPack,
@@ -496,13 +497,22 @@ export function buildChecklist(
   // 1.2 Exact per-edge setback audit
   const sbAudit = verifyPerEdgeSetbacks(slices, ctx.edges, maxHeightM, totalGfaSqm, pack);
 
-  // 1.4 Independent polygon shoelace sum vs reported GFA & table sum
+  // 1.4 Independent polygon shoelace sum vs reported GFA & table sum (+ net/core sanity)
   const indPolySum = Math.round(
     slices.reduce((acc, s) => acc + independentPolygonsArea(s.polygonsUtm), 0) * 100
   ) / 100;
   const reportedTableSum =
     Math.round(slices.reduce((acc, s) => acc + s.footprintAreaSqm, 0) * 100) / 100;
+  const hasPerFloorNetCore = slices.some((s) => s.netUsableAreaSqm !== undefined);
+  const netCoreMismatch = hasPerFloorNetCore
+    ? slices.some(
+        (s) =>
+          s.useType !== 'Parking' &&
+          Math.abs((s.netUsableAreaSqm ?? 0) + (s.coreAreaSqm ?? 0) - s.footprintAreaSqm) > 0.05
+      )
+    : false;
   const reconciliationPass =
+    !netCoreMismatch &&
     Math.abs(indPolySum - totalGfaSqm) < Math.max(0.5, slices.length * 0.05) &&
     Math.abs(indPolySum - reportedTableSum) < Math.max(0.5, slices.length * 0.05);
 
@@ -522,6 +532,9 @@ export function buildChecklist(
       reason: hasRoadFrontage
         ? 'Site connects to public road frontage'
         : 'No road frontage selected - height capped below 23 m',
+      fixHint: hasRoadFrontage
+        ? undefined
+        : 'Mark at least one plot edge as Road in the Edge Editor (>= 10 m width for >= 23 m high-rise).',
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2 / MR55 Cl. 41',
       status: 'verified',
@@ -533,6 +546,9 @@ export function buildChecklist(
       actual: `${farUsed.toFixed(2)}:1 (${Math.round(totalGfaSqm).toLocaleString()} m²)`,
       limit: `<= ${ctx.effectiveFarCap.toFixed(2)}:1 (${Math.round(ctx.maxAllowedGfaSqm).toLocaleString()} m²)`,
       reason: farPass ? 'Within zone FAR & bonus budget' : 'Exceeds allowed FAR GFA budget',
+      fixHint: farPass
+        ? undefined
+        : 'Reduce tower floorplate or floor count, switch to basement parking (non-FAR), or enable an eligible FAR bonus.',
       ruleId: 'farBase',
       clause: r.farBase.source.clause,
       status: r.farBase.status,
@@ -546,6 +562,9 @@ export function buildChecklist(
       reason: osrPass
         ? `Union footprint ${Math.round(groundFootprintAreaSqm)} m² leaves required uncovered open space`
         : `Projected union footprint ${Math.round(groundFootprintAreaSqm)} m² leaves insufficient uncovered open space`,
+      fixHint: osrPass
+        ? undefined
+        : 'Shrink podium/ground footprint or eliminate upper cantilevers to increase uncovered site area.',
       ruleId: 'osrMinPercent',
       clause: `${r.osrMinPercent.source.clause} & ${bt.bcaMinOpenSpacePlotPercent.source.clause}`,
       status: r.osrMinPercent.status,
@@ -557,6 +576,9 @@ export function buildChecklist(
       actual: `${maxHeightM.toFixed(1)} m (min margin ${hpAudit.worstMarginM.toFixed(1)} m)`,
       limit: 'h <= 2*(d + w) per road edge',
       reason: hpAudit.pass ? hpAudit.detail : hpAudit.detail,
+      fixHint: hpAudit.pass
+        ? undefined
+        : 'Pull upper tower plates back from the narrower street edge or reduce floor count.',
       ruleId: 'heightPlaneSlopeFactor',
       clause: 'MR55 Cl. 44–46',
       status: r.heightPlaneSlopeFactor.status,
@@ -568,6 +590,9 @@ export function buildChecklist(
       actual: `${maxHeightM.toFixed(1)} m (${slices.length}F)`,
       limit: ctx.highRiseAllowed ? 'High-rise unlocked (>=10 m road)' : `< ${r.highRiseHeightThresholdM.value.toFixed(1)} m`,
       reason: roadCapPass ? 'Complies with road-width height cap' : ctx.heightCapReason,
+      fixHint: roadCapPass
+        ? undefined
+        : 'Keep maximum roof height < 23.0 m or connect at least >= 12 m frontage to a >= 10 m public road.',
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2',
       status: 'verified',
@@ -581,6 +606,9 @@ export function buildChecklist(
       reason: sbAudit.pass
         ? 'Every floor plate & edge clears its specific road/neighbour setback'
         : `Worst breach on ${sbAudit.summary}`,
+      fixHint: sbAudit.pass
+        ? undefined
+        : 'Pull massing inside the highlighted setback band or drop height below 23 m / 9 m threshold.',
       ruleId: isHighRise || isExtraLarge ? 'highRiseAllSidesSetbackM' : 'setbackBandGovernsByWholeBuilding',
       clause: isHighRise || isExtraLarge ? 'MR33 Cl. 4' : 'MR55 Cl. 41 & 50 / BMA 2544 Cl. 54',
       status: isHighRise || isExtraLarge ? 'verified' : r.setbackBandGovernsByWholeBuilding.status,
@@ -599,6 +627,9 @@ export function buildChecklist(
       reason: highRiseGatePass
         ? 'Road width & frontage satisfy MR33 access gate'
         : 'Insufficient road width or < 12 m frontage for high-rise/XL',
+      fixHint: highRiseGatePass
+        ? undefined
+        : 'Keep GFA <= 10,000 m² and height < 23 m, or ensure >= 12 m continuous frontage onto >= 10 m road.',
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2',
       status: 'verified',
@@ -613,6 +644,9 @@ export function buildChecklist(
           ? `<= ${Math.round(ctx.typeGateAllowedGfaCapSqm).toLocaleString()} m² under current road/BTS`
           : `Permitted up to FAR ceiling (${ctx.maxAllowedGfaSqm.toFixed(0)} m²)`,
       reason: ctx.typeGateReason,
+      fixHint: typeZoningGatePass
+        ? undefined
+        : 'Switch building type, move within 500 m of BTS, connect to >= 12 m / 30 m road, or compare 4th Draft.',
       ruleId: 'typeZoningGate',
       clause: ctx.typeGateClause,
       status: ctx.typeGateStatus,
@@ -622,10 +656,11 @@ export function buildChecklist(
       label: 'Polygon-Verified Floor Reconciliation',
       pass: reconciliationPass,
       actual: `${indPolySum.toFixed(1)} m² polygon sum = ${totalGfaSqm.toFixed(1)} m² GFA`,
-      limit: 'Exact shoelace match',
+      limit: 'Exact shoelace match & GFA = Net + Core',
       reason: reconciliationPass
-        ? 'Independent UTM shoelace sum matches table & GFA'
-        : `Shoelace mismatch (${indPolySum.toFixed(1)} vs ${totalGfaSqm.toFixed(1)})`,
+        ? 'Independent UTM shoelace sum matches table, GFA, and Net+Core breakdown'
+        : `Shoelace/Net+Core mismatch (${indPolySum.toFixed(1)} vs ${totalGfaSqm.toFixed(1)})`,
+      fixHint: reconciliationPass ? undefined : 'Re-run geometry evaluation after fixing invalid vertices.',
       ruleId: 'farBase',
       clause: 'Arithmetic Invariant',
       status: 'verified',
@@ -642,6 +677,11 @@ export function buildChecklist(
       reason: parkingPass
         ? `${parkingStrategy === 'basement' ? 'Basement bays (non-FAR assumption)' : 'Podium floors (counted in FAR)'} satisfy requirement`
         : `${parkingStrategy === 'basement' ? 'Footprint too small/narrow for ramp & stalls' : 'Podium floors insufficient for required parking'} (${parkingSpacesProvided} < ${parkingSpacesRequired})`,
+      fixHint: parkingPass
+        ? undefined
+        : parkingStrategy === 'basement'
+          ? 'Enlarge setback-clear basement footprint or switch to Podium Parking (counted in FAR).'
+          : 'Switch to Basement Parking (non-FAR) or trim upper habitable floors to reduce demand.',
       ruleId: bt.parkingSqmPerSpace.id,
       clause: bt.parkingSqmPerSpace.source.clause,
       status: bt.id === 'office' ? 'verified' : 'unverified',
@@ -823,6 +863,75 @@ function evaluateConceptParking(
   return { required, provided, podiumFloors, basementLevels: 0 };
 }
 
+function enrichConceptSlicesWithUses(
+  slices: FloorSlice[],
+  podiumParkingFloors: number,
+  explicitPodiumFloors: number,
+  buildingTypeId: string,
+  parkingStrategy: ParkingStrategy,
+  avgCondoUnitSqm: number
+): {
+  slices: FloorSlice[];
+  netSaleableAreaSqm: number;
+  coreAreaSqm: number;
+  estimatedUnitCount: number;
+} {
+  let netSaleableAreaSqm = 0;
+  let coreAreaSqm = 0;
+  let estimatedUnitCount = 0;
+
+  const enriched = slices.map((s, idx) => {
+    let useType: FloorUseType;
+    let coreRatio = 0.2;
+    let units = 0;
+    let net = 0;
+    let core = 0;
+
+    if (parkingStrategy === 'podium' && idx < podiumParkingFloors) {
+      useType = 'Parking';
+      coreRatio = 0.08;
+      core = Math.round(s.footprintAreaSqm * coreRatio * 100) / 100;
+      net = 0;
+    } else if (idx < explicitPodiumFloors) {
+      useType = 'Retail / Podium';
+      coreRatio = 0.16;
+      core = Math.round(s.footprintAreaSqm * coreRatio * 100) / 100;
+      net = Math.round(Math.max(0, s.footprintAreaSqm - core) * 100) / 100;
+    } else if (buildingTypeId === 'office') {
+      useType = 'Office';
+      coreRatio = 0.18;
+      core = Math.round(s.footprintAreaSqm * coreRatio * 100) / 100;
+      net = Math.round(Math.max(0, s.footprintAreaSqm - core) * 100) / 100;
+    } else if (buildingTypeId === 'hotel') {
+      useType = 'Hotel';
+      coreRatio = 0.22;
+      core = Math.round(s.footprintAreaSqm * coreRatio * 100) / 100;
+      net = Math.round(Math.max(0, s.footprintAreaSqm - core) * 100) / 100;
+      units = Math.floor(net / 38);
+    } else {
+      useType = 'Residential';
+      coreRatio = 0.20;
+      core = Math.round(s.footprintAreaSqm * coreRatio * 100) / 100;
+      net = Math.round(Math.max(0, s.footprintAreaSqm - core) * 100) / 100;
+      units = Math.floor(net / avgCondoUnitSqm);
+    }
+
+    netSaleableAreaSqm = Math.round((netSaleableAreaSqm + net) * 100) / 100;
+    coreAreaSqm = Math.round((coreAreaSqm + core) * 100) / 100;
+    estimatedUnitCount += units;
+
+    return {
+      ...s,
+      useType,
+      netUsableAreaSqm: net,
+      coreAreaSqm: core,
+      estimatedUnitsOrKeys: units,
+    };
+  });
+
+  return { slices: enriched, netSaleableAreaSqm, coreAreaSqm, estimatedUnitCount };
+}
+
 export function generateConceptDesigns(
   outerRingUtm: UtmRing,
   plotAreaSqm: number,
@@ -841,6 +950,9 @@ export function generateConceptDesigns(
           : 'Plot too narrow for required setbacks.',
       slices: [] as FloorSlice[],
       totalGfaSqm: 0,
+      netSaleableAreaSqm: 0,
+      coreAreaSqm: 0,
+      estimatedUnitCount: 0,
       groundFootprintAreaSqm: 0,
       maxHeightM: 0,
       floorCount: 0,
@@ -886,12 +998,15 @@ export function generateConceptDesigns(
   const towerInsetFactor =
     bt.id === 'office' ? 0.08 : bt.id === 'hotel' ? 0.16 : bt.id === 'mixed_use' ? 0.14 : 0.12;
 
+  const avgUnitSqm = pack.rules.assumedAvgCondoUnitSizeSqm?.value ?? 35;
+
   const finalizeConcept = (
     id: 'A' | 'B' | 'C',
     name: string,
     subtitle: string,
     slices: FloorSlice[],
-    unavailableReason?: string
+    unavailableReason?: string,
+    explicitPodiumFloors?: number
   ): ConceptDesign => {
     const totalGfaSqm = slices.length > 0 ? slices[slices.length - 1].cumulativeAreaSqm : 0;
     const maxHeightM = slices.length > 0 ? slices[slices.length - 1].heightM : 0;
@@ -904,8 +1019,18 @@ export function generateConceptDesigns(
       ctx,
       pack
     );
-    const check = buildChecklist(
+    const defaultPodium =
+      explicitPodiumFloors ?? (bt.id === 'mixed_use' ? Math.min(2, slices.length) : bt.id === 'hotel' ? 1 : 0);
+    const enriched = enrichConceptSlicesWithUses(
       slices,
+      pkg.podiumFloors,
+      defaultPodium,
+      bt.id,
+      parkingStrategy,
+      avgUnitSqm
+    );
+    const check = buildChecklist(
+      enriched.slices,
       totalGfaSqm,
       maxHeightM,
       plotAreaSqm,
@@ -919,12 +1044,15 @@ export function generateConceptDesigns(
       id,
       name,
       subtitle,
-      available: slices.length > 0,
+      available: enriched.slices.length > 0,
       unavailableReason,
-      slices,
+      slices: enriched.slices,
       totalGfaSqm,
+      netSaleableAreaSqm: enriched.netSaleableAreaSqm,
+      coreAreaSqm: enriched.coreAreaSqm,
+      estimatedUnitCount: enriched.estimatedUnitCount,
       maxHeightM,
-      floorCount: slices.length,
+      floorCount: enriched.slices.length,
       farUsed: plotAreaSqm > 0 ? Math.round((totalGfaSqm / plotAreaSqm) * 100) / 100 : 0,
       parkingStrategy,
       parkingSpacesRequired: pkg.required,
@@ -1014,7 +1142,8 @@ export function generateConceptDesigns(
     conceptBName,
     `${podiumFloors}F podium (${bt.podiumFloorToFloorMeters.value.toFixed(1)} m/F) + upper tower (${bt.floorToFloorMeters.value.toFixed(1)} m/F)`,
     slicesB,
-    slicesB.length === 0 ? 'Podium/tower footprint infeasible after setbacks.' : undefined
+    slicesB.length === 0 ? 'Podium/tower footprint infeasible after setbacks.' : undefined,
+    podiumFloors
   );
 
   // --- CONCEPT C: Concave / Courtyard Perimeter Block ---

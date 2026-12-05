@@ -60,6 +60,12 @@ function assertEngineInvariants(res: ReturnType<typeof evaluateFeasibility>) {
   for (const c of availConcepts) {
     const floorSum = c.slices.reduce((a, s) => a + s.footprintAreaSqm, 0);
     expect(Math.abs(floorSum - c.totalGfaSqm)).toBeLessThan(0.1);
+    const netSum = c.slices.reduce((a, s) => a + (s.netUsableAreaSqm ?? 0), 0);
+    const coreSum = c.slices.reduce((a, s) => a + (s.coreAreaSqm ?? 0), 0);
+    const unitSum = c.slices.reduce((a, s) => a + (s.estimatedUnitsOrKeys ?? 0), 0);
+    expect(Math.abs(netSum - c.netSaleableAreaSqm)).toBeLessThan(0.1);
+    expect(Math.abs(coreSum - c.coreAreaSqm)).toBeLessThan(0.1);
+    expect(unitSum).toBe(c.estimatedUnitCount);
     expect(c.totalGfaSqm).toBeLessThanOrEqual(res.effectiveFarCap * res.plotAreaSqm + 0.5);
 
     // Every design slice strictly inside corresponding envelope slice
@@ -669,5 +675,45 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(outRes.valid).toBe(false);
     expect(outRes.outsideZone).toBe(true);
     expect(outRes.errorMessage).toMatch(/outside modelled Phra Khanong zones/i);
+  });
+
+  it('18. Phase 4: Per-floor use types, net/core/units reconciliation & failing checklist fixHint', () => {
+    const res = evaluateFeasibility({
+      plotRingLngLat: rectMeters(45, 45),
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'mixed_use',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      parkingStrategy: 'podium',
+    });
+    assertEngineInvariants(res);
+    const conceptB = res.concepts.find((c) => c.id === 'B')!;
+    expect(conceptB.slices.some((s) => s.useType === 'Parking')).toBe(true);
+    expect(conceptB.slices.some((s) => s.useType === 'Retail / Podium' || s.useType === 'Residential')).toBe(true);
+    expect(conceptB.netSaleableAreaSqm).toBeGreaterThan(0);
+    expect(conceptB.coreAreaSqm).toBeGreaterThan(0);
+    expect(conceptB.estimatedUnitCount).toBeGreaterThan(0);
+
+    // No-road scenario guarantees road_frontage fails with actionable fixHint
+    const noRoad = evaluateFeasibility({
+      plotRingLngLat: rectMeters(35, 35),
+      edges: [
+        { index: 0, role: 'neighbour', roadWidthM: 0 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    const rfItem = noRoad.concepts[0].checklist.find((c) => c.id === 'road_frontage')!;
+    expect(rfItem.pass).toBe(false);
+    expect(rfItem.fixHint).toMatch(/Edge Editor/i);
   });
 });

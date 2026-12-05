@@ -42,6 +42,10 @@ function slicesToGeoJSON(slices: FloorSlice[], extraProps?: Record<string, unkno
           height: s.heightM,
           topHeight: Math.max(s.minHeightM + 0.05, s.heightM - 0.12),
           area: s.footprintAreaSqm,
+          useType: s.useType ?? 'Envelope',
+          netArea: s.netUsableAreaSqm ?? 0,
+          coreArea: s.coreAreaSqm ?? 0,
+          units: s.estimatedUnitsOrKeys ?? 0,
           isEvenFloor: s.floorNumber % 2 === 0 ? 1 : 0,
           ...extraProps,
         },
@@ -125,6 +129,7 @@ export function MapView() {
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const ghostVisibility = useAppStore((s) => s.ghostVisibility);
+  const sunAzimuthDeg = useAppStore((s) => s.sunAzimuthDeg);
   const packId = useAppStore((s) => s.packId);
   const result = useAppStore((s) => s.result);
 
@@ -286,17 +291,24 @@ export function MapView() {
         },
       });
 
-      // 5. Active Concept Design 3D floors
+      // 5. Active Concept Design 3D floors (color-coded by per-floor useType)
       map.addLayer({
         id: 'concept-slices-3d',
         type: 'fill-extrusion',
         source: 'concept-slices',
         paint: {
           'fill-extrusion-color': [
-            'case',
-            ['==', ['get', 'isEvenFloor'], 1],
-            '#0d9488',
-            '#14b8a6',
+            'match',
+            ['get', 'useType'],
+            'Parking',
+            ['case', ['==', ['get', 'isEvenFloor'], 1], '#475569', '#64748b'],
+            'Retail / Podium',
+            ['case', ['==', ['get', 'isEvenFloor'], 1], '#b45309', '#d97706'],
+            'Office',
+            ['case', ['==', ['get', 'isEvenFloor'], 1], '#0369a1', '#0284c7'],
+            'Hotel',
+            ['case', ['==', ['get', 'isEvenFloor'], 1], '#6d28d9', '#7c3aed'],
+            ['case', ['==', ['get', 'isEvenFloor'], 1], '#0d9488', '#14b8a6'],
           ],
           'fill-extrusion-height': ['get', 'topHeight'],
           'fill-extrusion-base': ['get', 'minHeight'],
@@ -717,7 +729,13 @@ export function MapView() {
       'text-halo-color',
       theme === 'dark' ? '#0f172a' : '#ffffff'
     );
-  }, [ghostVisibility.contextBuildings, theme, mapLoaded]);
+    map.setLight({
+      anchor: 'viewport',
+      position: [1.5, sunAzimuthDeg, 45],
+      intensity: theme === 'dark' ? 0.35 : 0.48,
+      color: '#ffffff',
+    });
+  }, [ghostVisibility.contextBuildings, theme, sunAzimuthDeg, mapLoaded]);
 
   return (
     <div

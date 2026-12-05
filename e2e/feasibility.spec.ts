@@ -73,11 +73,13 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     expect(rowCount).toBeGreaterThan(2);
     let rowSum = 0;
     for (let i = 0; i < rowCount; i++) {
-      const areaCell = await rows.nth(i).locator('td').nth(2).innerText();
+      const areaCell = await rows.nth(i).locator('td').nth(3).innerText();
       rowSum += parseFloat(areaCell);
     }
     const totalCell = await page.getByTestId('floor-gfa-total').innerText();
     expect(Math.abs(rowSum - parseFloat(totalCell))).toBeLessThan(Math.max(0.5, rowCount * 0.06));
+    const netTotalText = await page.getByTestId('floor-net-total').innerText();
+    expect(parseFloat(netTotalText)).toBeGreaterThan(0);
 
     // 6. Draw an L-shaped polygon interactively on the map canvas
     await page.getByRole('button', { name: 'Clear' }).click();

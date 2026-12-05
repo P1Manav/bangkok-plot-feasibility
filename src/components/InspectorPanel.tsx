@@ -46,6 +46,18 @@ export function InspectorPanel() {
     () => Math.round(activeSlices.reduce((acc, s) => acc + s.footprintAreaSqm, 0) * 100) / 100,
     [activeSlices]
   );
+  const activeNetSum = useMemo(
+    () => Math.round(activeSlices.reduce((acc, s) => acc + (s.netUsableAreaSqm ?? 0), 0) * 100) / 100,
+    [activeSlices]
+  );
+  const activeCoreSum = useMemo(
+    () => Math.round(activeSlices.reduce((acc, s) => acc + (s.coreAreaSqm ?? 0), 0) * 100) / 100,
+    [activeSlices]
+  );
+  const activeUnitsSum = useMemo(
+    () => activeSlices.reduce((acc, s) => acc + (s.estimatedUnitsOrKeys ?? 0), 0),
+    [activeSlices]
+  );
 
   const allRulesEntries = useMemo(() => {
     const entries = Object.values(pack.rules).filter((r): r is NonNullable<typeof r> => Boolean(r));
@@ -260,9 +272,17 @@ export function InspectorPanel() {
                   </div>
                   <div
                     className="mono"
-                    style={{ fontSize: 11, marginTop: 5, display: 'flex', gap: 12, flexWrap: 'wrap' }}
+                    style={{ fontSize: 11, marginTop: 5, display: 'flex', gap: 10, flexWrap: 'wrap' }}
+                    data-testid="concept-summary-metrics"
                   >
                     <span>GFA: {Math.round(selectedConcept.totalGfaSqm).toLocaleString()} m²</span>
+                    <span>Net: {Math.round(selectedConcept.netSaleableAreaSqm).toLocaleString()} m²</span>
+                    <span>Core: {Math.round(selectedConcept.coreAreaSqm).toLocaleString()} m²</span>
+                    {selectedConcept.estimatedUnitCount > 0 && (
+                      <span>
+                        {buildingTypeId === 'hotel' ? 'Keys' : 'Units'}: ~{selectedConcept.estimatedUnitCount}
+                      </span>
+                    )}
                     <span>FAR: {selectedConcept.farUsed.toFixed(2)}</span>
                     <span>Ht: {selectedConcept.maxHeightM.toFixed(1)} m ({selectedConcept.floorCount}F)</span>
                     <span>OSR: {selectedConcept.osrActualPercent.toFixed(1)}%</span>
@@ -405,6 +425,22 @@ export function InspectorPanel() {
                         <div className="check-reason">
                           {item.reason} · <span className="mono">{item.clause}</span>
                         </div>
+                        {!item.pass && item.fixHint && (
+                          <div
+                            style={{
+                              marginTop: 4,
+                              padding: '4px 6px',
+                              borderRadius: 5,
+                              background: 'rgba(239, 68, 68, 0.08)',
+                              color: 'var(--fail)',
+                              fontSize: 10.5,
+                              fontWeight: 500,
+                            }}
+                            data-testid={`fix-hint-${item.id}`}
+                          >
+                            Fix: {item.fixHint}
+                          </div>
+                        )}
                       </div>
                     ))
                   )}
@@ -417,29 +453,52 @@ export function InspectorPanel() {
                   <table className="data-table" data-testid="floor-gfa-table">
                     <thead>
                       <tr>
-                        <th>Floor</th>
-                        <th className="num">Elev (m)</th>
-                        <th className="num">Area (m²)</th>
-                        <th className="num">Cumul (m²)</th>
+                        <th>F</th>
+                        <th>Use</th>
+                        <th className="num">Elev</th>
+                        <th className="num">GFA</th>
+                        <th className="num">Net</th>
+                        <th className="num">Core</th>
+                        <th className="num">U/K</th>
                       </tr>
                     </thead>
                     <tbody>
                       {activeSlices.map((s) => (
                         <tr key={s.floorNumber}>
                           <td className="mono">F{s.floorNumber}</td>
-                          <td className="num mono">
-                            {s.minHeightM.toFixed(1)}–{s.heightM.toFixed(1)}
+                          <td style={{ fontSize: 10.5 }}>{s.useType ?? 'Envelope'}</td>
+                          <td className="num mono" style={{ fontSize: 10.5 }}>
+                            {s.minHeightM.toFixed(0)}–{s.heightM.toFixed(0)}
                           </td>
                           <td className="num mono">{s.footprintAreaSqm.toFixed(1)}</td>
-                          <td className="num mono">{s.cumulativeAreaSqm.toFixed(1)}</td>
+                          <td className="num mono">
+                            {s.netUsableAreaSqm !== undefined ? s.netUsableAreaSqm.toFixed(0) : '—'}
+                          </td>
+                          <td className="num mono">
+                            {s.coreAreaSqm !== undefined ? s.coreAreaSqm.toFixed(0) : '—'}
+                          </td>
+                          <td className="num mono">
+                            {s.estimatedUnitsOrKeys !== undefined && s.estimatedUnitsOrKeys > 0
+                              ? s.estimatedUnitsOrKeys
+                              : '—'}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr style={{ fontWeight: 700, background: 'var(--surface-muted)' }}>
-                        <td colSpan={2}>Total Reconciled GFA</td>
-                        <td className="num mono" colSpan={2} data-testid="floor-gfa-total">
-                          {activeFloorSum.toFixed(1)} m²
+                        <td colSpan={3}>Total Reconciled</td>
+                        <td className="num mono" data-testid="floor-gfa-total">
+                          {activeFloorSum.toFixed(1)}
+                        </td>
+                        <td className="num mono" data-testid="floor-net-total">
+                          {activeNetSum.toFixed(1)}
+                        </td>
+                        <td className="num mono" data-testid="floor-core-total">
+                          {activeCoreSum.toFixed(1)}
+                        </td>
+                        <td className="num mono" data-testid="floor-units-total">
+                          {activeUnitsSum}
                         </td>
                       </tr>
                     </tfoot>

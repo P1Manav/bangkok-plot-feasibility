@@ -65,6 +65,7 @@ interface AppState {
   selectedConceptId: SelectedConceptId;
   inspectorTab: InspectorTab;
   ghostVisibility: GhostVisibility;
+  sunAzimuthDeg: number;
 
   computing: boolean;
   computeError: string | null;
@@ -85,6 +86,7 @@ interface AppState {
   setSelectedConceptId: (id: SelectedConceptId) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
+  setSunAzimuthDeg: (deg: number) => void;
   runEvaluate: () => void;
 }
 
@@ -117,6 +119,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     concept: true,
     contextBuildings: true,
   },
+  sunAzimuthDeg: 135,
 
   computing: false,
   computeError: null,
@@ -272,6 +275,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
   },
+
+  setSunAzimuthDeg: (deg) => set({ sunAzimuthDeg: ((deg % 360) + 360) % 360 }),
 
   runEvaluate: () => {
     const state = get();
