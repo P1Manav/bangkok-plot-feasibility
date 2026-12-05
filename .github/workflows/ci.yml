@@ -33,6 +33,7 @@ jobs:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
+      - run: npm run verify:quotes
       - run: npx tsc --noEmit
       - run: npm run build
       - run: npm test

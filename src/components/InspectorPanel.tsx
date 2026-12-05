@@ -145,6 +145,17 @@ export function InspectorPanel() {
     return [...entries, ...btEntries];
   }, [pack, buildingTypeId]);
 
+  const ruleStatusCounts = useMemo(() => {
+    const items = [...allRulesEntries, ...pack.bonuses];
+    let verified = 0;
+    let unverified = 0;
+    for (const item of items) {
+      if (item.status === 'verified') verified++;
+      else unverified++;
+    }
+    return { verified, unverified, total: items.length };
+  }, [allRulesEntries, pack.bonuses]);
+
   if (siteLoading) {
     return (
       <aside className="inspector" aria-label="Feasibility inspector">
@@ -785,6 +796,29 @@ export function InspectorPanel() {
             </div>
           </>
         )}
+      </div>
+      <div
+        data-testid="rules-verification-footer"
+        style={{
+          padding: '6px 12px',
+          borderTop: '1px solid var(--border)',
+          background: 'var(--surface-muted)',
+          fontSize: 11,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+          Rule Provenance ({pack.zone.code})
+        </span>
+        <span className="mono">
+          <strong style={{ color: 'var(--pass)' }}>{ruleStatusCounts.verified} verified</strong>
+          {' · '}
+          <strong style={{ color: 'var(--warn)' }}>{ruleStatusCounts.unverified} unverified</strong>
+        </span>
       </div>
     </aside>
   );

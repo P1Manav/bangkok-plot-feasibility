@@ -1,6 +1,15 @@
 # Verified Regulatory Rules Spot-Check Checklist (`VERIFICATION_CHECKLIST.md`)
 
-Every rule marked `"status": "verified"` in [plan2013.json](../rules/plan2013.json), [plan4thDraft.json](../rules/plan4thDraft.json), and [plan4thDraftWest.json](../rules/plan4thDraftWest.json) is listed below with its primary Thai text quote verified directly from downloaded statutory PDFs. Rules flagged `"unverified"` (such as whole-building setback interpretation `setbackBandGovernsByWholeBuilding`, floor-to-floor heights, `< 60 m²` average unit size, enclosed parking FAR exemptions, and `40%` Draft 4 OSR tree bonus operational assumptions) remain visibly badged `unverified` in the JSON packs and UI and are intentionally excluded from human sign-off upgrade here.
+Every rule marked `"status": "verified"` in [plan2013.json](../rules/plan2013.json), [plan4thDraft.json](../rules/plan4thDraft.json), and [plan4thDraftWest.json](../rules/plan4thDraftWest.json) carries an inline `sourceFile` and `thaiExcerpt` verified against extracted primary statutory texts in [data-sources/](../data-sources/MANIFEST.sha256) by running `npm run verify:quotes` ([scripts/verify-quotes.ts](../scripts/verify-quotes.ts)). Rules flagged `"unverified"` remain visibly badged `unverified` in the JSON packs and UI footer (`Verified vs Unverified` counts) and are intentionally excluded from human sign-off upgrade here.
+
+### Phase 3.3 Re-Audit Discrepancies & Confirmations
+
+Automated verbatim verification across `126` verified rule entries (`42` per pack) caught and corrected three subtle textual discrepancies against primary Thai extracts while confirming every statutory number:
+- **Exact numeric confirmations (`0` numerical errors):** `2013 ย.7` FAR `5:1` / OSR `6%` (`ข้อ ๑๔ วรรคสาม (๑)–(๒)`); `4th Draft ย.10` FAR `5.5:1` / OSR `7.5%` (`ข้อ ๑๕ วรรคสาม (๑)–(๒)`); `4th Draft ย.9` FAR `5:1` / OSR `8%` (`ข้อ ๑๔ วรรคสาม (๑)–(๒)`); `MR 33 ข้อ 4` `6.00 m` all-sides high-rise/extra-large setback; `MR 55 ข้อ 44–46` `2x` height plane & `60 m` corner/flanking limits; `BMA 2544 ข้อ 83(3)/84(16)` `>= 60 m²` (`1/unit`) & `1/120 m²` Large Building parking thresholds; `2013 ข้อ 52–57` (`+20%` combined cap) and `Draft 4 ข้อ 73–95` (`+20%` TOD, `+20%` public-benefit cap, `+25%` combined cap).
+- **Wording discrepancies corrected in `rules/*.json`:**
+  1. `plan2013.json` `osrPermeableMinPercent` previously held Draft 4 wording instead of Royal Gazette 2013 `ข้อ ๑๔ วรรคสาม (๒)` (`และให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง`); Draft 4 `ข้อ ๑๕` explicitly splits `50%` water-permeable from `40%` tree-planting (`ซึ่งจะเป็นพื้นที่เดียวกันหรือไม่ก็ได้`).
+  2. `Draft 4 ข้อ ๒` defines OSR denominator using `"ต่อพื้นที่ใช้สอยรวมของอาคาร"` (`total usable building area`), updated in `plan4thDraft*.json` verbatim.
+  3. Replaced all `"..."`-elided excerpts and missing `buildingTypes`/`bonuses` quotes with contiguous verbatim substrings directly verified in `data-sources/*.txt` (`0` failures on `npm run verify:quotes`).
 
 | Rule / Bonus ID | Value & Unit | Document & Clause | Page | Exact Thai Source Quote | Human Sign-off |
 | :--- | :--- | :--- | :--- | :--- | :--- |

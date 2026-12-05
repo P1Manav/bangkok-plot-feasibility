@@ -163,22 +163,25 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     if (box) {
       // Draw a tiny triangle (< 25 m2) near center to verify graceful warning (no crash)
       await page.getByRole('button', { name: 'Clear' }).click();
+      await expect(page.getByText(/Drawing Plot Polygon/i)).toBeVisible();
       const cx = box.x + box.width * 0.5;
       const cy = box.y + box.height * 0.5;
       await page.mouse.click(cx, cy);
-      await page.waitForTimeout(50);
+      await page.waitForTimeout(60);
       await page.mouse.click(cx + 3, cy);
-      await page.waitForTimeout(50);
+      await page.waitForTimeout(60);
       await page.mouse.click(cx + 1, cy + 3);
-      await page.waitForTimeout(50);
+      await page.waitForTimeout(60);
       await page.mouse.click(cx, cy);
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(200);
 
       // Switch to 4th Draft & verify West-Side polygon selects ย.9-26 (FAR 5.0) + dated draft status
       await page.getByTestId('pack-4th').click();
       await expect(page.getByTestId('draft-status-timeline')).toContainText(/9 April 2026/i);
       await expect(page.getByTestId('estimated-heights-legend')).toBeVisible();
       await page.getByRole('button', { name: 'Clear' }).click();
+      await expect(page.getByText(/Drawing Plot Polygon/i)).toBeVisible();
+      await page.waitForTimeout(120);
       const westPts = [
         [box.x + 80, box.y + 180],
         [box.x + 170, box.y + 180],
@@ -187,7 +190,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       ];
       for (const [x, y] of westPts) {
         await page.mouse.click(x, y);
-        await page.waitForTimeout(60);
+        await page.waitForTimeout(80);
       }
       await page.mouse.click(westPts[0][0], westPts[0][1]);
       await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 10_000 });
@@ -223,6 +226,8 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('rules-applied-drawer')).toBeVisible();
     await expect(page.getByTestId('rules-applied-drawer')).toContainText(/MR33|MR55|FAR|Setback/i);
+    await expect(page.getByTestId('rules-verification-footer')).toContainText(/verified/i);
+    await expect(page.getByTestId('rules-verification-footer')).toContainText(/unverified/i);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });
 
     // Empty state check & screenshot

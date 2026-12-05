@@ -37,7 +37,9 @@
           "clause": "MR33 Clause 6(1) & BMA 2544 Clause 52(1)",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "mr35-33-upd69.txt",
+        "thaiExcerpt": "(1) อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร"
       },
       "floorToFloorMeters": {
         "id": "condoFloorToFloorM",
@@ -73,7 +75,9 @@
           "clause": "Clause 84(16)",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "bma2544.txt",
+        "thaiExcerpt": "(16) อาคารขนาดใหญ่ ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 120 ตารางเมตร"
       },
       "avgUnitOrKeySizeSqm": {
         "id": "condoAvgUnitSqm",
@@ -147,7 +151,9 @@
           "clause": "MR33 Clause 6(2)",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "mr35-33-upd69.txt",
+        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดิน"
       },
       "floorToFloorMeters": {
         "id": "officeFloorToFloorMeters",
@@ -183,7 +189,9 @@
           "clause": "Clause 84(6)",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "bma2544.txt",
+        "thaiExcerpt": "(6) สำนักงาน ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 60 ตารางเมตร"
       },
       "avgUnitOrKeySizeSqm": {
         "id": "officeAvgUnitSqm",
@@ -263,7 +271,9 @@
           "clause": "MR33 Clause 6(2)",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "mr35-33-upd69.txt",
+        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดิน"
       },
       "floorToFloorMeters": {
         "id": "hotelFloorToFloorMeters",
@@ -383,7 +393,9 @@
           "clause": "MR33 Clause 6(2) proviso",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "mr35-33-upd69.txt",
+        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)"
       },
       "floorToFloorMeters": {
         "id": "mixedTowerFloorToFloorMeters",
@@ -419,7 +431,9 @@
           "clause": "Clause 84(16), 84(18) & Clause 85",
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
         },
-        "status": "verified"
+        "status": "verified",
+        "sourceFile": "bma2544.txt",
+        "thaiExcerpt": "(18) อาคารพาณิชย์ ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 60 ตารางเมตร"
       },
       "avgUnitOrKeySizeSqm": {
         "id": "mixedAvgUnitSqm",
@@ -495,7 +509,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 40)"
       },
       "status": "verified",
-      "thaiExcerpt": "มีอัตราส่วนพื้นที่อาคารรวมไม่เกิน ๕ : ๑"
+      "thaiExcerpt": " วัน ๔๐ (๑) มีอัตราส่วนพื้นที่อาคารรวมไม่เกิน ๕ : ๑",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "bcaMaxFarCap": {
       "id": "bcaMaxFarCap",
@@ -508,7 +523,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ไม่เกิน 10 ต่อ 1"
+      "thaiExcerpt": "อัตราส่วนพื้นที่่อาคารรวมกันทุกชันของอาคารทุกหลังต่อพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคารไม่เกิน 10 ต่อ 1",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "osrMinPercent": {
       "id": "osrMinPercent",
@@ -521,7 +537,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ pp. 2, 40)"
       },
       "status": "verified",
-      "thaiExcerpt": "มีอัตราส่วนพื้นที่ว่างไม่น้อยกว่าร้อยละแปด"
+      "thaiExcerpt": " (๒) มีอัตราส่วนพื้นที่ว่างไม่น้อยกว่าร้อยละแปด",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "osrDenominator": {
       "id": "osrDenominator",
@@ -534,7 +551,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "อัตราส่วนพื้นที่ว่างอันปราศจากสิ่งปกคลุมดินของแปลงที่ดินที่อาคารตั้งอยู่ต่อพื้นที่ใช้สอยรวมของอาคาร"
+      "thaiExcerpt": "“อัตราส่วนพื้นที่ว่าง” หมายความว่า อัตราส่วนพื้นที่ว่างอันปราศจากสิ่งปกคลุมดินของ แปลงที่ดินที่อาคารตั้งอยู่ต่อพื้นที่ใช้สอยรวมของอาคาร",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "osrPermeableMinPercent": {
       "id": "osrPermeableMinPercent",
@@ -547,7 +565,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 44)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องเป็นพื้นที่น้ำซึมผ่านได้ไม่น้อยกว่าร้อยละห้าสิบ"
+      "thaiExcerpt": "ต้องเป็นพื้นที่น้ำซึมผ่านได้ไม่น้อยกว่าร้อยละห้าสิบ",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "osrTreePlantingMinPercent": {
       "id": "osrTreePlantingMinPercent",
@@ -560,7 +579,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 44)"
       },
       "status": "verified",
-      "thaiExcerpt": "ให้มีพื้นที่ปลูกต้นไม้ไม่น้อยกว่าร้อยละสี่สิบ... อย่างน้อยต้องจัดให้เป็นพื้นที่ปลูกต้นไม้บนพื้นดินไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ดังกล่าว"
+      "thaiExcerpt": "ให้มีพื้นที่ปลูกต้นไม้ไม่น้อยกว่าร้อยละสี่สิบ ซึ่งจะเป็นพื้นที่ เดียวกันหรือไม่ก็ได้",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "bcaOpenSpaceMinPercentGeneral": {
       "id": "bcaOpenSpaceMinPercentGeneral",
@@ -573,7 +593,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 7)"
       },
       "status": "verified",
-      "thaiExcerpt": "ไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ชั้นใดชั้นหนึ่งที่มากที่สุดของอาคาร"
+      "thaiExcerpt": "(1) อาคารอยู่อาศัย และอาคารอยู่อาศัยรวม ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่่ชันใด ชันหนึงที่มากที่สุดของอาคาร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "bcaOpenSpaceMinPercentHighRise": {
       "id": "bcaOpenSpaceMinPercentHighRise",
@@ -586,7 +607,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ไม่น้อยกว่าร้อยละ 30 ของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร"
+      "thaiExcerpt": "(1) อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseHeightThresholdM": {
       "id": "highRiseHeightThresholdM",
@@ -599,7 +621,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 1)"
       },
       "status": "verified",
-      "thaiExcerpt": "ความสูงตั้งแต่ 23.00 เมตรขึ้นไป"
+      "thaiExcerpt": "“อาคารสูง” หมายความว่า อาคารที่บุคคลอาจเข้าอยู่หรือเข้าใช้สอยได้โดยมีความสูงตั้งแต่ 23.00 เมตรขึ้นไป",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "extraLargeGfaThresholdSqm": {
       "id": "extraLargeGfaThresholdSqm",
@@ -612,7 +635,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 1)"
       },
       "status": "verified",
-      "thaiExcerpt": "พื้นที่รวมกันทุกชั้นหรือชั้นหนึ่งชั้นใดในหลังเดียวกันตั้งแต่ 10,000 ตารางเมตรขึ้นไป"
+      "thaiExcerpt": "“อาคารขนาดใหญ่พิเศษ” หมายความว่า อาคารที่ก่อสร้างขึ้นเพือใช้อาคารหรือส่วนหนึงส่วนใดของอาคารเป็นที่อยู่ อาศัยหรือประกอบกิจการประเภทเดียวหรือหลายประเภทโดยมีพื้นที่่รวมกันทุกชันหรือชันหนึงชันใดในหลังเดียวกันตั้งแต่ 10,000 ตารางเมตรขึ้นไป",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseUnder30000MinRoadWidthM": {
       "id": "highRiseUnder30000MinRoadWidthM",
@@ -625,7 +649,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร"
+      "thaiExcerpt": "ที่ดินที่ใช้เป็นที่ตั้งของอาคารสูงหรืออาคารขนาดใหญ่พิเศษที่มีพื้นที่่อาคารรวมกันทุกชันไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึงด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseOver30000MinRoadWidthM": {
       "id": "highRiseOver30000MinRoadWidthM",
@@ -638,7 +663,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 18.00 เมตร"
+      "thaiExcerpt": "มากกว่า 30,000 ตารางเมตร ต้องมีด้านหนึงด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 18.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseMinFrontageAndAccessM": {
       "id": "highRiseMinFrontageAndAccessM",
@@ -651,7 +677,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องมีความกว้างไม่น้อยกว่า 12.00 เมตร"
+      "thaiExcerpt": "ยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRisePerimeterFireRoadM": {
       "id": "highRisePerimeterFireRoadM",
@@ -664,7 +691,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ผิวจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ปราศจากสิ่งปกคลุมโดยรอบอาคาร"
+      "thaiExcerpt": "ผิวการจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ ปราศจากสิงปกคลุมโดยรอบอาคาร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "condoOver10000MinRoadWidthM": {
       "id": "condoOver10000MinRoadWidthM",
@@ -677,7 +705,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 41)"
       },
       "status": "verified",
-      "thaiExcerpt": "การอยู่อาศัยประเภทอาคารอยู่อาศัยรวมที่มีพื้นที่อาคารรวมเกิน ๑๐,๐๐๐ ตารางเมตร เว้นแต่ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๓๐ เมตร หรือตั้งอยู่ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน หรือตั้งอยู่ภายในระยะ ๘๐๐ เมตร จากบริเวณโดยรอบสถานีร่วม"
+      "thaiExcerpt": "ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๓๐ เมตร",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "condoOver10000TransitRadiusM": {
       "id": "condoOver10000TransitRadiusM",
@@ -690,7 +719,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ pp. 41, 90)"
       },
       "status": "verified",
-      "thaiExcerpt": "ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน"
+      "thaiExcerpt": "ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "condoOver10000InterchangeRadiusM": {
       "id": "condoOver10000InterchangeRadiusM",
@@ -703,7 +733,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ pp. 41, 90)"
       },
       "status": "verified",
-      "thaiExcerpt": "ภายในระยะ ๘๐๐ เมตร จากบริเวณโดยรอบสถานีร่วม"
+      "thaiExcerpt": "ภายในระยะ ๘๐๐ เมตร จากบริเวณโดยรอบสถานีร่วม",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "roadSetbackUnder6mRoadLowM": {
       "id": "roadSetbackUnder6mRoadLowM",
@@ -716,7 +747,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
       "status": "verified",
-      "thaiExcerpt": "ห่างจากกึ่งกลางถนนสาธารณะอย่างน้อย 3 เมตร"
+      "thaiExcerpt": "ใกล้ถนนสาธารณะที่มีความกว้างน้อยกว่า 6 เมตร ให้ร่นแนวอาคารห่างจาก กึ่งกลางถนนสาธารณะอย่างน้อย 3 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "roadSetbackUnder10mRoadTallCenterlineM": {
       "id": "roadSetbackUnder10mRoadTallCenterlineM",
@@ -729,7 +761,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
       "status": "verified",
-      "thaiExcerpt": "ห่างจากกึ่งกลางถนนสาธารณะอย่างน้อย 6 เมตร"
+      "thaiExcerpt": "(1) ถ้าถนนสาธารณะนั้นมีความกว้างน้อยกว่า 10 เมตร ให้ร่นแนวอาคารห่างจากกึ่งกลางถนนสาธารณะ อย่างน้อย 6 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "roadSetback10to20mRoadFraction": {
       "id": "roadSetback10to20mRoadFraction",
@@ -742,7 +775,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
       "status": "verified",
-      "thaiExcerpt": "ห่างจากเขตถนนสาธารณะอย่างน้อย 1 ใน 10 ของความกว้างของถนนสาธารณะ"
+      "thaiExcerpt": "(2) ถ้าถนนสาธารณะนั้นมีความกว้างตั้งแต่ 10 เมตรขึ้นไป แต่ไม่เกิน 20 เมตร ให้ร่นแนวอาคารห่างจาก เขตถนนสาธารณะอย่างน้อย 1 ใน 10",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "roadSetbackOver20mRoadM": {
       "id": "roadSetbackOver20mRoadM",
@@ -755,7 +789,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
       "status": "verified",
-      "thaiExcerpt": "ห่างจากเขตถนนสาธารณะอย่างน้อย 2 เมตร"
+      "thaiExcerpt": "(3) ถ้าถนนสาธารณะนั้นมีความกว้างเกิน 20 เมตรขึ้นไป ให้ร่นแนวอาคารห่างจากเขตถนนสาธารณะ อย่างน้อย 2 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "neighbourSetbackUpTo9mM": {
       "id": "neighbourSetbackUpTo9mM",
@@ -768,7 +803,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 11)"
       },
       "status": "verified",
-      "thaiExcerpt": "ห่างเขตที่ดินไม่น้อยกว่า 2 เมตร"
+      "thaiExcerpt": "(1) อาคารที่มีความสูงไม่เกิน 9 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 2 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "neighbourSetback9to23mM": {
       "id": "neighbourSetback9to23mM",
@@ -781,7 +817,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 11)"
       },
       "status": "verified",
-      "thaiExcerpt": "ห่างเขตที่ดินไม่น้อยกว่า 3 เมตร"
+      "thaiExcerpt": "(2) อาคารที่มีความสูงเกิน 9 เมตร แต่ไม่ถึง 23 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 3 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "highRiseAllSidesSetbackM": {
       "id": "highRiseAllSidesSetbackM",
@@ -794,7 +831,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องห่างจากเขตที่ดินของผู้อื่นหรือถนนสาธารณะไม่น้อยกว่า 6.00 เมตร"
+      "thaiExcerpt": "ต้องห่างจากเขตที่ดินของผู้อืนหรือถนนสาธารณะไม่น้อยกว่า 6.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "heightPlaneSlopeFactor": {
       "id": "heightPlaneSlopeFactor",
@@ -807,7 +845,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องไม่เกินสองเท่าของระยะราบ วัดจากจุดนั้นไปตั้งฉากกับแนวเขตด้านตรงข้ามของถนนสาธารณะ"
+      "thaiExcerpt": "ความสูงของอาคารไม่ว่าจากจุดหนึงจุดใด ต้องไม่เกินสองเท่าของระยะราบ วัดจากจุดนั้นไปตั้งฉากกับแนว เขตด้านตรงข้ามของถนนสาธารณะ",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "cornerUnequalRoadMaxNarrowLengthM": {
       "id": "cornerUnequalRoadMaxNarrowLengthM",
@@ -820,7 +859,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 10)"
       },
       "status": "verified",
-      "thaiExcerpt": "ความยาวของอาคารตามแนวถนนสาธารณะที่แคบกว่าต้องไม่เกิน 60 เมตร"
+      "thaiExcerpt": "อยู่ที่มุมถนนสาธารณะสองสายขนาดไม่เท่ากัน ความสูงของอาคาร ณ จุดใดต้องไม่ เกินสองเท่าของระยะราบที่ใกล้ที่สุด จากจุดนั้นไปตั้งฉากกับแนวเขตถนนสาธารณะด้านตรงข้ามของสายที่กว้างกว่า และความ ยาวของอาคารตามแนวถนนสาธารณะที่แคบกว่าต้องไม่เกิน 60 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "unequalFlankingMaxDistanceM": {
       "id": "unequalFlankingMaxDistanceM",
@@ -833,7 +873,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 10)"
       },
       "status": "verified",
-      "thaiExcerpt": "ระยะระหว่างถนนสาธารณะสองสายนั้นไม่เกิน 60 เมตร และส่วนกว้างของอาคารตามแนวถนนสาธารณะที่กว้างกว่าไม่เกิน 60 เมตร"
+      "thaiExcerpt": "ถนนสาธารณะสองสายขนาดไม่เท่ากันขนาบอยู่เมือระยะระหว่างถนนสาธารณะ สองสายนั้นไม่เกิน 60 เมตร และส่วนกว้างของอาคารตามแนวถนนสาธารณะที่กว้างกว่าไม่เกิน 60 เมตร",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "bonusPublicBenefitCapPercent": {
       "id": "bonusPublicBenefitCapPercent",
@@ -846,7 +887,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 111)"
       },
       "status": "verified",
-      "thaiExcerpt": "หากเจ้าของหรือผู้ครอบครองที่ดินได้ดำเนินการตามที่กำหนดในข้อ ๗๔ (๑) – (๑๐) ตั้งแต่สองกรณีขึ้นไป ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบ"
+      "thaiExcerpt": "ข้อ ๘๕ หากเจ้าของหรือผู้ครอบครองที่ดินได้ดำเนินการตามที่กำหนดในข้อ ๗๔ (๑) – (๑๐) ตั้งแต่สองกรณีขึ้นไป ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบ",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "bonusCombinedTotalCapPercent": {
       "id": "bonusCombinedTotalCapPercent",
@@ -859,7 +901,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 113)"
       },
       "status": "verified",
-      "thaiExcerpt": "การเพิ่มอัตราส่วนพื้นที่อาคารรวมตามข้อ ๗๒ (๑) (ก) และ (ข) และการปรับอัตราส่วนพื้นที่อาคารรวมระหว่างแปลงที่ดินตามข้อ ๗๒ (๓) ให้มีอัตราส่วนพื้นที่อาคารรวมรวมกันเพิ่มได้ไม่เกินร้อยละยี่สิบห้า"
+      "thaiExcerpt": "ข้อ ๙๕ การเพิ่มอัตราส่วนพื้นที่อาคารรวมตามข้อ ๗๒ (๑) (ก) และ (ข) และการปรับ อัตราส่วนพื้นที่อาคารรวมระหว่างแปลงที่ดินตามข้อ ๗๒ (๓) ให้มีอัตราส่วนพื้นที่อาคารรวมรวมกันเพิ่มได้ ไม่เกินร้อยละยี่สิบห้า",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     "parkingUnitThresholdSqm": {
       "id": "parkingUnitThresholdSqm",
@@ -872,7 +915,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)"
       },
       "status": "verified",
-      "thaiExcerpt": "พื้นที่ห้องชุดแต่ละห้องชุดตั้งแต่ 60 ตารางเมตรขึ้นไป ... ให้มีที่จอดรถ 1 คันต่อ 1 ห้องชุด"
+      "thaiExcerpt": "(3) อาคารอยู่อาศัยรวมหรืออาคารชุด ที\u0007มีพืนที\u0007ห้องชุดแต่ละห้องชุดตังแต่ 60 ตารางเมตรขึนไป",
+      "sourceFile": "bma2544.txt"
     },
     "parkingLargeBuildingRatioSqm": {
       "id": "parkingLargeBuildingRatioSqm",
@@ -885,7 +929,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)"
       },
       "status": "verified",
-      "thaiExcerpt": "อาคารขนาดใหญ่ ให้มีที่จอดรถ 1 คันต่อพื้นที่อาคาร 120 ตารางเมตร"
+      "thaiExcerpt": "(16) อาคารขนาดใหญ่ ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 120 ตารางเมตร",
+      "sourceFile": "bma2544.txt"
     },
     "enclosedParkingCountsTowardFar": {
       "id": "enclosedParkingCountsTowardFar",
@@ -1017,7 +1062,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 108)"
       },
       "status": "verified",
-      "thaiExcerpt": "ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน... ในที่ดินประเภท ย. ๖ ถึง ย. ๑๐ โดยให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบ"
+      "thaiExcerpt": "ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน หรือตั้งอยู่ ภายในระยะ ๘๐๐ เมตร จากบริเวณโดยรอบสถานีร่วม เพื่อการอยู่อาศัย การพาณิชยกรรม และสำนักงาน สำหรับ ที่ดินประเภทที่อยู่อาศัยหนาแน่นน้อย ประเภท ย. ๑ ถึง ย. ๕ และที่ดินประเภทที่อยู่อาศัยหนาแน่นปานกลาง ประเภท ย. ๖ ถึง ย. ๑๐ โดยให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบของที่ดินประเภทนั้น",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     {
       "id": "stormwater_retention",
@@ -1034,7 +1080,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 110)"
       },
       "status": "verified",
-      "thaiExcerpt": "กักเก็บน้ำได้ในสัดส่วนไม่น้อยกว่า ๑ ลูกบาศก์เมตร ต่อพื้นที่ดิน ๕๐ ตารางเมตร ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละห้า... แต่ทั้งนี้ต้องไม่เกินร้อยละยี่สิบ"
+      "thaiExcerpt": "กักเก็บน้ำได้ในสัดส่วนไม่น้อยกว่า ๑ ลูกบาศก์เมตร ต่อพื้นที่ดิน ๕๐ ตารางเมตร ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละห้า",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     {
       "id": "green_building",
@@ -1051,7 +1098,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ pp. 110-111)"
       },
       "status": "verified",
-      "thaiExcerpt": "อาคารอนุรักษ์พลังงาน... เพิ่มได้ไม่เกินร้อยละยี่สิบ"
+      "thaiExcerpt": "อาคารอนุรักษ์พลังงานตามข้อ ๗๔ (๑๐) ตามมาตรฐานที่รับรอง โดยมูลนิธิอาคารเขียวไทยหรือองค์กรอื่นซึ่งได้รับความเห็นชอบจากคณะกรรมการผังเมืองจังหวัด กรุงเทพมหานคร ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ ดังต่อไปนี้ (๑) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่หนึ่ง ให้มีอัตราส่วนพื้นที่อาคารรวม เพิ่มได้ไม่เกินร้อยละห้า (๒) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่สอง ให้มีอัตราส่วนพื้นที่อาคารรวม เพิ่มได้ไม่เกินร้อยละสิบ (๓) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่สาม ให้มีอัตราส่วนพื้นที่อาคารรวม เพิ่มได้ไม่เกินร้อยละสิบห้า ร่างผังเมืองรวมกรุงเทพมหานคร (ปรับปรุงครั้งที่ 4) ฉบับปิดประกาศ 15 วัน ๑๑๑ (๔) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่สี่ ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่ม ได้ไม่เกินร้อยละยี่สิบ",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     {
       "id": "low_income_housing",
@@ -1068,7 +1116,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 108)"
       },
       "status": "verified",
-      "thaiExcerpt": "ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบ โดยพื้นที่อาคารรวมที่เพิ่มขึ้นต้องไม่เกินสี่เท่า"
+      "thaiExcerpt": "ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบ โดยพื้นที่อาคารรวม ที่เพิ่มขึ้นต้องไม่เกินสี่เท่า",
+      "sourceFile": "draft4_09_regulations.txt"
     },
     {
       "id": "childcare_eldercare",
@@ -1085,7 +1134,8 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ pp. 108-109)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องไม่เกินแปดเท่าของพื้นที่ที่จัดให้มีสถานรับเลี้ยงเด็กหรือสถานดูแลผู้สูงอายุในเวลากลางวัน"
+      "thaiExcerpt": "ต้องไม่เกินแปดเท่าของพื้นที่ที่จัดให้มี สถานรับเลี้ยงเด็กหรือสถานดูแลผู้สูงอายุในเวลากลางวัน",
+      "sourceFile": "draft4_09_regulations.txt"
     }
   ],
   "draftStatusTimeline": "Committee approved draft on 9 April 2026 -> 90-day public posting follows -> enactment targeted around 2027"

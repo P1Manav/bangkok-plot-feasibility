@@ -225,6 +225,7 @@
         "unit": { "type": "string", "minLength": 1 },
         "source": { "$ref": "#/$defs/ruleSource" },
         "status": { "type": "string", "enum": ["verified", "unverified"] },
+        "sourceFile": { "type": "string" },
         "thaiExcerpt": { "type": "string" },
         "notes": { "type": "string" }
       }

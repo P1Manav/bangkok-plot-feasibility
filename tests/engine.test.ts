@@ -11,8 +11,10 @@ import { findNearestRoadEdgeMatch, prefillEdgesFromOsm } from '../src/utils/osmR
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { FeatureCollection, LineString, Polygon } from 'geojson';
+import { verifyPackQuotes } from '../scripts/verify-quotes';
 import plan2013Raw from '../rules/plan2013.json';
 import plan4thRaw from '../rules/plan4thDraft.json';
 import plan4thWestRaw from '../rules/plan4thDraftWest.json';
@@ -936,5 +938,30 @@ describe('Bangkok Zoning Geometry Engine', () => {
       activeBonusIds: [],
     });
     assertEngineInvariants(dupVerticesRes);
+  });
+
+  it('21. Phase 3: verifyPackQuotes validates all 3 packs verbatim and downgrades unmatched quotes under --fix', () => {
+    const res = verifyPackQuotes(
+      ['rules/plan2013.json', 'rules/plan4thDraft.json', 'rules/plan4thDraftWest.json'],
+      path.resolve(process.cwd(), 'data-sources'),
+      false
+    );
+    expect(res.checkedVerified).toBe(126);
+    expect(res.failures).toHaveLength(0);
+
+    // Tamper a copy cleanly and verify autoDowngrade flips it to unverified
+    const tmpFile = path.join(os.tmpdir(), `tampered-pack-${Date.now()}.json`);
+    const sample = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
+    sample.rules.farBase.thaiExcerpt = 'ข้อความปลอมที่ไม่มีอยู่ในกฎหมายจริง';
+    fs.writeFileSync(tmpFile, JSON.stringify(sample, null, 2), 'utf8');
+    try {
+      const failRun = verifyPackQuotes([tmpFile], path.resolve(process.cwd(), 'data-sources'), true);
+      expect(failRun.failures.length).toBeGreaterThanOrEqual(1);
+      expect(failRun.downgraded).toBeGreaterThanOrEqual(1);
+      const updated = JSON.parse(fs.readFileSync(tmpFile, 'utf8'));
+      expect(updated.rules.farBase.status).toBe('unverified');
+    } finally {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    }
   });
 });

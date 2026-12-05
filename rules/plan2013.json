@@ -32,15 +32,25 @@
         "label": "Residential Open Space Minimum (30% plot)",
         "value": 30,
         "unit": "% of plot area",
-        "source": { "document": "MR 33 & BMA 2544", "clause": "MR33 ข้อ 6(1) & BMA 2544 ข้อ 52(1)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
-        "status": "verified"
+        "source": {
+          "document": "MR 33 & BMA 2544",
+          "clause": "MR33 ข้อ 6(1) & BMA 2544 ข้อ 52(1)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
+        "status": "verified",
+        "sourceFile": "mr35-33-upd69.txt",
+        "thaiExcerpt": "(1) อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร"
       },
       "floorToFloorMeters": {
         "id": "condoFloorToFloorMeters",
         "label": "Assumed typical floor-to-floor height",
         "value": 3.2,
         "unit": "m",
-        "source": { "document": "Architectural assumption (statute sets 2.6 m min clear ceiling)", "clause": "Ref. MR 55 ข้อ 21", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf" },
+        "source": {
+          "document": "Architectural assumption (statute sets 2.6 m min clear ceiling)",
+          "clause": "Ref. MR 55 ข้อ 21",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -48,7 +58,11 @@
         "label": "Condo Podium Floor-to-Floor Height",
         "value": 3.2,
         "unit": "m",
-        "source": { "document": "Architectural assumption", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Architectural assumption",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -56,15 +70,25 @@
         "label": "Large Residential Condo Parking Ratio",
         "value": 120,
         "unit": "m2 GFA per space",
-        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "ข้อ 84(16)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
-        "status": "verified"
+        "source": {
+          "document": "BMA Building Control Ordinance B.E. 2544",
+          "clause": "ข้อ 84(16)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+        },
+        "status": "verified",
+        "sourceFile": "bma2544.txt",
+        "thaiExcerpt": "(16) อาคารขนาดใหญ่ ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 120 ตารางเมตร"
       },
       "avgUnitOrKeySizeSqm": {
         "id": "condoAvgUnitSqm",
         "label": "Assumed Avg Condo Unit Area",
         "value": 35,
         "unit": "m2",
-        "source": { "document": "Pre-design assumption (<60 m2 BMA 83(3) threshold)", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Pre-design assumption (<60 m2 BMA 83(3) threshold)",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -72,7 +96,11 @@
         "label": "Net Saleable Efficiency Ratio",
         "value": 0.78,
         "unit": "ratio",
-        "source": { "document": "Bangkok condo market benchmark", "clause": "Pre-architectural benchmark", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Bangkok condo market benchmark",
+          "clause": "Pre-architectural benchmark",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
@@ -80,13 +108,26 @@
         "label": "Core & Corridor Allowance Ratio",
         "value": 0.16,
         "unit": "ratio",
-        "source": { "document": "Bangkok condo core benchmark", "clause": "Pre-architectural benchmark", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Bangkok condo core benchmark",
+          "clause": "Pre-architectural benchmark",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["stormwater_retention", "green_building_trees", "low_income_housing"],
+      "eligibleBonusIds": [
+        "stormwater_retention",
+        "green_building_trees",
+        "low_income_housing"
+      ],
       "gates": {
         "tier1MaxGfaSqm": 10000,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๑)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 30,
+          "transitRadiusM": 500,
+          "clause": "MR56 ข้อ ๑๔(๑๑)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     },
@@ -103,16 +144,25 @@
         "label": "Non-Residential Open Space Minimum (10% plot)",
         "value": 10,
         "unit": "% of plot area",
-        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 ข้อ 6(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "source": {
+          "document": "Ministerial Regulation No. 33",
+          "clause": "MR33 ข้อ 6(2)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
         "status": "verified",
-        "thaiExcerpt": "อาคารพาณิชย์...และอาคารอื่นที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 10 ของพื้นที่ดิน"
+        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดิน",
+        "sourceFile": "mr35-33-upd69.txt"
       },
       "floorToFloorMeters": {
         "id": "officeFloorToFloorMeters",
         "label": "Typical Office Floor-to-Floor Height",
         "value": 3.8,
         "unit": "m",
-        "source": { "document": "Grade-A Office raised floor & ceiling plenum benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Grade-A Office raised floor & ceiling plenum benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -120,7 +170,11 @@
         "label": "Office Lobby/Retail Podium Floor-to-Floor",
         "value": 4.2,
         "unit": "m",
-        "source": { "document": "Office lobby benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Office lobby benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -128,16 +182,25 @@
         "label": "Office Parking Ratio (1 per 60 m2)",
         "value": 60,
         "unit": "m2 GFA per space",
-        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "ข้อ 84(6)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "source": {
+          "document": "BMA Building Control Ordinance B.E. 2544",
+          "clause": "ข้อ 84(6)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+        },
         "status": "verified",
-        "thaiExcerpt": "(6) สำนักงาน ให้มีที่จอดรถ 1 คันต่อพื้นที่อาคาร 60 ตารางเมตร"
+        "thaiExcerpt": "(6) สำนักงาน ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 60 ตารางเมตร",
+        "sourceFile": "bma2544.txt"
       },
       "avgUnitOrKeySizeSqm": {
         "id": "officeAvgUnitSqm",
         "label": "Typical Leased Suite Module (for metrics display)",
         "value": 0,
         "unit": "m2",
-        "source": { "document": "N/A (measured by Net Leasable Area)", "clause": "Design parameter", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "N/A (measured by Net Leasable Area)",
+          "clause": "Design parameter",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -145,7 +208,11 @@
         "label": "Net Leasable Area (NLA) Efficiency",
         "value": 0.76,
         "unit": "ratio",
-        "source": { "document": "Commercial office floorplate benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Commercial office floorplate benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
@@ -153,13 +220,25 @@
         "label": "Central Lift/MEP Core Allowance Ratio",
         "value": 0.21,
         "unit": "ratio",
-        "source": { "document": "High-rise office core benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "High-rise office core benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["stormwater_retention", "green_building_trees"],
+      "eligibleBonusIds": [
+        "stormwater_retention",
+        "green_building_trees"
+      ],
       "gates": {
         "tier1MaxGfaSqm": 1000,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 16, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๓)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 16,
+          "transitRadiusM": 500,
+          "clause": "MR56 ข้อ ๑๔(๑๓)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": 10000,
         "maxZoneClause": "MR56 ข้อ ๑๔(๑๓) (ย.7 caps office <= 10,000 m²)"
       }
@@ -177,15 +256,25 @@
         "label": "Non-Residential Open Space Minimum (10% plot)",
         "value": 10,
         "unit": "% of plot area",
-        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 ข้อ 6(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
-        "status": "verified"
+        "source": {
+          "document": "Ministerial Regulation No. 33",
+          "clause": "MR33 ข้อ 6(2)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
+        "status": "verified",
+        "sourceFile": "mr35-33-upd69.txt",
+        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดิน"
       },
       "floorToFloorMeters": {
         "id": "hotelFloorToFloorMeters",
         "label": "Typical Hotel Guestroom Floor-to-Floor Height",
         "value": 3.4,
         "unit": "m",
-        "source": { "document": "Mid/upscale hotel slab-to-slab benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Mid/upscale hotel slab-to-slab benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -193,7 +282,11 @@
         "label": "Hotel Lobby & F&B Podium Floor-to-Floor",
         "value": 4.2,
         "unit": "m",
-        "source": { "document": "Hospitality podium height benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hospitality podium height benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -201,7 +294,11 @@
         "label": "Hotel Large-Building Parking Floor (min 1/120 m2, vs 1/10 rooms)",
         "value": 120,
         "unit": "m2 GFA per space",
-        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "ข้อ 84(2) & 84(16)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)" },
+        "source": {
+          "document": "BMA Building Control Ordinance B.E. 2544",
+          "clause": "ข้อ 84(2) & 84(16)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)"
+        },
         "status": "unverified",
         "thaiExcerpt": "(2) โรงแรม... 1 คันต่อจำนวนห้องพัก 10 ห้อง; (16) อาคารขนาดใหญ่ 1 คันต่อพื้นที่อาคาร 120 ตร.ม.",
         "notes": "Uses max(1/10 keys, 1/120 m2 large building); >100-key tier detail marked unverified."
@@ -211,7 +308,11 @@
         "label": "Hotel Parking Ratio per Guestroom (1 car per 10 rooms)",
         "value": 10,
         "unit": "rooms per space",
-        "source": { "document": "BMA Ordinance 2544", "clause": "ข้อ 84(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 27)" },
+        "source": {
+          "document": "BMA Ordinance 2544",
+          "clause": "ข้อ 84(2)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 27)"
+        },
         "status": "unverified"
       },
       "avgUnitOrKeySizeSqm": {
@@ -219,7 +320,11 @@
         "label": "Assumed Avg Hotel Key Area",
         "value": 36,
         "unit": "m2 per key",
-        "source": { "document": "Boutique/urban hotel room benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Boutique/urban hotel room benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -227,21 +332,37 @@
         "label": "Guestroom Net Area Ratio (excl. BOH/corridors)",
         "value": 0.72,
         "unit": "ratio",
-        "source": { "document": "Hospitality efficiency benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hospitality efficiency benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
         "id": "hotelCoreRatio",
         "label": "Core, BOH & Service Shaft Ratio",
-        "value": 0.20,
+        "value": 0.2,
         "unit": "ratio",
-        "source": { "document": "Hospitality core/BOH benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hospitality core/BOH benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["stormwater_retention", "green_building_trees"],
+      "eligibleBonusIds": [
+        "stormwater_retention",
+        "green_building_trees"
+      ],
       "gates": {
         "maxRoomsWithoutGate": 50,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 16, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๘)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 16,
+          "transitRadiusM": 500,
+          "clause": "MR56 ข้อ ๑๔(๘)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     },
@@ -258,16 +379,25 @@
         "label": "Mixed Residential Open Space Minimum (30% plot)",
         "value": 30,
         "unit": "% of plot area",
-        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 ข้อ 6(2) proviso (residential component)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "source": {
+          "document": "Ministerial Regulation No. 33",
+          "clause": "MR33 ข้อ 6(2) proviso (residential component)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
         "status": "verified",
-        "thaiExcerpt": "แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)"
+        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)",
+        "sourceFile": "mr35-33-upd69.txt"
       },
       "floorToFloorMeters": {
         "id": "mixedTowerFloorToFloorMeters",
         "label": "Mixed-Use Upper Residential Tower Floor Height",
         "value": 3.2,
         "unit": "m",
-        "source": { "document": "Residential condo tower benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Residential condo tower benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -275,7 +405,11 @@
         "label": "Mixed-Use Retail/Commercial Podium Floor Height",
         "value": 3.8,
         "unit": "m",
-        "source": { "document": "Commercial retail podium height benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Commercial retail podium height benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -283,16 +417,25 @@
         "label": "Commercial Podium 1/60 m2 + Residential 1/120 m2",
         "value": 60,
         "unit": "m2 commercial / 120 residential",
-        "source": { "document": "BMA Ordinance 2544", "clause": "ข้อ 84(16), 84(18) & ข้อ 85", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "source": {
+          "document": "BMA Ordinance 2544",
+          "clause": "ข้อ 84(16), 84(18) & ข้อ 85",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+        },
         "status": "verified",
-        "thaiExcerpt": "(18) อาคารพาณิชย์ ให้มีที่จอดรถ 1 คันต่อพื้นที่อาคาร 60 ตร.ม.; ข้อ 85 ให้คำนวณตามประเภทการใช้สอยรวมกัน"
+        "thaiExcerpt": "(18) อาคารพาณิชย์ ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 60 ตารางเมตร",
+        "sourceFile": "bma2544.txt"
       },
       "avgUnitOrKeySizeSqm": {
         "id": "mixedAvgUnitSqm",
         "label": "Assumed Avg Condo Unit Area (Tower)",
         "value": 35,
         "unit": "m2",
-        "source": { "document": "Pre-design condo assumption", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Pre-design condo assumption",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -300,7 +443,11 @@
         "label": "Blended Net Efficiency Ratio",
         "value": 0.76,
         "unit": "ratio",
-        "source": { "document": "Mixed-use benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Mixed-use benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
@@ -308,15 +455,33 @@
         "label": "Dual Residential+Retail Core Allowance",
         "value": 0.18,
         "unit": "ratio",
-        "source": { "document": "Mixed-use dual-core benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Mixed-use dual-core benchmark",
+          "clause": "Design assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["stormwater_retention", "green_building_trees", "low_income_housing"],
+      "eligibleBonusIds": [
+        "stormwater_retention",
+        "green_building_trees",
+        "low_income_housing"
+      ],
       "gates": {
         "commercialMidMaxGfaSqm": 5000,
-        "commercialMidRoadOrTransit": { "minRoadWidthM": 16, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๒)(ก)", "status": "verified" },
+        "commercialMidRoadOrTransit": {
+          "minRoadWidthM": 16,
+          "transitRadiusM": 500,
+          "clause": "MR56 ข้อ ๑๔(๑๒)(ก)",
+          "status": "verified"
+        },
         "tier1MaxGfaSqm": 10000,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๑)&(๑๒)(ข)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 30,
+          "transitRadiusM": 500,
+          "clause": "MR56 ข้อ ๑๔(๑๑)&(๑๒)(ข)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     }
@@ -333,7 +498,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 30)"
       },
       "status": "verified",
-      "thaiExcerpt": "มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๕ : ๑"
+      "thaiExcerpt": "(๑) มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๕ : ๑",
+      "sourceFile": "mr56-bma-full.txt"
     },
     "bcaMaxFarCap": {
       "id": "bcaMaxFarCap",
@@ -346,7 +512,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "อัตราส่วนพื้นที่อาคารรวมกันทุกชั้นของอาคารทุกหลังต่อพื้นที่ดิน... ไม่เกิน 10 ต่อ 1"
+      "thaiExcerpt": "อัตราส่วนพื้นที่่อาคารรวมกันทุกชันของอาคารทุกหลังต่อพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคารไม่เกิน 10 ต่อ 1",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "osrMinPercent": {
       "id": "osrMinPercent",
@@ -359,7 +526,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 30)"
       },
       "status": "verified",
-      "thaiExcerpt": "มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละหก"
+      "thaiExcerpt": "(๒) มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละหก",
+      "sourceFile": "mr56-bma-full.txt"
     },
     "osrDenominator": {
       "id": "osrDenominator",
@@ -372,7 +540,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "อัตราส่วนของที่ว่างอันปราศจากสิ่งปกคลุมของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคารต่อพื้นที่อาคารรวมทุกชั้นของอาคารทุกหลัง"
+      "thaiExcerpt": "“อัตราส่วนของที่ว่างต่อพื้นที่อาคารรวม” หมายความว่า อัตราส่วนของที่ว่างอันปราศจากสิ่งปกคลุม ของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคารต่อพื้นที่อาคารรวมทุกชั้นของอาคารทุกหลัง",
+      "sourceFile": "mr56-bma-full.txt"
     },
     "osrPermeableMinPercent": {
       "id": "osrPermeableMinPercent",
@@ -385,7 +554,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 30)"
       },
       "status": "verified",
-      "thaiExcerpt": "และให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง"
+      "thaiExcerpt": "และให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง",
+      "sourceFile": "mr56-bma-full.txt"
     },
     "bcaOpenSpaceMinPercentGeneral": {
       "id": "bcaOpenSpaceMinPercentGeneral",
@@ -398,7 +568,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 15)"
       },
       "status": "verified",
-      "thaiExcerpt": "อาคารอยู่อาศัย ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ที่ดิน"
+      "thaiExcerpt": "(1) อาคารอยู่อาศัย ต้องมีที\u0007ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพืนที\u0007ที\u0007ดิน",
+      "sourceFile": "bma2544.txt"
     },
     "bcaOpenSpaceMinPercentHighRise": {
       "id": "bcaOpenSpaceMinPercentHighRise",
@@ -411,7 +582,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร"
+      "thaiExcerpt": "(1) อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseHeightThresholdM": {
       "id": "highRiseHeightThresholdM",
@@ -424,7 +596,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 1)"
       },
       "status": "verified",
-      "thaiExcerpt": "“อาคารสูง” หมายความว่า อาคารที่บุคคลอาจเข้าอยู่หรือเข้าใช้สอยได้โดยมีความสูงตั้งแต่ 23.00 เมตรขึ้นไป"
+      "thaiExcerpt": "“อาคารสูง” หมายความว่า อาคารที่บุคคลอาจเข้าอยู่หรือเข้าใช้สอยได้โดยมีความสูงตั้งแต่ 23.00 เมตรขึ้นไป",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "extraLargeGfaThresholdSqm": {
       "id": "extraLargeGfaThresholdSqm",
@@ -437,7 +610,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 1)"
       },
       "status": "verified",
-      "thaiExcerpt": "“อาคารขนาดใหญ่พิเศษ” ... มีพื้นที่รวมกันทุกชั้นหรือชั้นหนึ่งชั้นใดในหลังเดียวกันตั้งแต่ 10,000 ตารางเมตรขึ้นไป"
+      "thaiExcerpt": "“อาคารขนาดใหญ่พิเศษ” หมายความว่า อาคารที่ก่อสร้างขึ้นเพือใช้อาคารหรือส่วนหนึงส่วนใดของอาคารเป็นที่อยู่ อาศัยหรือประกอบกิจการประเภทเดียวหรือหลายประเภทโดยมีพื้นที่่รวมกันทุกชันหรือชันหนึงชันใดในหลังเดียวกันตั้งแต่ 10,000 ตารางเมตรขึ้นไป",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseUnder30000MinRoadWidthM": {
       "id": "highRiseUnder30000MinRoadWidthM",
@@ -450,7 +624,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร"
+      "thaiExcerpt": "ที่ดินที่ใช้เป็นที่ตั้งของอาคารสูงหรืออาคารขนาดใหญ่พิเศษที่มีพื้นที่่อาคารรวมกันทุกชันไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึงด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseOver30000MinRoadWidthM": {
       "id": "highRiseOver30000MinRoadWidthM",
@@ -463,7 +638,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "มากกว่า 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 18.00 เมตร"
+      "thaiExcerpt": "มากกว่า 30,000 ตารางเมตร ต้องมีด้านหนึงด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 18.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "highRiseMinFrontageAndAccessM": {
       "id": "highRiseMinFrontageAndAccessM",
@@ -475,7 +651,9 @@
         "clause": "ข้อ ๒ วรรคสาม",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr35-33-upd69.txt",
+      "thaiExcerpt": "ยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร"
     },
     "highRisePerimeterFireRoadM": {
       "id": "highRisePerimeterFireRoadM",
@@ -488,7 +666,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องจัดให้มีถนนที่มีผิวการจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ปราศจากสิ่งปกคลุมโดยรอบอาคาร"
+      "thaiExcerpt": "ผิวการจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ ปราศจากสิงปกคลุมโดยรอบอาคาร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "condoOver10000MinRoadWidthM": {
       "id": "condoOver10000MinRoadWidthM",
@@ -501,7 +680,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 27)"
       },
       "status": "verified",
-      "thaiExcerpt": "การอยู่อาศัยประเภทอาคารอยู่อาศัยรวมที่มีพื้นที่อาคารรวมเกิน ๑๐,๐๐๐ ตารางเมตร เว้นแต่ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๓๐ เมตร หรือตั้งอยู่ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน"
+      "thaiExcerpt": "ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๓๐ เมตร",
+      "sourceFile": "mr56-bma-full.txt"
     },
     "condoOver10000TransitRadiusM": {
       "id": "condoOver10000TransitRadiusM",
@@ -513,7 +693,9 @@
         "clause": "ข้อ ๑๔ (๑๑)",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 27)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "ตั้งอยู่ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน"
     },
     "roadSetbackUnder6mRoadLowM": {
       "id": "roadSetbackUnder6mRoadLowM",
@@ -525,7 +707,9 @@
         "clause": "ข้อ ๔๑ วรรคหนึ่ง",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "ใกล้ถนนสาธารณะที่มีความกว้างน้อยกว่า 6 เมตร ให้ร่นแนวอาคารห่างจาก กึ่งกลางถนนสาธารณะอย่างน้อย 3 เมตร"
     },
     "roadSetbackUnder10mRoadTallCenterlineM": {
       "id": "roadSetbackUnder10mRoadTallCenterlineM",
@@ -537,7 +721,9 @@
         "clause": "MR 55 ข้อ ๔๑ (๑) / BMA 2544 ข้อ ๕๐ (๑)",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "(1) ถ้าถนนสาธารณะนั้นมีความกว้างน้อยกว่า 10 เมตร ให้ร่นแนวอาคารห่างจากกึ่งกลางถนนสาธารณะ อย่างน้อย 6 เมตร"
     },
     "roadSetback10to20mRoadFraction": {
       "id": "roadSetback10to20mRoadFraction",
@@ -549,7 +735,9 @@
         "clause": "MR 55 ข้อ ๔๑ (๒) / BMA 2544 ข้อ ๕๐ (๒)",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "(2) ถ้าถนนสาธารณะนั้นมีความกว้างตั้งแต่ 10 เมตรขึ้นไป แต่ไม่เกิน 20 เมตร ให้ร่นแนวอาคารห่างจาก เขตถนนสาธารณะอย่างน้อย 1 ใน 10"
     },
     "roadSetbackOver20mRoadM": {
       "id": "roadSetbackOver20mRoadM",
@@ -561,7 +749,9 @@
         "clause": "MR 55 ข้อ ๔๑ (๓) / BMA 2544 ข้อ ๕๐ (๓)",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "(3) ถ้าถนนสาธารณะนั้นมีความกว้างเกิน 20 เมตรขึ้นไป ให้ร่นแนวอาคารห่างจากเขตถนนสาธารณะ อย่างน้อย 2 เมตร"
     },
     "neighbourSetbackUpTo9mM": {
       "id": "neighbourSetbackUpTo9mM",
@@ -573,7 +763,9 @@
         "clause": "MR 55 ข้อ ๕๐ (๑) / BMA 2544 ข้อ ๕๔",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 11)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "(1) อาคารที่มีความสูงไม่เกิน 9 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 2 เมตร"
     },
     "neighbourSetback9to23mM": {
       "id": "neighbourSetback9to23mM",
@@ -585,7 +777,9 @@
         "clause": "MR 55 ข้อ ๕๐ (๒) / BMA 2544 ข้อ ๕๔",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 11)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "(2) อาคารที่มีความสูงเกิน 9 เมตร แต่ไม่ถึง 23 เมตร ผนังหรือระเบียงต้องอยู่ห่างเขตที่ดินไม่น้อยกว่า 3 เมตร"
     },
     "highRiseAllSidesSetbackM": {
       "id": "highRiseAllSidesSetbackM",
@@ -598,7 +792,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
       },
       "status": "verified",
-      "thaiExcerpt": "ส่วนที่เป็นขอบเขตนอกสุดของอาคารสูงหรืออาคารขนาดใหญ่พิเศษ... ต้องห่างจากเขตที่ดินของผู้อื่นหรือถนนสาธารณะไม่น้อยกว่า 6.00 เมตร"
+      "thaiExcerpt": "ต้องห่างจากเขตที่ดินของผู้อืนหรือถนนสาธารณะไม่น้อยกว่า 6.00 เมตร",
+      "sourceFile": "mr35-33-upd69.txt"
     },
     "heightPlaneSlopeFactor": {
       "id": "heightPlaneSlopeFactor",
@@ -611,7 +806,8 @@
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 9)"
       },
       "status": "verified",
-      "thaiExcerpt": "ความสูงของอาคารไม่ว่าจากจุดหนึ่งจุดใด ต้องไม่เกินสองเท่าของระยะราบ วัดจากจุดนั้นไปตั้งฉากกับแนวเขตด้านตรงข้ามของถนนสาธารณะที่อยู่ใกล้อาคารนั้นที่สุด"
+      "thaiExcerpt": "ความสูงของอาคารไม่ว่าจากจุดหนึงจุดใด ต้องไม่เกินสองเท่าของระยะราบ วัดจากจุดนั้นไปตั้งฉากกับแนว เขตด้านตรงข้ามของถนนสาธารณะ",
+      "sourceFile": "mr43-55-upd68.txt"
     },
     "cornerUnequalRoadMaxNarrowLengthM": {
       "id": "cornerUnequalRoadMaxNarrowLengthM",
@@ -623,7 +819,9 @@
         "clause": "ข้อ ๔๖",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 10)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "อยู่ที่มุมถนนสาธารณะสองสายขนาดไม่เท่ากัน ความสูงของอาคาร ณ จุดใดต้องไม่ เกินสองเท่าของระยะราบที่ใกล้ที่สุด จากจุดนั้นไปตั้งฉากกับแนวเขตถนนสาธารณะด้านตรงข้ามของสายที่กว้างกว่า และความ ยาวของอาคารตามแนวถนนสาธารณะที่แคบกว่าต้องไม่เกิน 60 เมตร"
     },
     "unequalFlankingMaxDistanceM": {
       "id": "unequalFlankingMaxDistanceM",
@@ -635,7 +833,9 @@
         "clause": "ข้อ ๔๕",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 10)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "ถนนสาธารณะสองสายขนาดไม่เท่ากันขนาบอยู่เมือระยะระหว่างถนนสาธารณะ สองสายนั้นไม่เกิน 60 เมตร และส่วนกว้างของอาคารตามแนวถนนสาธารณะที่กว้างกว่าไม่เกิน 60 เมตร"
     },
     "bonusPublicBenefitCapPercent": {
       "id": "bonusPublicBenefitCapPercent",
@@ -647,7 +847,9 @@
         "clause": "ข้อ ๕๗",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 79)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "ข้อ ๕๗ การเพิ่มอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินตามข้อ ๕๑ ถึงข้อ ๕๖ ให้มีอัตราส่วน พื้นที่อาคารรวมต่อพื้นที่ดินรวมกันเพิ่มได้ไม่เกินร้อยละยี่สิบ"
     },
     "bonusCombinedTotalCapPercent": {
       "id": "bonusCombinedTotalCapPercent",
@@ -659,7 +861,9 @@
         "clause": "ข้อ ๕๗",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 79)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "ข้อ ๕๗ การเพิ่มอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินตามข้อ ๕๑ ถึงข้อ ๕๖ ให้มีอัตราส่วน พื้นที่อาคารรวมต่อพื้นที่ดินรวมกันเพิ่มได้ไม่เกินร้อยละยี่สิบ"
     },
     "parkingUnitThresholdSqm": {
       "id": "parkingUnitThresholdSqm",
@@ -671,7 +875,9 @@
         "clause": "ข้อ ๘๓ (๓) และ ข้อ ๘๔ (๓)",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27–28)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "bma2544.txt",
+      "thaiExcerpt": "(3) อาคารอยู่อาศัยรวมหรืออาคารชุด ที\u0007มีพืนที\u0007ห้องชุดแต่ละห้องชุดตังแต่ 60 ตารางเมตรขึนไป"
     },
     "parkingLargeBuildingRatioSqm": {
       "id": "parkingLargeBuildingRatioSqm",
@@ -683,7 +889,9 @@
         "clause": "ข้อ ๘๓ (๑๖) และ ข้อ ๘๔ (๑๖)",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "bma2544.txt",
+      "thaiExcerpt": "(16) อาคารขนาดใหญ่ ให้มีที\u0007จอดรถ 1 คันต่อพืนที\u0007อาคาร 120 ตารางเมตร"
     },
     "enclosedParkingCountsTowardFar": {
       "id": "enclosedParkingCountsTowardFar",
@@ -814,7 +1022,9 @@
         "clause": "ข้อ ๕๕",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 78)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "ไม่น้อยกว่า ๑ ลูกบาศก์เมตร ต่อพื้นที่ดิน ๕๐ ตารางเมตร ให้มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน เพิ่มได้ไม่เกินร้อยละห้า ถ้าสามารถกักเก็บน้ำได้มากกว่า ๑ ลูกบาศก์เมตร ให้มีอัตราส่วนพื้นที่อาคารรวม ต่อพื้นที่ดินเพิ่มได้ตามสัดส่วน แต่ทั้งนี้ต้องไม่เกินร้อยละยี่สิบ"
     },
     {
       "id": "green_building_trees",
@@ -830,7 +1040,9 @@
         "clause": "ข้อ ๕๖",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 78)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "อาคารอนุรักษ์พลังงานตามมาตรฐานที่รับรองโดยมูลนิธิ อาคารเขียวไทยหรือองค์กรอื่นซึ่งได้รับความเห็นชอบจากคณะกรรมการผังเมือง ให้มีอัตราส่วนพื้นที่ อาคารรวมต่อพื้นที่ดินเพิ่มได้ ดังต่อไปนี้"
     },
     {
       "id": "low_income_housing",
@@ -846,7 +1058,9 @@
         "clause": "ข้อ ๕๒",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 77)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "ให้มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินเพิ่มได้ไม่เกินร้อยละยี่สิบ โดยพื้นที่ อาคารรวมที่เพิ่มขึ้นต้องไม่เกินสี่เท่า"
     },
     {
       "id": "public_park_plaza",
@@ -862,7 +1076,9 @@
         "clause": "ข้อ ๕๓",
         "urlOrPage": "https://download.asa.or.th/03media/04law/cpa/mr56-bma-full.pdf (p. 77)"
       },
-      "status": "verified"
+      "status": "verified",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "ข้อ ๕๓ ในที่ดินประเภท ย. ๘ ถึง ย. ๑๐ และประเภท พ. ๒ ถึง พ. ๕ การใช้ ประโยชน์ที่ดินประเภทอาคารสาธารณะตามกฎหมายว่าด้วยการควบคุมอาคาร หากเจ้าของที่ดินหรือ ผู้ประกอบการได้จัดให้มีพื้นที่โล่งเพื่อประโยชน์สาธารณะหรือสวนสาธารณะในแปลงที่ดินที่ขออนุญาต ให้มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินเพิ่มได้ไม่เกินร้อยละยี่สิบ"
     }
   ]
 }
