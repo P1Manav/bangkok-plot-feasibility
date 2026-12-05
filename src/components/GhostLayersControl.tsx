@@ -15,6 +15,9 @@ export function GhostLayersControl() {
   const toggleGhostLayer = useAppStore((s) => s.toggleGhostLayer);
   const sunAzimuthDeg = useAppStore((s) => s.sunAzimuthDeg);
   const setSunAzimuthDeg = useAppStore((s) => s.setSunAzimuthDeg);
+  const siteData = useAppStore((s) => s.siteData);
+  const showDataQuality = useAppStore((s) => s.showDataQuality);
+  const toggleDataQuality = useAppStore((s) => s.toggleDataQuality);
 
   return (
     <div className="floating-card ghost-strip" role="group" aria-label="3D rule layer toggles">
@@ -37,15 +40,17 @@ export function GhostLayersControl() {
           </button>
         );
       })}
-      {ghostVisibility.contextBuildings && (
-        <span
-          className="badge warn"
-          title="Only 0.04% of buildings carry explicit OSM height and 0.97% carry tagged levels; ~99% use heuristic height estimates (footprint area, Sukhumvit/BTS distance, landuse)."
-          data-testid="estimated-heights-legend"
-        >
-          Est. heights (99%)
-        </span>
-      )}
+      <button
+        type="button"
+        className={`ghost-chip ${showDataQuality ? 'active' : ''}`}
+        onClick={toggleDataQuality}
+        aria-expanded={showDataQuality}
+        title="Only 0.04% carry explicit OSM height and 0.96% carry tagged levels; ~96.8% use Google Open Buildings 2.5D Temporal (CC BY 4.0) satellite heights and ~2.2% continuous heuristics. Click for full Data Quality breakdown."
+        data-testid="estimated-heights-legend"
+        style={{ background: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(217, 119, 6, 0.45)', color: 'var(--warn)' }}
+      >
+        <span>Est./2.5D heights{siteData ? ` (${siteData.buildings.features.length.toLocaleString()})` : ''}</span>
+      </button>
       <label
         style={{
           display: 'inline-flex',

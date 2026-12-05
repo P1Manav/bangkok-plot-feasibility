@@ -29,8 +29,8 @@ Enriched via [scripts/enrich-site.ts](../scripts/enrich-site.ts) combining OpenS
 
 | Layer | Total Features | Breakdown by Source Tag | Completeness Notes |
 | :--- | :--- | :--- | :--- |
-| `site.geojson` (Buildings) | **`8,337`** | `osm_height`: `3` (`0.04%`), `levels_x_3m`: `80` (`0.96%`), `overture_floors_x_3m`: `1` (`0.01%`), `heuristic_estimated`: `8,253` (`98.99%`) | Replaced flat `9.0 m` fallback with documented area/Sukhumvit/BTS/landuse heuristic (`99%` estimated legend badged in UI). Landmark towers documented in [RESEARCH.md](./RESEARCH.md) Section 6. |
-| `roads.geojson` (Roads) | **`1,525`** | `osm_width`: `1`, `lanes_x_3.25m`: `16`, `named_corridor_override`: `249`, `corridor_buildings_measured`: `606`, `class_default`: `653` | Unsurveyed widths carry an amber `estimated` badge in Edge Editor & Edges tab. |
+| `site.geojson` (Buildings) | **`8,336`** | `google_25d_temporal`: `8,073` (`96.85%`), `levels_x_3m`: `80` (`0.96%`), `osm_height`: `3` (`0.04%`), `heuristic_continuous`: `180` (`2.16%`) | Enriched via Google Open Buildings 2.5D Temporal (`CC BY 4.0`, `2.00 m` resolution COG overview over Phra Khanong; `97.84%` real/measured, `2.16%` continuous residual heuristic without `3 m` step quantization). Deduplicated overlapping footprints (`8,337 -> 8,336`). Live counts & `%` inspectable via `Data Quality` panel. |
+| `roads.geojson` (Roads) | **`1,525`** | `osm_width`: `1`, `lanes_x_3.25m`: `16`, `corridor_buildings_measured`: `718`, `named_corridor_override`: `137`, `class_default`: `653` | Priority reordered so physical building-corridor spans (`718`) supersede unverified named overrides (`137`). Every road carries `widthVerified` & explicit provenance surfaced with an amber `estimated` badge in Edge Editor & Edges tab. |
 | `zone.geojson` (Zoning) | **`3`** | `ย.7-21` (2013), `ย.10-5` (Draft 4 East), `ย.9-26` (Draft 4 West) | Street/canal-aligned polygons marked `"approximate": true`; plots outside mapped bounds disable evaluation cleanly. |
 
 ---

@@ -16,6 +16,9 @@ export function InspectorPanel() {
   const selectEdge = useAppStore((s) => s.selectEdge);
   const updateEdge = useAppStore((s) => s.updateEdge);
   const markNearestEdgeAsRoad = useAppStore((s) => s.markNearestEdgeAsRoad);
+  const siteData = useAppStore((s) => s.siteData);
+  const showDataQuality = useAppStore((s) => s.showDataQuality);
+  const toggleDataQuality = useAppStore((s) => s.toggleDataQuality);
   const siteLoading = useAppStore((s) => s.siteLoading);
   const siteError = useAppStore((s) => s.siteError);
   const computeError = useAppStore((s) => s.computeError);
@@ -156,6 +159,26 @@ export function InspectorPanel() {
     return { verified, unverified, total: items.length };
   }, [allRulesEntries, pack.bonuses]);
 
+  const dataQualityStats = useMemo(() => {
+    if (!siteData) return null;
+    const hCounts: Record<string, number> = {};
+    for (const f of siteData.buildings.features) {
+      const k = String(f.properties?.['heightSource'] ?? 'unknown');
+      hCounts[k] = (hCounts[k] ?? 0) + 1;
+    }
+    const wCounts: Record<string, number> = {};
+    for (const f of siteData.roads.features) {
+      const k = String(f.properties?.['widthSource'] ?? 'unknown');
+      wCounts[k] = (wCounts[k] ?? 0) + 1;
+    }
+    return {
+      totalBuildings: siteData.buildings.features.length,
+      totalRoads: siteData.roads.features.length,
+      hEntries: Object.entries(hCounts).sort((a, b) => b[1] - a[1]),
+      wEntries: Object.entries(wCounts).sort((a, b) => b[1] - a[1]),
+    };
+  }, [siteData]);
+
   if (siteLoading) {
     return (
       <aside className="inspector" aria-label="Feasibility inspector">
@@ -207,12 +230,82 @@ export function InspectorPanel() {
               </div>
             )}
           </div>
-          {result?.valid && (
-            <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-              {result.computeTimeMs.toFixed(1)} ms
-            </span>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ fontSize: 10.5, padding: '3px 7px' }}
+              onClick={toggleDataQuality}
+              aria-expanded={showDataQuality}
+              data-testid="data-quality-toggle"
+            >
+              Data Quality
+            </button>
+            {result?.valid && (
+              <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                {result.computeTimeMs.toFixed(1)} ms
+              </span>
+            )}
+          </div>
         </div>
+
+        {showDataQuality && dataQualityStats && (
+          <div
+            data-testid="data-quality-panel"
+            style={{
+              padding: '8px 10px',
+              borderRadius: 8,
+              border: '1px solid var(--border)',
+              background: 'var(--surface-muted)',
+              fontSize: 11,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>Site Context Data Quality</strong>
+              <button
+                type="button"
+                className="btn"
+                style={{ fontSize: 10, padding: '2px 6px' }}
+                onClick={toggleDataQuality}
+              >
+                Close
+              </button>
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Building Heights ({dataQualityStats.totalBuildings.toLocaleString()} footprints)
+              </div>
+              <div className="mono" style={{ fontSize: 10.5, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {dataQualityStats.hEntries.map(([src, cnt]) => (
+                  <div key={src} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{src}</span>
+                    <span>
+                      {cnt.toLocaleString()} ({((cnt / dataQualityStats.totalBuildings) * 100).toFixed(1)}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Road Widths ({dataQualityStats.totalRoads.toLocaleString()} segments)
+              </div>
+              <div className="mono" style={{ fontSize: 10.5, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {dataQualityStats.wEntries.map(([src, cnt]) => (
+                  <div key={src} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{src}</span>
+                    <span>
+                      {cnt.toLocaleString()} ({((cnt / dataQualityStats.totalRoads) * 100).toFixed(1)}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {computeError && <div className="banner error">{computeError}</div>}
 

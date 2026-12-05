@@ -964,4 +964,44 @@ describe('Bangkok Zoning Geometry Engine', () => {
       if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
     }
   });
+
+  it('22. Phase 4: site.geojson & roads.geojson have real 2.5D height coverage, continuous residuals, deduped footprints, and width provenance', () => {
+    const site = JSON.parse(fs.readFileSync('public/data/site.geojson', 'utf8'));
+    const roads = JSON.parse(fs.readFileSync('public/data/roads.geojson', 'utf8'));
+    expect(site.features.length).toBeGreaterThan(8000);
+
+    const bySource: Record<string, number> = {};
+    const heuristicHeights: number[] = [];
+    for (const f of site.features) {
+      const p = f.properties;
+      bySource[p.heightSource] = (bySource[p.heightSource] ?? 0) + 1;
+      expect(typeof p.height).toBe('number');
+      expect(Number.isFinite(p.height)).toBe(true);
+      expect(p.height).toBeGreaterThan(1.0);
+      if (p.heightSource === 'heuristic_continuous') {
+        heuristicHeights.push(p.height);
+      }
+    }
+    const realCount =
+      (bySource['google_25d_temporal'] ?? 0) +
+      (bySource['osm_height'] ?? 0) +
+      (bySource['levels_x_3m'] ?? 0) +
+      (bySource['overture_height'] ?? 0) +
+      (bySource['overture_floors_x_3m'] ?? 0);
+    expect(realCount / site.features.length).toBeGreaterThanOrEqual(0.95);
+    // Ensure remaining heuristic heights are continuous (not purely 3m integer steps)
+    if (heuristicHeights.length > 10) {
+      const nonMultipleOf3 = heuristicHeights.filter((h) => Math.abs(h % 3) > 0.05);
+      expect(nonMultipleOf3.length).toBeGreaterThan(heuristicHeights.length * 0.5);
+    }
+
+    // Verify roads.geojson carries widthVerified and explicit widthSource
+    expect(roads.features.length).toBeGreaterThan(1000);
+    for (const f of roads.features) {
+      const p = f.properties;
+      expect(typeof p.widthSource).toBe('string');
+      expect(typeof p.widthVerified).toBe('boolean');
+      expect(p.width).toBeGreaterThan(0);
+    }
+  });
 });

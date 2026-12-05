@@ -70,6 +70,7 @@ interface AppState {
   inspectorTab: InspectorTab;
   ghostVisibility: GhostVisibility;
   sunAzimuthDeg: number;
+  showDataQuality: boolean;
 
   computing: boolean;
   computeError: string | null;
@@ -92,6 +93,7 @@ interface AppState {
   setInspectorTab: (tab: InspectorTab) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
   setSunAzimuthDeg: (deg: number) => void;
+  toggleDataQuality: () => void;
   runEvaluate: () => void;
 }
 
@@ -125,6 +127,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     contextBuildings: true,
   },
   sunAzimuthDeg: 135,
+  showDataQuality: false,
 
   computing: false,
   computeError: null,
@@ -299,6 +302,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setSunAzimuthDeg: (deg) => set({ sunAzimuthDeg: ((deg % 360) + 360) % 360 }),
+  toggleDataQuality: () => set({ showDataQuality: !get().showDataQuality }),
 
   runEvaluate: () => {
     const state = get();

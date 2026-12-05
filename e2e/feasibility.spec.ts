@@ -228,6 +228,14 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('rules-applied-drawer')).toContainText(/MR33|MR55|FAR|Setback/i);
     await expect(page.getByTestId('rules-verification-footer')).toContainText(/verified/i);
     await expect(page.getByTestId('rules-verification-footer')).toContainText(/unverified/i);
+
+    // Phase 4: Data Quality panel & always-visible Estimated/2.5D heights badge
+    await expect(page.getByTestId('estimated-heights-legend')).toBeVisible();
+    await page.getByTestId('data-quality-toggle').click();
+    await expect(page.getByTestId('data-quality-panel')).toBeVisible();
+    await expect(page.getByTestId('data-quality-panel')).toContainText(/google_25d_temporal/i);
+    await expect(page.getByTestId('data-quality-panel')).toContainText(/corridor_buildings_measured/i);
+    await page.getByTestId('data-quality-toggle').click();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });
 
     // Empty state check & screenshot

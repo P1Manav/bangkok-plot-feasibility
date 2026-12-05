@@ -185,8 +185,21 @@ function main() {
   const scratchOverturePath = path.resolve(
     'C:/Users/Maxpr/.gemini/antigravity/brain/273938d2-d49d-426b-bceb-f40496f16e4d/scratch/overture_buildings.json'
   );
+  const g25dPath = path.resolve('data-sources', 'google_25d_phra_khanong.json');
+  let g25dById: Record<string, { heightM: number; presence: number }> = {};
+  if (fs.existsSync(g25dPath)) {
+    const raw25d = JSON.parse(fs.readFileSync(g25dPath, 'utf8')) as {
+      heightsById?: Record<string, { heightM: number; presence: number }>;
+    };
+    g25dById = raw25d.heightsById ?? {};
+    console.log(`Loaded Google Open Buildings 2.5D Temporal cache: ${Object.keys(g25dById).length} entries`);
+  }
 
   const siteFC = JSON.parse(fs.readFileSync(path.join(outDir, 'site.geojson'), 'utf8')) as FeatureCollection<Polygon>;
+  // Idempotency: strip any prior overture/* infill before re-conflating from OSM + Overture cache
+  siteFC.features = siteFC.features.filter(
+    (f) => !String(f.properties?.['id'] ?? '').startsWith('overture/')
+  );
   const roadsFC = JSON.parse(fs.readFileSync(path.join(outDir, 'roads.geojson'), 'utf8')) as FeatureCollection<LineString>;
   const landuseFC = JSON.parse(fs.readFileSync(path.join(outDir, 'landuse.geojson'), 'utf8')) as FeatureCollection<Polygon>;
   const stationsFC = JSON.parse(fs.readFileSync(path.join(outDir, 'stations.geojson'), 'utf8')) as FeatureCollection<Point>;
@@ -252,9 +265,10 @@ function main() {
         if (turf.booleanIntersects(ov, c.poly)) {
           overlappedOsm = true;
           const osmProps = c.poly.properties!;
+          const osmSrc = String(osmProps['heightSource'] ?? 'default_9m');
           const ovH = ov.properties?.['height'] as number | null;
           const ovFl = ov.properties?.['num_floors'] as number | null;
-          if (osmProps['heightSource'] === 'default_9m') {
+          if (osmSrc === 'default_9m' || osmSrc === 'heuristic_estimated' || osmSrc === 'heuristic_continuous') {
             if (typeof ovH === 'number' && ovH >= 2) {
               osmProps['height'] = Math.round(ovH * 10) / 10;
               osmProps['heightEstimated'] = false;
@@ -310,18 +324,105 @@ function main() {
     }
   }
 
-  // Merge OSM + non-overlapping Overture footprints (cap infill to keep GeoJSON nimble)
-  const mergedBuildings: Feature<Polygon>[] = [
+  // Merge OSM + non-overlapping Overture footprints, then apply global overlap deduplication (Phase 4.3)
+  const rawMerged: Feature<Polygon>[] = [
     ...siteFC.features,
     ...addedOverture.slice(0, 4500),
   ];
 
-  // 2. Apply documented heuristic for any remaining 'default_9m' heights
+  // Upgrade untagged buildings from Google Open Buildings 2.5D Temporal first so dedup prefers real heights
+  for (const b of rawMerged) {
+    const props = b.properties!;
+    const id = String(props['id'] ?? '');
+    const src = String(props['heightSource'] ?? 'default_9m');
+    const isTaggedRealOrLevels =
+      src === 'osm_height' || src === 'overture_height' || src === 'levels_x_3m' || src === 'overture_floors_x_3m';
+    if (!isTaggedRealOrLevels && id && g25dById[id]) {
+      const g = g25dById[id];
+      props['height'] = g.heightM;
+      props['levels'] = Math.max(1, Math.round(g.heightM / 3.2));
+      props['heightEstimated'] = false;
+      props['heightSource'] = 'google_25d_temporal';
+      props['heightConfidence'] = g.presence;
+    }
+  }
+
+  const SOURCE_RANK: Record<string, number> = {
+    osm_height: 6,
+    overture_height: 5,
+    google_25d_temporal: 4,
+    levels_x_3m: 3,
+    overture_floors_x_3m: 2,
+    heuristic_continuous: 1,
+    heuristic_estimated: 1,
+    default_9m: 0,
+  };
+
+  // Deduplicate overlapping polygon pairs (IoU >= 0.40 or intersection/minArea >= 0.55)
+  const dedupGrid = new Map<string, number[]>();
+  const keptFlags = new Array<boolean>(rawMerged.length).fill(true);
+  const bboxes = rawMerged.map((f) => featureBbox(f.geometry.coordinates[0] as [number, number][]));
+  const areas = rawMerged.map((f) => polygonAreaSqm(f.geometry.coordinates[0] as [number, number][]));
+
+  let dedupRemoved = 0;
+  for (let i = 0; i < rawMerged.length; i++) {
+    const bb = bboxes[i];
+    const cx = (bb[0] + bb[2]) * 0.5;
+    const cy = (bb[1] + bb[3]) * 0.5;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const k = `${Math.floor(cx * 1000) + dx}:${Math.floor(cy * 1000) + dy}`;
+        const list = dedupGrid.get(k);
+        if (list) list.push(i);
+        else dedupGrid.set(k, [i]);
+      }
+    }
+  }
+
+  for (let i = 0; i < rawMerged.length; i++) {
+    if (!keptFlags[i]) continue;
+    const bbA = bboxes[i];
+    const cx = (bbA[0] + bbA[2]) * 0.5;
+    const cy = (bbA[1] + bbA[3]) * 0.5;
+    const candidates = dedupGrid.get(gridCell(cx, cy)) ?? [];
+    for (const j of candidates) {
+      if (j <= i || !keptFlags[j]) continue;
+      const bbB = bboxes[j];
+      if (bbA[2] < bbB[0] || bbA[0] > bbB[2] || bbA[3] < bbB[1] || bbA[1] > bbB[3]) continue;
+      try {
+        const inter = turf.intersect(turf.featureCollection([rawMerged[i], rawMerged[j]]));
+        if (!inter) continue;
+        const interArea = turf.area(inter);
+        const minArea = Math.max(1, Math.min(areas[i], areas[j]));
+        const unionArea = Math.max(1, areas[i] + areas[j] - interArea);
+        if (interArea / unionArea >= 0.35 || interArea / minArea >= 0.45) {
+          const rankI = SOURCE_RANK[String(rawMerged[i].properties?.['heightSource'] ?? 'default_9m')] ?? 0;
+          const rankJ = SOURCE_RANK[String(rawMerged[j].properties?.['heightSource'] ?? 'default_9m')] ?? 0;
+          const preferJ = rankJ > rankI || (rankJ === rankI && areas[j] > areas[i]);
+          if (preferJ) {
+            keptFlags[i] = false;
+            dedupRemoved++;
+            break;
+          } else {
+            keptFlags[j] = false;
+            dedupRemoved++;
+          }
+        }
+      } catch {
+        // skip invalid topology pair
+      }
+    }
+  }
+
+  const mergedBuildings = rawMerged.filter((_, idx) => keptFlags[idx]);
+  console.log(`Deduplicated overlapping footprints: removed ${dedupRemoved} pairs -> ${mergedBuildings.length} kept`);
+
+  // 2. Apply continuous deterministic fallback heuristic ONLY for residual buildings lacking real/tagged/2.5D height
   const statsBySource: Record<string, number> = {};
   for (const b of mergedBuildings) {
     const props = b.properties!;
     const src = String(props['heightSource'] ?? 'default_9m');
-    if (src !== 'default_9m') {
+    if (src !== 'default_9m' && src !== 'heuristic_estimated' && src !== 'heuristic_continuous') {
       statsBySource[src] = (statsBySource[src] ?? 0) + 1;
       continue;
     }
@@ -354,33 +455,39 @@ function main() {
     }
 
     const u = hashIdToUnit(String(props['id'] ?? `${cx}:${cy}`));
-    let estFloors = 3;
+    const u2 = hashIdToUnit(`${String(props['id'] ?? '')}_fine`);
+    let baseH = 7.2;
+    let spanH = 4.6;
     if (dSukhM <= 85 && areaSqm >= 650) {
-      // Major arterial commercial / mid-to-high-rise condo massing
-      const transitBoost = dBtsM <= 450 ? 4 : 0;
-      estFloors = 6 + transitBoost + Math.floor(u * 7); // 6F..16F
+      const transitBoostM = dBtsM <= 450 ? 11.5 : 0;
+      baseH = 19.5 + transitBoostM;
+      spanH = 22.0;
     } else if ((inCommercial || dSukhM <= 140) && areaSqm >= 380) {
-      estFloors = 4 + Math.floor(u * 5); // 4F..8F
+      baseH = 12.8;
+      spanH = 13.5;
     } else if (areaSqm >= 320) {
-      estFloors = 3 + (dBtsM <= 500 ? 2 : 0) + Math.floor(u * 4); // 3F..8F
+      baseH = 9.4 + (dBtsM <= 500 ? 5.2 : 0);
+      spanH = 11.4;
     } else if (areaSqm >= 95) {
-      // Shophouse / townhome residential fabric (vary 2-4F instead of flat 9m)
-      estFloors = 2 + Math.floor(u * 2.9); // 2F..4F
+      baseH = 6.3;
+      spanH = 6.2;
     } else {
-      estFloors = 1 + Math.floor(u * 1.9); // 1F..2F
+      baseH = 3.4;
+      spanH = 3.6;
     }
 
     const bldgType = String(props['building'] ?? '');
     if (bldgType === 'apartments' || bldgType === 'hotel') {
-      estFloors = Math.max(estFloors, 6 + Math.floor(u * 6));
+      baseH = Math.max(baseH, 18.5);
+      spanH = Math.max(spanH, 17.5);
     }
 
-    const hMeters = Math.round(estFloors * 3.0 * 10) / 10;
-    props['height'] = hMeters;
-    props['levels'] = estFloors;
+    const hMeters = Math.round((baseH + spanH * u + (u2 - 0.5) * 1.1) * 10) / 10;
+    props['height'] = Math.max(3.0, hMeters);
+    props['levels'] = Math.max(1, Math.round(hMeters / 3.15));
     props['heightEstimated'] = true;
-    props['heightSource'] = 'heuristic_estimated';
-    statsBySource['heuristic_estimated'] = (statsBySource['heuristic_estimated'] ?? 0) + 1;
+    props['heightSource'] = 'heuristic_continuous';
+    statsBySource['heuristic_continuous'] = (statsBySource['heuristic_continuous'] ?? 0) + 1;
   }
 
   // 3. Improve Road Widths (3.3): Named Corridor Overrides + Facing-Building Corridor Measurement
@@ -446,33 +553,46 @@ function main() {
   const roadStats: Record<string, number> = {};
   for (const r of roadsFC.features) {
     const props = r.properties!;
-    const src = String(props['widthSource'] ?? 'class_default');
+    const rawSrc = String(props['widthSource'] ?? 'class_default');
     const name = String(props['name'] ?? '');
+    const highway = String(props['highway'] ?? '');
+    const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
 
-    if (src === 'osm_width' || src === 'lanes_x_3.25m') {
-      // Preserve explicit OSM tags, unless named override fixes dual carriageway arterial ROW
-      const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
-      if (ov && src !== 'osm_width') {
-        props['width'] = ov.widthM;
-        props['widthEstimated'] = true;
-        props['widthSource'] = 'named_corridor_override';
-        props['widthSourceNote'] = ov.note;
-      }
-    } else {
-      const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
+    if (rawSrc === 'osm_width') {
+      props['widthVerified'] = true;
+      props['widthSourceNote'] = props['widthSourceNote'] ?? 'Explicit OSM width tag';
+    } else if (rawSrc === 'lanes_x_3.25m') {
+      const ov = isDualArterial ? NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name)) : undefined;
       if (ov) {
         props['width'] = ov.widthM;
         props['widthEstimated'] = true;
+        props['widthVerified'] = false;
         props['widthSource'] = 'named_corridor_override';
-        props['widthSourceNote'] = ov.note;
+        props['widthSourceNote'] = `${ov.note} [unverified override]`;
       } else {
-        const measured = measureCorridorWidth(r.geometry.coordinates as [number, number][]);
-        if (measured !== null) {
-          props['width'] = measured;
-          props['widthEstimated'] = true;
-          props['widthSource'] = 'corridor_buildings_measured';
-          props['widthSourceNote'] = 'Corridor span between facing building footprints';
-        }
+        props['widthVerified'] = false;
+        props['widthSourceNote'] = props['widthSourceNote'] ?? 'Estimated from OSM lanes x 3.25 m [unverified]';
+      }
+    } else {
+      const measured = !isDualArterial ? measureCorridorWidth(r.geometry.coordinates as [number, number][]) : null;
+      const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
+      if (measured !== null && (!isDualArterial || !ov)) {
+        props['width'] = measured;
+        props['widthEstimated'] = true;
+        props['widthVerified'] = false;
+        props['widthSource'] = 'corridor_buildings_measured';
+        props['widthSourceNote'] = 'Estimated span between facing building footprints [unverified]';
+      } else if (ov) {
+        props['width'] = ov.widthM;
+        props['widthEstimated'] = true;
+        props['widthVerified'] = false;
+        props['widthSource'] = 'named_corridor_override';
+        props['widthSourceNote'] = `${ov.note} [unverified override]`;
+      } else {
+        props['widthEstimated'] = true;
+        props['widthVerified'] = false;
+        props['widthSource'] = 'class_default';
+        props['widthSourceNote'] = `Default width for OSM highway=${highway || 'unclassified'} [unverified]`;
       }
     }
 
