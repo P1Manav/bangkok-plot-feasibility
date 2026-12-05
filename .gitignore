@@ -1,7 +1,10 @@
 node_modules
 dist
+.vercel
 .playwright-report
+playwright-report
 test-results
 playwright/.cache
 *.local
+*.tsbuildinfo
 .DS_Store

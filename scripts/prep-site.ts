@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import proj4 from 'proj4';
 import * as turf from '@turf/turf';
-import type { Feature, FeatureCollection, Geometry, LineString, MultiPolygon, Point, Polygon } from 'geojson';
+import type { Feature, FeatureCollection, LineString, MultiPolygon, Point, Polygon } from 'geojson';
 
 const UTM47N = '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
 const WGS84 = 'EPSG:4326';

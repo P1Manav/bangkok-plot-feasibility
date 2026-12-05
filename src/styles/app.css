@@ -521,3 +521,20 @@ select:focus-visible {
     display: none;
   }
 }
+
+@media (max-width: 720px) {
+  .header-bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .header-controls {
+    width: 100%;
+    max-width: 100%;
+  }
+  .map-overlay-tl {
+    max-width: calc(100% - 58px);
+    font-size: 11px;
+  }
+}

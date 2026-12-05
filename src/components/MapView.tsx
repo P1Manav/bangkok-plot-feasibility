@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw';
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
+import { booleanIntersects, polygon as turfPolygon } from '@turf/turf';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import type { FloorSlice, GhostStage, LngLatRing } from '../engine';
 import { useAppStore } from '../store/useAppStore';
@@ -10,6 +11,23 @@ import { normalizePlotRingCcw } from '../utils/osmRoadPrefill';
 import { PLOT_PRESETS } from '../utils/presets';
 
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+
+function coalesceGhostSlices(slices: FloorSlice[]): FloorSlice[] {
+  if (slices.length <= 1) return slices;
+  const merged: FloorSlice[] = [];
+  let prevKey = '';
+  for (const s of slices) {
+    const key = `${s.footprintAreaSqm.toFixed(2)}:${s.polygonsLngLat.length}:${s.polygonsLngLat[0]?.[0]?.length ?? 0}`;
+    if (merged.length > 0 && key === prevKey) {
+      const top = merged[merged.length - 1];
+      merged[merged.length - 1] = { ...top, heightM: s.heightM };
+    } else {
+      merged.push(s);
+      prevKey = key;
+    }
+  }
+  return merged;
+}
 
 function slicesToGeoJSON(slices: FloorSlice[], extraProps?: Record<string, unknown>): FeatureCollection<Polygon> {
   const features: Feature<Polygon>[] = [];
@@ -22,6 +40,7 @@ function slicesToGeoJSON(slices: FloorSlice[], extraProps?: Record<string, unkno
           floorNumber: s.floorNumber,
           minHeight: s.minHeightM,
           height: s.heightM,
+          topHeight: Math.max(s.minHeightM + 0.05, s.heightM - 0.12),
           area: s.footprintAreaSqm,
           isEvenFloor: s.floorNumber % 2 === 0 ? 1 : 0,
           ...extraProps,
@@ -40,11 +59,61 @@ function ringKey(ring: LngLatRing): string {
   return ring.map(([x, y]) => `${x.toFixed(6)},${y.toFixed(6)}`).join(';');
 }
 
+function filterContextBuildingsOutsidePlot(
+  buildings: FeatureCollection<Polygon>,
+  plotRing: LngLatRing
+): FeatureCollection<Polygon> {
+  if (plotRing.length < 3) return buildings;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of plotRing) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  const closed = [...plotRing, plotRing[0]];
+  let poly: Feature<Polygon>;
+  try {
+    poly = turfPolygon([closed]);
+  } catch {
+    return buildings;
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: buildings.features.filter((f) => {
+      const ring = f.geometry.coordinates[0];
+      if (!ring || ring.length < 3) return true;
+      let bMinX = Infinity;
+      let bMinY = Infinity;
+      let bMaxX = -Infinity;
+      let bMaxY = -Infinity;
+      for (const [x, y] of ring) {
+        if (x < bMinX) bMinX = x;
+        if (y < bMinY) bMinY = y;
+        if (x > bMaxX) bMaxX = x;
+        if (y > bMaxY) bMaxY = y;
+      }
+      if (bMaxX < minX || bMinX > maxX || bMaxY < minY || bMinY > maxY) return true;
+      try {
+        return !booleanIntersects(f, poly);
+      } catch {
+        return true;
+      }
+    }),
+  };
+}
+
 export function MapView() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const drawRef = useRef<TerraDraw | null>(null);
   const mapLoadedRef = useRef(false);
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const initialBuildingsPushedRef = useRef(false);
   const lastSyncedKeyRef = useRef<string>('');
   const suppressDrawSyncRef = useRef(false);
 
@@ -76,9 +145,9 @@ export function MapView() {
       container: containerRef.current,
       style: OPENFREEMAP_STYLE,
       center: PLOT_PRESETS[0].center,
-      zoom: 16.7,
-      pitch: 54,
-      bearing: -18,
+      zoom: 17.5,
+      pitch: 58,
+      bearing: -22,
       maxPitch: 75,
     });
 
@@ -154,9 +223,9 @@ export function MapView() {
         source: 'context-buildings',
         paint: {
           'fill-extrusion-color': '#cbd5e1',
-          'fill-extrusion-height': ['coalesce', ['get', 'height'], 9],
-          'fill-extrusion-base': ['coalesce', ['get', 'minHeight'], 0],
-          'fill-extrusion-opacity': 0.72,
+          'fill-extrusion-height': ['number', ['get', 'height'], 9],
+          'fill-extrusion-base': ['number', ['get', 'minHeight'], 0],
+          'fill-extrusion-opacity': 0.52,
         },
       });
 
@@ -191,7 +260,7 @@ export function MapView() {
           'fill-extrusion-color': '#06b6d4',
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': ['get', 'minHeight'],
-          'fill-extrusion-opacity': 0.14,
+          'fill-extrusion-opacity': 0.13,
         },
       });
       map.addLayer({
@@ -202,7 +271,7 @@ export function MapView() {
           'fill-extrusion-color': '#f59e0b',
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': ['get', 'minHeight'],
-          'fill-extrusion-opacity': 0.16,
+          'fill-extrusion-opacity': 0.15,
         },
       });
       map.addLayer({
@@ -210,10 +279,10 @@ export function MapView() {
         type: 'fill-extrusion',
         source: 'ghost-far_mass',
         paint: {
-          'fill-extrusion-color': '#2563eb',
+          'fill-extrusion-color': '#3b82f6',
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': ['get', 'minHeight'],
-          'fill-extrusion-opacity': 0.22,
+          'fill-extrusion-opacity': 0.16,
         },
       });
 
@@ -229,7 +298,7 @@ export function MapView() {
             '#0d9488',
             '#14b8a6',
           ],
-          'fill-extrusion-height': ['-', ['get', 'height'], 0.12],
+          'fill-extrusion-height': ['get', 'topHeight'],
           'fill-extrusion-base': ['get', 'minHeight'],
           'fill-extrusion-opacity': 0.92,
         },
@@ -273,7 +342,7 @@ export function MapView() {
         type: 'circle',
         source: 'plot-edge-midpoints',
         paint: {
-          'circle-radius': 10,
+          'circle-radius': 12,
           'circle-color': [
             'case',
             ['==', ['get', 'selected'], 1],
@@ -292,7 +361,8 @@ export function MapView() {
         source: 'plot-edge-midpoints',
         layout: {
           'text-field': ['get', 'label'],
-          'text-size': 10,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 10.5,
           'text-allow-overlap': true,
           'text-ignore-placement': true,
         },
@@ -319,6 +389,7 @@ export function MapView() {
         source: 'context-stations',
         layout: {
           'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Regular'],
           'text-size': 11,
           'text-offset': [0, 1.3],
           'text-anchor': 'top',
@@ -381,17 +452,17 @@ export function MapView() {
             },
             styles: {
               selectedPolygonColor: '#0f62fe',
-              selectedPolygonFillOpacity: 0.08,
+              selectedPolygonFillOpacity: 0.03,
               selectedPolygonOutlineColor: '#0f62fe',
-              selectedPolygonOutlineWidth: 2,
+              selectedPolygonOutlineWidth: 1.5,
               selectionPointColor: '#ffffff',
               selectionPointOutlineColor: '#0f62fe',
-              selectionPointOutlineWidth: 2,
-              selectionPointWidth: 6,
+              selectionPointOutlineWidth: 1.5,
+              selectionPointWidth: 4.5,
               midPointColor: '#0f62fe',
               midPointOutlineColor: '#ffffff',
-              midPointOutlineWidth: 1.5,
-              midPointWidth: 4,
+              midPointOutlineWidth: 1,
+              midPointWidth: 3,
             },
           }),
         ],
@@ -457,6 +528,8 @@ export function MapView() {
         draw.setMode('select');
         draw.selectFeature(finishedId);
       });
+
+      setMapLoaded(true);
     });
 
     return () => {
@@ -465,15 +538,16 @@ export function MapView() {
       map.remove();
       mapRef.current = null;
       mapLoadedRef.current = false;
+      initialBuildingsPushedRef.current = false;
+      setMapLoaded(false);
     };
   }, []);
 
-  // Push static site context data to MapLibre when loaded or pack changes
+  // Push static site context data (excluding buildings) to MapLibre when loaded or pack changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapLoadedRef.current || !siteData) return;
+    if (!map || !mapLoaded || !siteData) return;
 
-    (map.getSource('context-buildings') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.buildings);
     (map.getSource('context-roads') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.roads);
     (map.getSource('context-landuse') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.landuse);
     (map.getSource('context-stations') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.stations);
@@ -483,7 +557,24 @@ export function MapView() {
       features: siteData.zones.features.filter((f) => f.properties?.['packId'] === packId),
     };
     (map.getSource('study-zone') as maplibregl.GeoJSONSource | undefined)?.setData(activeZones);
-  }, [siteData, packId]);
+  }, [siteData, packId, mapLoaded]);
+
+  // Push context buildings excluding footprints overlapping the active plot (debounced during vertex drag)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded || !siteData) return;
+    const pushBuildings = () => {
+      const filtered = filterContextBuildingsOutsidePlot(siteData.buildings, plotRingLngLat);
+      (map.getSource('context-buildings') as maplibregl.GeoJSONSource | undefined)?.setData(filtered);
+      initialBuildingsPushedRef.current = true;
+    };
+    if (!initialBuildingsPushedRef.current) {
+      pushBuildings();
+      return;
+    }
+    const timer = window.setTimeout(pushBuildings, 120);
+    return () => window.clearTimeout(timer);
+  }, [siteData, plotRingLngLat, mapLoaded]);
 
   // Sync drawMode store -> TerraDraw
   useEffect(() => {
@@ -530,14 +621,14 @@ export function MapView() {
     if (!map || !activePresetId) return;
     const preset = PLOT_PRESETS.find((p) => p.id === activePresetId);
     if (preset) {
-      map.easeTo({ center: preset.center, zoom: 16.7, pitch: 54, bearing: -18, duration: 550 });
+      map.easeTo({ center: preset.center, zoom: 17.5, pitch: 58, bearing: -22, duration: 550 });
     }
   }, [activePresetId]);
 
   // Push FeasibilityResult ghost slices, concept slices, and edge overlays to MapLibre
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapLoadedRef.current) return;
+    if (!map || !mapLoaded) return;
 
     const emptyFC: FeatureCollection = { type: 'FeatureCollection', features: [] };
     const stages: GhostStage[] = ['plot', 'setbacks', 'height_plane', 'caps', 'far_mass'];
@@ -554,7 +645,7 @@ export function MapView() {
 
     for (const st of stages) {
       const data = ghostVisibility[st]
-        ? slicesToGeoJSON(result.ghostLayers[st].slices)
+        ? slicesToGeoJSON(coalesceGhostSlices(result.ghostLayers[st].slices))
         : emptyFC;
       (map.getSource(`ghost-${st}`) as maplibregl.GeoJSONSource | undefined)?.setData(data);
     }
@@ -600,12 +691,12 @@ export function MapView() {
       })),
     };
     (map.getSource('plot-edge-midpoints') as maplibregl.GeoJSONSource | undefined)?.setData(edgePoints);
-  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility]);
+  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility, mapLoaded]);
 
   // Toggle context buildings visibility & theme tint without destroying TerraDraw
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapLoadedRef.current) return;
+    if (!map || !mapLoaded) return;
     map.setLayoutProperty(
       'context-buildings-3d',
       'visibility',
@@ -626,7 +717,7 @@ export function MapView() {
       'text-halo-color',
       theme === 'dark' ? '#0f172a' : '#ffffff'
     );
-  }, [ghostVisibility.contextBuildings, theme]);
+  }, [ghostVisibility.contextBuildings, theme, mapLoaded]);
 
   return (
     <div

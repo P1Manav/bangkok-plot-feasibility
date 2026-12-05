@@ -101,9 +101,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedConceptId: 'B',
   inspectorTab: 'checklist',
   ghostVisibility: {
-    plot: true,
-    setbacks: true,
-    height_plane: true,
+    plot: false,
+    setbacks: false,
+    height_plane: false,
     caps: false,
     far_mass: true,
     concept: true,
