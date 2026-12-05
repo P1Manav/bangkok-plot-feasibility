@@ -1,0 +1,134 @@
+import { useAppStore } from '../store/useAppStore';
+
+const QUICK_WIDTHS = [6, 10, 16, 30];
+
+export function EdgeEditorOverlay() {
+  const result = useAppStore((s) => s.result);
+  const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
+  const selectEdge = useAppStore((s) => s.selectEdge);
+  const updateEdge = useAppStore((s) => s.updateEdge);
+  const drawMode = useAppStore((s) => s.drawMode);
+
+  if (drawMode === 'polygon') {
+    return (
+      <div className="floating-card" role="status">
+        <div style={{ fontWeight: 600, fontSize: 12 }}>Drawing Plot Polygon</div>
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+          Click corners on the map. Double-click or click the first vertex to finish.
+        </div>
+      </div>
+    );
+  }
+
+  if (selectedEdgeIndex === null || !result || !result.valid) {
+    return (
+      <div className="floating-card" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+        Click any plot edge badge (<strong>30m</strong> / <strong>N</strong>) on the map to set road width, or drag vertices to reshape.
+      </div>
+    );
+  }
+
+  const edge = result.edges.find((e) => e.index === selectedEdgeIndex);
+  if (!edge) return null;
+
+  return (
+    <div className="floating-card" data-testid="edge-editor-card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div>
+          <span style={{ fontWeight: 700, fontSize: 12 }}>Edge #{edge.index + 1}</span>
+          <span className="mono" style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>
+            {edge.lengthM.toFixed(1)} m
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          style={{ padding: '2px 7px', fontSize: 11 }}
+          onClick={() => selectEdge(null)}
+          aria-label="Close edge editor"
+        >
+          Close
+        </button>
+      </div>
+
+      {edge.roadName && (
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>
+          OSM: {edge.roadName} {edge.osmEstimated ? '(width estimated)' : ''}
+        </div>
+      )}
+
+      <div className="seg-group" style={{ marginTop: 8, width: '100%' }} role="group" aria-label="Edge role">
+        <button
+          type="button"
+          className={`seg-btn ${edge.role === 'road' ? 'active' : ''}`}
+          style={{ flex: 1 }}
+          onClick={() => updateEdge(edge.index, { role: 'road' })}
+          data-testid="edge-role-road"
+        >
+          Public Road
+        </button>
+        <button
+          type="button"
+          className={`seg-btn ${edge.role === 'neighbour' ? 'active' : ''}`}
+          style={{ flex: 1 }}
+          onClick={() => updateEdge(edge.index, { role: 'neighbour' })}
+          data-testid="edge-role-neighbour"
+        >
+          Neighbour Lot
+        </button>
+      </div>
+
+      {edge.role === 'road' && (
+        <div style={{ marginTop: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
+            <label htmlFor="edge-width-range">Road Width (ROW):</label>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <input
+                id="edge-width-number"
+                type="number"
+                min={2}
+                max={60}
+                step={0.5}
+                value={edge.roadWidthM}
+                onChange={(e) => {
+                  const val = Number.parseFloat(e.target.value);
+                  if (Number.isFinite(val)) updateEdge(edge.index, { roadWidthM: val });
+                }}
+                className="select-ctrl mono"
+                style={{ width: 62, padding: '2px 5px', textAlign: 'right' }}
+                aria-label="Road width in metres"
+              />
+              <span>m</span>
+            </div>
+          </div>
+
+          <input
+            id="edge-width-range"
+            type="range"
+            min={4}
+            max={40}
+            step={1}
+            value={edge.roadWidthM}
+            onChange={(e) => updateEdge(edge.index, { roadWidthM: Number(e.target.value) })}
+            style={{ width: '100%', marginTop: 4 }}
+          />
+
+          <div style={{ display: 'flex', gap: 4, marginTop: 5 }}>
+            {QUICK_WIDTHS.map((w) => (
+              <button
+                key={w}
+                type="button"
+                className={`btn ${Math.abs(edge.roadWidthM - w) < 0.1 ? 'primary' : ''}`}
+                style={{ flex: 1, justifyContent: 'center', padding: '3px 6px', fontSize: 11 }}
+                onClick={() => updateEdge(edge.index, { roadWidthM: w })}
+                data-testid={`quick-width-${w}`}
+              >
+                {w}m
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

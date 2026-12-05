@@ -1,0 +1,447 @@
+import { useMemo } from 'react';
+import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
+
+export function InspectorPanel() {
+  const packId = useAppStore((s) => s.packId);
+  const activeBonusIds = useAppStore((s) => s.activeBonusIds);
+  const toggleBonus = useAppStore((s) => s.toggleBonus);
+  const selectedConceptId = useAppStore((s) => s.selectedConceptId);
+  const setSelectedConceptId = useAppStore((s) => s.setSelectedConceptId);
+  const inspectorTab = useAppStore((s) => s.inspectorTab);
+  const setInspectorTab = useAppStore((s) => s.setInspectorTab);
+  const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
+  const selectEdge = useAppStore((s) => s.selectEdge);
+  const updateEdge = useAppStore((s) => s.updateEdge);
+  const siteLoading = useAppStore((s) => s.siteLoading);
+  const siteError = useAppStore((s) => s.siteError);
+  const computeError = useAppStore((s) => s.computeError);
+  const result = useAppStore((s) => s.result);
+
+  const pack = RULES_PACKS[packId];
+
+  const selectedConcept = useMemo(
+    () => result?.concepts.find((c) => c.id === selectedConceptId && c.available) ?? null,
+    [result, selectedConceptId]
+  );
+
+  const activeSlices = useMemo(() => {
+    if (selectedConceptId === 'envelope') return result?.allowedEnvelopeSlices ?? [];
+    return selectedConcept?.slices ?? [];
+  }, [result, selectedConcept, selectedConceptId]);
+
+  const activeFloorSum = useMemo(
+    () => Math.round(activeSlices.reduce((acc, s) => acc + s.footprintAreaSqm, 0) * 100) / 100,
+    [activeSlices]
+  );
+
+  const allRulesEntries = useMemo(() => {
+    const entries = Object.values(pack.rules).filter((r): r is NonNullable<typeof r> => Boolean(r));
+    const btEntries = pack.buildingTypes.map((bt) => bt.floorToFloorMeters);
+    return [...entries, ...btEntries];
+  }, [pack]);
+
+  if (siteLoading) {
+    return (
+      <aside className="inspector" aria-label="Feasibility inspector">
+        <div className="inspector-scroll">
+          <div className="banner warn">Loading Phra Khanong OSM buildings, roads & BTS data…</div>
+        </div>
+      </aside>
+    );
+  }
+
+  if (siteError) {
+    return (
+      <aside className="inspector" aria-label="Feasibility inspector">
+        <div className="inspector-scroll">
+          <div className="banner error">{siteError}</div>
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="inspector" aria-label="Feasibility inspector">
+      <div className="inspector-scroll">
+        {/* Zone header badge */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span
+                className="swatch"
+                style={{ background: pack.zone.colorHex, width: 11, height: 11 }}
+              />
+              <span style={{ fontWeight: 700, fontSize: 13 }}>
+                Zone {pack.zone.code} ({pack.zone.category})
+              </span>
+              <span className={`badge ${pack.legalStatus === 'enacted' ? 'verified' : 'draft'}`}>
+                {pack.legalStatus}
+              </span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+              {pack.zone.district} · {pack.zone.studyCorridor}
+            </div>
+          </div>
+          {result?.valid && (
+            <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              {result.computeTimeMs.toFixed(1)} ms
+            </span>
+          )}
+        </div>
+
+        {computeError && <div className="banner error">{computeError}</div>}
+
+        {!result && (
+          <div className="banner warn">
+            No active plot. Use <strong>Draw Plot</strong> or select a <strong>Preset</strong> in the top bar.
+          </div>
+        )}
+
+        {result && !result.valid && (
+          <div className="banner error">{result.errorMessage ?? 'Invalid plot geometry.'}</div>
+        )}
+
+        {result && result.valid && (
+          <>
+            {result.validationWarnings.map((w, i) => (
+              <div key={i} className="banner warn" data-testid="validation-warning">
+                {w}
+              </div>
+            ))}
+
+            {/* KPI Summary Grid */}
+            <div className="kpi-grid">
+              <div className="kpi-card">
+                <div className="kpi-label">Plot Area</div>
+                <div className="kpi-value mono" data-testid="kpi-plot-area">
+                  {Math.round(result.plotAreaSqm).toLocaleString()} m²
+                </div>
+                <div className="kpi-sub">{Math.round(result.plotPerimeterM)} m perimeter</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Allowed FAR</div>
+                <div className="kpi-value mono" data-testid="kpi-far">
+                  {result.effectiveFarCap.toFixed(2)}:1
+                </div>
+                <div className="kpi-sub">
+                  Base {result.baseFar} {result.bonusFarPercent > 0 ? `+ ${result.bonusFarPercent}%` : ''}
+                </div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Max GFA</div>
+                <div className="kpi-value mono" data-testid="kpi-max-gfa">
+                  {Math.round(result.maxAllowedGfaSqm).toLocaleString()} m²
+                </div>
+                <div className="kpi-sub">
+                  Env: {Math.round(result.envelopeCappedGfaSqm).toLocaleString()} m²
+                </div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Max Road</div>
+                <div className="kpi-value mono" data-testid="kpi-max-road">
+                  {result.effectiveMaxRoadWidthM.toFixed(1)} m
+                </div>
+                <div className="kpi-sub">{result.highRiseAllowed ? '>=23 m unlocked' : '<23 m capped'}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Envelope Ht</div>
+                <div className="kpi-value mono" data-testid="kpi-env-height">
+                  {result.envelopeMaxHeightM.toFixed(1)} m
+                </div>
+                <div className="kpi-sub">{result.allowedEnvelopeSlices.length} floors</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-label">Nearest BTS</div>
+                <div className="kpi-value mono">
+                  {result.nearestStationM !== null ? `${result.nearestStationM} m` : 'N/A'}
+                </div>
+                <div className="kpi-sub">
+                  {result.withinTransitRadius ? '<= 500 m (TOD/10k OK)' : '> 500 m'}
+                </div>
+              </div>
+            </div>
+
+            {/* Concept Switcher */}
+            <div>
+              <div className="section-title">Concept Designs & Envelope</div>
+              <div className="seg-group" style={{ width: '100%' }} role="tablist" aria-label="Concept designs">
+                {(['A', 'B', 'C', 'envelope'] as SelectedConceptId[]).map((cid) => {
+                  const c = result.concepts.find((x) => x.id === cid);
+                  if (cid === 'C' && (!c || !c.available)) return null;
+                  const label =
+                    cid === 'envelope'
+                      ? 'Envelope'
+                      : cid === 'A'
+                        ? 'Design A'
+                        : cid === 'B'
+                          ? 'Design B'
+                          : 'Design C';
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      role="tab"
+                      aria-selected={selectedConceptId === cid}
+                      className={`seg-btn ${selectedConceptId === cid ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => setSelectedConceptId(cid)}
+                      data-testid={`concept-tab-${cid}`}
+                    >
+                      {label}
+                      {c && c.available && (
+                        <span
+                          style={{
+                            marginLeft: 5,
+                            color: c.overallPass ? 'var(--pass)' : 'var(--fail)',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {c.overallPass ? '✓' : '!'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedConcept && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--surface-muted)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 12 }}>{selectedConcept.name}</strong>
+                    <span className={`badge ${selectedConcept.overallPass ? 'pass' : 'fail'}`}>
+                      {selectedConcept.overallPass ? 'ALL CHECKS PASS' : 'CHECKLIST FAIL'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {selectedConcept.subtitle}
+                  </div>
+                  <div
+                    className="mono"
+                    style={{ fontSize: 11, marginTop: 5, display: 'flex', gap: 12, flexWrap: 'wrap' }}
+                  >
+                    <span>GFA: {Math.round(selectedConcept.totalGfaSqm).toLocaleString()} m²</span>
+                    <span>FAR: {selectedConcept.farUsed.toFixed(2)}</span>
+                    <span>Ht: {selectedConcept.maxHeightM.toFixed(1)} m ({selectedConcept.floorCount}F)</span>
+                    <span>OSR: {selectedConcept.osrActualPercent.toFixed(1)}%</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* FAR Bonus Toggles */}
+            <div>
+              <div className="section-title">
+                FAR Bonus Measures (Cap +{pack.rules.bonusCombinedTotalCapPercent.value}%)
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {pack.bonuses.map((b) => {
+                  const checked = activeBonusIds.includes(b.id);
+                  const transitBlocked =
+                    b.requiresTransitProximityM !== null &&
+                    (result.nearestStationM === null ||
+                      result.nearestStationM > b.requiresTransitProximityM);
+                  const disabled = !b.applicableToCondo || transitBlocked;
+                  return (
+                    <label
+                      key={b.id}
+                      className={`bonus-row ${disabled ? 'disabled' : ''}`}
+                      data-testid={`bonus-toggle-${b.id}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked && !disabled}
+                        disabled={disabled}
+                        onChange={() => toggleBonus(b.id)}
+                        style={{ marginTop: 2 }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                          <span style={{ fontSize: 11.5, fontWeight: 600 }}>{b.label}</span>
+                          <span className={`badge ${b.status}`}>{b.status}</span>
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          {transitBlocked
+                            ? `Requires <= ${b.requiresTransitProximityM} m to BTS (currently ${result.nearestStationM ?? 'N/A'} m)`
+                            : b.condition}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sub-Tabs */}
+            <div>
+              <div className="seg-group" style={{ width: '100%' }} role="tablist" aria-label="Details view">
+                {(
+                  [
+                    ['checklist', 'Checklist'],
+                    ['floors', 'Floor GFA'],
+                    ['edges', `Edges (${result.edges.length})`],
+                    ['rules', 'Rules'],
+                  ] as const
+                ).map(([tid, label]) => (
+                  <button
+                    key={tid}
+                    type="button"
+                    role="tab"
+                    aria-selected={inspectorTab === tid}
+                    className={`seg-btn ${inspectorTab === tid ? 'active' : ''}`}
+                    style={{ flex: 1, padding: '5px 6px' }}
+                    onClick={() => setInspectorTab(tid)}
+                    data-testid={`inspector-tab-${tid}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Tab 1: Pass/Fail Checklist */}
+              {inspectorTab === 'checklist' && (
+                <div className="check-list" style={{ marginTop: 10 }}>
+                  {(selectedConcept?.checklist ?? []).length === 0 ? (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Select Design A, B, or C to inspect its compliance checklist.
+                    </div>
+                  ) : (
+                    selectedConcept!.checklist.map((item) => (
+                      <div key={item.id} className="check-item" data-testid={`check-${item.id}`}>
+                        <div className="check-head">
+                          <span className="check-title">{item.label}</span>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                            <span className={`badge ${item.status}`}>{item.status}</span>
+                            <span className={`badge ${item.pass ? 'pass' : 'fail'}`}>
+                              {item.pass ? 'PASS' : 'FAIL'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="check-meta mono">
+                          <span>Actual: {item.actual}</span>
+                          <span>Limit: {item.limit}</span>
+                        </div>
+                        <div className="check-reason">
+                          {item.reason} · <span className="mono">{item.clause}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* Tab 2: Per-Floor GFA Table */}
+              {inspectorTab === 'floors' && (
+                <div style={{ marginTop: 10 }}>
+                  <table className="data-table" data-testid="floor-gfa-table">
+                    <thead>
+                      <tr>
+                        <th>Floor</th>
+                        <th className="num">Elev (m)</th>
+                        <th className="num">Area (m²)</th>
+                        <th className="num">Cumul (m²)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeSlices.map((s) => (
+                        <tr key={s.floorNumber}>
+                          <td className="mono">F{s.floorNumber}</td>
+                          <td className="num mono">
+                            {s.minHeightM.toFixed(1)}–{s.heightM.toFixed(1)}
+                          </td>
+                          <td className="num mono">{s.footprintAreaSqm.toFixed(1)}</td>
+                          <td className="num mono">{s.cumulativeAreaSqm.toFixed(1)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr style={{ fontWeight: 700, background: 'var(--surface-muted)' }}>
+                        <td colSpan={2}>Total Reconciled GFA</td>
+                        <td className="num mono" colSpan={2} data-testid="floor-gfa-total">
+                          {activeFloorSum.toFixed(1)} m²
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+
+              {/* Tab 3: Plot Edges List */}
+              {inspectorTab === 'edges' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                  {result.edges.map((e) => (
+                    <div
+                      key={e.index}
+                      className={`edge-row ${selectedEdgeIndex === e.index ? 'selected' : ''}`}
+                      onClick={() => selectEdge(e.index)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') selectEdge(e.index);
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 12 }}>
+                          Edge #{e.index + 1} · {e.role === 'road' ? `Road (${e.roadWidthM}m)` : 'Neighbour'}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          Length {e.lengthM.toFixed(1)} m · Setback{' '}
+                          {result.highRiseAllowed && result.envelopeMaxHeightM >= 23
+                            ? e.setbackHighRiseM
+                            : e.setbackMidRiseM}{' '}
+                          m
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ fontSize: 11, padding: '3px 7px' }}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          updateEdge(e.index, {
+                            role: e.role === 'road' ? 'neighbour' : 'road',
+                          });
+                        }}
+                      >
+                        Toggle
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Tab 4: All Rules & Verification Citations */}
+              {inspectorTab === 'rules' && (
+                <div className="check-list" style={{ marginTop: 10 }}>
+                  {allRulesEntries.map((rule) => (
+                    <div key={rule.id} className="check-item">
+                      <div className="check-head">
+                        <span className="check-title">{rule.label}</span>
+                        <span className={`badge ${rule.status}`}>{rule.status}</span>
+                      </div>
+                      <div className="check-meta mono">
+                        <span>
+                          Value: {String(rule.value)} {rule.unit}
+                        </span>
+                      </div>
+                      <div className="check-reason">
+                        {rule.source.document} — <strong>{rule.source.clause}</strong>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
