@@ -1016,6 +1016,76 @@
       },
       "status": "unverified"
     },
+    "minResidentialFloorToFloorM": {
+      "id": "minResidentialFloorToFloorM",
+      "label": "Statutory Minimum Floor-to-Floor Height (Residential / Hotel)",
+      "value": 2.6,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๒๒ (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 4)"
+      },
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "พักอาศัย บ้านแถว ห้องพักโรงแรม ห้องเรียนนักเรียนอนุบาล ครัวสําหรับ อาคารอยู่อาศัย ห้องพักคนไข้พิเศษ ช่องทางเดินในอาคาร 2.60 เมตร"
+    },
+    "minOfficeFloorToFloorM": {
+      "id": "minOfficeFloorToFloorM",
+      "label": "Statutory Minimum Floor-to-Floor Height (Office / Restaurant)",
+      "value": 3.0,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๒๒ (๒)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 4)"
+      },
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "ห้องที+ใช้เป็นสํานักงาน ห้องเรียน ห้องอาหาร ห้องโถงภัตตาคาร โรงงาน 3.00 เมตร"
+    },
+    "minRetailFloorToFloorM": {
+      "id": "minRetailFloorToFloorM",
+      "label": "Statutory Minimum Floor-to-Floor Height (Retail / Commercial)",
+      "value": 3.5,
+      "unit": "m",
+      "source": {
+        "document": "Ministerial Regulation No. 55 (B.E. 2543)",
+        "clause": "ข้อ ๒๒ (๓)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf (p. 4)"
+      },
+      "status": "verified",
+      "sourceFile": "mr43-55-upd68.txt",
+      "thaiExcerpt": "ห้องขายสินค้า ห้องประชุม ห้องคนไข้รวม คลังสินค้า โรงครัว ตลาด และอื+น ๆ ที+คล้ายกัน 3.50"
+    },
+    "minCarStallWidthM": {
+      "id": "minCarStallWidthM",
+      "label": "Statutory Minimum Perpendicular Parking Stall Width",
+      "value": 2.4,
+      "unit": "m",
+      "source": {
+        "document": "BMA Building Control Ordinance B.E. 2544",
+        "clause": "ข้อ ๘๖ (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 29)"
+      },
+      "status": "verified",
+      "sourceFile": "bma2544.txt",
+      "thaiExcerpt": "ให้มีความกว้างไม่น้อยกว่า 2.40 เมตร และความยาวไม่น้อยกว่า 5 เมตร"
+    },
+    "minCarStallLengthM": {
+      "id": "minCarStallLengthM",
+      "label": "Statutory Minimum Perpendicular Parking Stall Length",
+      "value": 5.0,
+      "unit": "m",
+      "source": {
+        "document": "BMA Building Control Ordinance B.E. 2544",
+        "clause": "ข้อ ๘๖ (๑)",
+        "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 29)"
+      },
+      "status": "verified",
+      "sourceFile": "bma2544.txt",
+      "thaiExcerpt": "ให้มีความกว้างไม่น้อยกว่า 2.40 เมตร และความยาวไม่น้อยกว่า 5 เมตร"
+    },
     "setbackBandGovernsByWholeBuilding": {
       "id": "setbackBandGovernsByWholeBuilding",
       "label": "Neighbour Setback Band Set by Whole-Building Height (MR 55 Cl. 50 vs BMA 2544 Cl. 54)",

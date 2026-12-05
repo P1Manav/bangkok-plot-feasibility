@@ -815,6 +815,7 @@ export function InspectorPanel() {
                           type="button"
                           className="btn"
                           style={{ fontSize: 11, padding: '3px 7px' }}
+                          data-testid={`edge-toggle-${e.index}`}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             updateEdge(e.index, {

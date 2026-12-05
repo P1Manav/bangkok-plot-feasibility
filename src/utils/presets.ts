@@ -86,7 +86,15 @@ export const PLOT_PRESETS: PlotPreset[] = [
       { index: 2, role: 'neighbour', roadWidthM: 0 },
       { index: 3, role: 'neighbour', roadWidthM: 0 },
       { index: 4, role: 'neighbour', roadWidthM: 0 },
-      { index: 5, role: 'road', roadWidthM: 30, roadName: 'ถนนสุขุมวิท (Sukhumvit Rd)' },
+      {
+        index: 5,
+        role: 'road',
+        roadWidthM: 30,
+        roadName: 'ถนนสุขุมวิท (Sukhumvit Rd)',
+        osmEstimated: false,
+        widthSource: 'bma_dpw_official',
+        widthSourceNote: 'Official BMA DPW GIS ROAD_WIDTH = 30.0 m (ถนนสุขุมวิท)',
+      },
     ],
   },
   {
@@ -112,7 +120,15 @@ export const PLOT_PRESETS: PlotPreset[] = [
       { index: 0, role: 'road', roadWidthM: 8, roadName: 'Soi Sukhumvit 97 (8 m)', osmEstimated: true },
       { index: 1, role: 'neighbour', roadWidthM: 0 },
       { index: 2, role: 'neighbour', roadWidthM: 0 },
-      { index: 3, role: 'road', roadWidthM: 30, roadName: 'ถนนสุขุมวิท (Sukhumvit Rd)' },
+      {
+        index: 3,
+        role: 'road',
+        roadWidthM: 30,
+        roadName: 'ถนนสุขุมวิท (Sukhumvit Rd)',
+        osmEstimated: false,
+        widthSource: 'bma_dpw_official',
+        widthSourceNote: 'Official BMA DPW GIS ROAD_WIDTH = 30.0 m (ถนนสุขุมวิท)',
+      },
     ],
   },
 ];

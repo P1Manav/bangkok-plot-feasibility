@@ -1,0 +1,26 @@
+name: Smoke Live
+
+on:
+  workflow_dispatch:
+    inputs:
+      live_url:
+        description: 'Live Vercel URL for manual smoke check'
+        required: false
+        default: 'https://bangkok-plot-feasibility-seven.vercel.app'
+
+jobs:
+  smoke_live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run live URL smoke check
+        env:
+          LIVE_URL: ${{ github.event.inputs.live_url }}
+        run: npm run smoke:live

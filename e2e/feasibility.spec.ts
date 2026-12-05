@@ -197,8 +197,22 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await expect(page.getByTestId('active-zone-code')).toContainText(/ย\.9-26/);
     }
 
+    expect(errors).toEqual([]);
+  });
+
+  test('Resilience pass: sensitivity matrix, no-road recovery, Data Quality, empty/out-of-zone, mobile', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+
     // Phase 5 + No-road frontage mode on soi-6m:
-    // Verify estimated road dependency banner, sensitivity matrix, then mark all neighbour & recover
     await page.getByLabel('Plot preset').selectOption('soi-6m');
     await expect(page.getByTestId('kpi-max-road')).toContainText(/6\.0|8\.0/);
     await expect(page.getByTestId('estimated-road-dependency-banner')).toBeVisible();
@@ -209,25 +223,21 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByTestId('edge-editor-card').getByTestId('sensitivity-row-10').click();
     await expect(page.getByTestId('kpi-max-road')).toContainText('10.0 m');
     await expect(page.getByTestId('estimated-road-dependency-banner')).toBeHidden();
-    for (let k = 0; k < 4; k++) {
-      if (await page.getByTestId('no-road-banner').isVisible().catch(() => false)) break;
-      const roadRowToggle = page.locator('.edge-row', { hasText: /Road \(/ }).first().getByRole('button', { name: 'Toggle' });
-      if ((await roadRowToggle.count()) > 0) {
-        await roadRowToggle.click();
-        await page.waitForTimeout(150);
-      } else {
-        break;
-      }
-    }
+    // Toggle Edge #1 to Neighbour via EdgeEditorOverlay directly (guaranteed non-scrolling & instantaneous)
+    await page.getByTestId('edge-role-neighbour').click();
     await expect(page.getByTestId('no-road-banner')).toBeVisible();
     await expect(page.getByTestId('illustrative-no-road-badge')).toBeVisible();
     await expect(page.getByTestId('concept-infeasible-reasons')).toBeVisible();
     await page.getByTestId('mark-nearest-road-btn').click();
     await expect(page.getByTestId('no-road-banner')).toBeHidden();
 
-    // Mobile viewport sanity (390 x 844)
+    // Return to L-Sukhumvit for Binding Constraint, Data Quality & out-of-zone check
     await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
     await page.waitForTimeout(300);
+
+    const canvas = page.locator('.maplibregl-canvas');
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
 
     // Phase 6: Binding constraint card, one-click Rules Applied drawer & keyboard navigation
     await expect(page.getByTestId('binding-constraint-card')).toBeVisible();
@@ -247,6 +257,8 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('google-snapshot-caveat')).toContainText(/2023-06-30/);
     await expect(page.getByTestId('osm-google-disagreements')).toContainText(/33/);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/google_25d_temporal/i);
+    await expect(page.getByTestId('data-quality-panel')).toContainText(/bma_dpw_official/i);
+    await expect(page.getByTestId('data-quality-panel')).toContainText(/bma_district_official/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/corridor_buildings_measured/i);
     await page.getByTestId('data-quality-toggle').click();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });

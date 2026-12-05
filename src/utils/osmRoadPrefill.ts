@@ -98,7 +98,8 @@ export function prefillEdgesFromOsm(
       const roadName = (bestRoad.properties?.['name'] as string | null) ?? undefined;
       const widthSource = String(bestRoad.properties?.['widthSource'] ?? 'class_default');
       const widthSourceNote = (bestRoad.properties?.['widthSourceNote'] as string | undefined) ?? undefined;
-      const osmEstimated = widthSource !== 'osm_width';
+      const osmEstimated =
+        bestRoad.properties?.['widthVerified'] === true ? false : widthSource !== 'osm_width';
       edges.push({
         index: i,
         role: 'road',
@@ -180,12 +181,17 @@ export function findNearestRoadEdgeMatch(
   if (bestRoad) {
     const widthM = Number(bestRoad.properties?.['width'] ?? 8);
     const widthSource = String(bestRoad.properties?.['widthSource'] ?? 'class_default');
+    const widthVerified =
+      bestRoad.properties?.['widthVerified'] === true ||
+      widthSource === 'osm_width' ||
+      widthSource === 'bma_dpw_official' ||
+      widthSource === 'bma_district_official';
     return {
       index: bestEdgeIdx,
       role: 'road',
       roadWidthM: widthM,
       roadName: (bestRoad.properties?.['name'] as string | null) ?? undefined,
-      osmEstimated: widthSource !== 'osm_width',
+      osmEstimated: !widthVerified,
       widthSource,
       widthSourceNote:
         (bestRoad.properties?.['widthSourceNote'] as string | undefined) ??

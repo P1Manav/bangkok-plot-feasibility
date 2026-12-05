@@ -618,17 +618,151 @@ function main() {
     return null;
   };
 
-  // First pass: measure two-sided/one-sided building corridors & collect measured medians per street name
+  // First pass: load BMA official ROAD_BMA GIS registry (สำนักการโยธา + สำนักงานเขตพระโขนง)
+  const bmaRoadsPath = path.resolve('data-sources', 'bma_roads_phra_khanong.geojson');
+  interface BmaRoadSegment {
+    roadName: string;
+    normName: string;
+    widthM: number;
+    bmaSource: 'bma_dpw_official' | 'bma_district_official';
+    bbox: [number, number, number, number];
+    coords: [number, number][];
+  }
+  const normRoadName = (s: string) =>
+    s
+      .replace(/ถนน|ซอย|แยก/g, '')
+      .replace(/\([^)]*\)/g, '')
+      .replace(/\s+/g, '')
+      .toLowerCase();
+
+  const bmaSegments: BmaRoadSegment[] = [];
+  if (fs.existsSync(bmaRoadsPath)) {
+    const bmaRaw = JSON.parse(fs.readFileSync(bmaRoadsPath, 'utf8')) as {
+      features: Array<{
+        properties: Record<string, unknown>;
+        geometry: { type: string; coordinates: unknown } | null;
+      }>;
+    };
+    for (const bf of bmaRaw.features ?? []) {
+      const rw = Number(bf.properties?.['ROAD_WIDTH'] ?? 0);
+      if (!Number.isFinite(rw) || rw <= 0 || rw > 60 || !bf.geometry) continue;
+      const rName = String(bf.properties?.['ROAD_NAME'] ?? '').trim();
+      const bSrc =
+        bf.properties?.['bmaSource'] === 'bma_dpw_official'
+          ? ('bma_dpw_official' as const)
+          : ('bma_district_official' as const);
+      const lineParts: [number, number][][] =
+        bf.geometry.type === 'LineString'
+          ? [bf.geometry.coordinates as [number, number][]]
+          : bf.geometry.type === 'MultiLineString'
+            ? (bf.geometry.coordinates as [number, number][][])
+            : [];
+      for (const part of lineParts) {
+        if (part.length < 2) continue;
+        bmaSegments.push({
+          roadName: rName,
+          normName: normRoadName(rName),
+          widthM: Math.round(rw * 100) / 100,
+          bmaSource: bSrc,
+          bbox: featureBbox(part),
+          coords: part,
+        });
+      }
+    }
+    console.log(`Loaded official BMA GIS ROAD_BMA segments: ${bmaSegments.length} polylines`);
+  }
+
+  const matchBmaOfficialRoad = (
+    coords: [number, number][],
+    osmName: string,
+    highway: string
+  ): BmaRoadSegment | null => {
+    if (coords.length < 2 || bmaSegments.length === 0) return null;
+    if (highway === 'service') return null; // BMA public road registry excludes private condo/lot driveways
+    const osmMidLL = coords[Math.floor(coords.length / 2)];
+    const osmMid = toUtm(osmMidLL);
+    const pA = toUtm(coords[0]);
+    const pB = toUtm(coords[coords.length - 1]);
+    const odx = pB[0] - pA[0];
+    const ody = pB[1] - pA[1];
+    const olen = Math.hypot(odx, ody);
+    if (olen < 1e-3) return null;
+    const uox = odx / olen;
+    const uoy = ody / olen;
+    const nOsm = normRoadName(osmName);
+
+    let best: BmaRoadSegment | null = null;
+    let bestScore = Infinity;
+
+    for (const seg of bmaSegments) {
+      if (
+        osmMidLL[0] < seg.bbox[0] - 0.0005 ||
+        osmMidLL[0] > seg.bbox[2] + 0.0005 ||
+        osmMidLL[1] < seg.bbox[1] - 0.0005 ||
+        osmMidLL[1] > seg.bbox[3] + 0.0005
+      ) {
+        continue;
+      }
+
+      // Compute min point-to-segment distance and tangent alignment to nearest segment of BMA polyline
+      let minDist = Infinity;
+      let align = 0;
+      for (let i = 0; i < seg.coords.length - 1; i++) {
+        const s1 = toUtm(seg.coords[i]);
+        const s2 = toUtm(seg.coords[i + 1]);
+        const sdx = s2[0] - s1[0];
+        const sdy = s2[1] - s1[1];
+        const slen2 = sdx * sdx + sdy * sdy;
+        if (slen2 < 1e-6) continue;
+        const slen = Math.sqrt(slen2);
+        const t = Math.max(0, Math.min(1, ((osmMid[0] - s1[0]) * sdx + (osmMid[1] - s1[1]) * sdy) / slen2));
+        const d = Math.hypot(osmMid[0] - (s1[0] + t * sdx), osmMid[1] - (s1[1] + t * sdy));
+        if (d < minDist) {
+          minDist = d;
+          align = Math.abs(uox * (sdx / slen) + uoy * (sdy / slen));
+        }
+      }
+
+      const exactNameMatch =
+        nOsm.length >= 3 &&
+        seg.normName.length >= 3 &&
+        (nOsm === seg.normName ||
+          (seg.roadName === 'ถนนสุขุมวิท' && /^สุขุมวิท\s*(Road)?$/i.test(osmName)) ||
+          (seg.normName.includes('101/1') && nOsm.includes('101/1')) ||
+          (seg.normName.endsWith('101') && !seg.normName.includes('101/1') && nOsm.endsWith('101')));
+
+      const maxAllowedDist = exactNameMatch ? 24.0 : 8.5;
+      const minRequiredAlign = exactNameMatch ? 0.72 : 0.88;
+      if (minDist <= maxAllowedDist && align >= minRequiredAlign) {
+        const score = minDist - (exactNameMatch ? 5 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          best = seg;
+        }
+      }
+    }
+    return best;
+  };
+
+  // Second pass: measure two-sided/one-sided building corridors & collect measured medians per street name
   const streetCorridorWidths = new Map<string, number[]>();
   const pendingCorridorResults = new Map<string, { widthM: number; mode: 'corridor_buildings_measured' | 'corridor_onesided_estimated' } | null>();
+  const matchedBmaById = new Map<string, BmaRoadSegment>();
 
   for (const r of roadsFC.features) {
     const props = r.properties!;
     const rawSrc = String(props['widthSource'] ?? 'class_default');
     const name = String(props['name'] ?? '').trim();
     const highway = String(props['highway'] ?? '');
-    const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
     const id = String(props['id'] ?? Math.random());
+
+    const bmaHit = matchBmaOfficialRoad(r.geometry.coordinates as [number, number][], name, highway);
+    if (bmaHit && rawSrc !== 'osm_width') {
+      matchedBmaById.set(id, bmaHit);
+      continue;
+    }
+
+    const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
     if (rawSrc !== 'osm_width' && rawSrc !== 'lanes_x_3.25m' && !isDualArterial) {
       const m = measureCorridorWidth(r.geometry.coordinates as [number, number][]);
       pendingCorridorResults.set(id, m);
@@ -648,10 +782,17 @@ function main() {
     const highway = String(props['highway'] ?? '');
     const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
     const id = String(props['id'] ?? '');
+    const bmaHit = matchedBmaById.get(id);
 
     if (rawSrc === 'osm_width') {
       props['widthVerified'] = true;
       props['widthSourceNote'] = props['widthSourceNote'] ?? 'Explicit OSM width tag';
+    } else if (bmaHit) {
+      props['width'] = bmaHit.widthM;
+      props['widthEstimated'] = false;
+      props['widthVerified'] = true;
+      props['widthSource'] = bmaHit.bmaSource;
+      props['widthSourceNote'] = `Official BMA GIS ROAD_WIDTH=${bmaHit.widthM} m (${bmaHit.roadName}, ${bmaHit.bmaSource === 'bma_dpw_official' ? 'สำนักการโยธา กทม.' : 'สำนักงานเขตพระโขนง'})`;
     } else if (rawSrc === 'lanes_x_3.25m') {
       const ov = isDualArterial ? NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name)) : undefined;
       if (ov) {

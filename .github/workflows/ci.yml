@@ -5,12 +5,6 @@ on:
     branches: [master, main]
   pull_request:
     branches: [master, main]
-  workflow_dispatch:
-    inputs:
-      live_url:
-        description: 'Live Vercel URL for manual smoke check'
-        required: false
-        default: 'https://bangkok-plot-feasibility-seven.vercel.app'
 
 jobs:
   verify:
@@ -50,20 +44,3 @@ jobs:
         with:
           name: playwright-failure-artifacts
           path: test-results/
-
-  smoke_live:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Run live URL smoke check
-        env:
-          LIVE_URL: ${{ github.event.inputs.live_url }}
-        run: npm run smoke:live

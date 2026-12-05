@@ -950,7 +950,7 @@ describe('Bangkok Zoning Geometry Engine', () => {
       path.resolve(process.cwd(), 'data-sources'),
       false
     );
-    expect(res.checkedVerified).toBe(126);
+    expect(res.checkedVerified).toBe(141);
     expect(res.tier1Passes).toBeGreaterThan(30);
     expect(res.warnings.length).toBeGreaterThan(0);
     expect(res.failures).toHaveLength(0);
@@ -1014,14 +1014,20 @@ describe('Bangkok Zoning Geometry Engine', () => {
       expect(nonMultipleOf3.length).toBeGreaterThan(heuristicHeights.length * 0.5);
     }
 
-    // Verify roads.geojson carries widthVerified and explicit widthSource
+    // Verify roads.geojson carries widthVerified and explicit widthSource including official BMA GIS layers
     expect(roads.features.length).toBeGreaterThan(1000);
+    let bmaOfficialCount = 0;
     for (const f of roads.features) {
       const p = f.properties;
       expect(typeof p.widthSource).toBe('string');
       expect(typeof p.widthVerified).toBe('boolean');
       expect(p.width).toBeGreaterThan(0);
+      if (p.widthSource === 'bma_dpw_official' || p.widthSource === 'bma_district_official') {
+        expect(p.widthVerified).toBe(true);
+        bmaOfficialCount++;
+      }
     }
+    expect(bmaOfficialCount).toBeGreaterThanOrEqual(100);
   });
 
   it('23. Phase 5: Estimated road width dependency flags & evaluateRoadWidthSensitivity gate flips', () => {

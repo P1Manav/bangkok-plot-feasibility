@@ -182,7 +182,12 @@
         "maxPlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
         "minAverageWidthM": { "$ref": "#/$defs/ruleEntry" },
         "maxBasementParkingLevels": { "$ref": "#/$defs/ruleEntry" },
-        "maxPodiumParkingFloors": { "$ref": "#/$defs/ruleEntry" }
+        "maxPodiumParkingFloors": { "$ref": "#/$defs/ruleEntry" },
+        "minResidentialFloorToFloorM": { "$ref": "#/$defs/ruleEntry" },
+        "minOfficeFloorToFloorM": { "$ref": "#/$defs/ruleEntry" },
+        "minRetailFloorToFloorM": { "$ref": "#/$defs/ruleEntry" },
+        "minCarStallWidthM": { "$ref": "#/$defs/ruleEntry" },
+        "minCarStallLengthM": { "$ref": "#/$defs/ruleEntry" }
       }
     },
     "bonuses": {
