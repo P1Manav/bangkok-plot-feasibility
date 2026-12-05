@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeProjectedFootprintUnionArea,
   evaluateFeasibility,
+  evaluateRoadWidthSensitivity,
   type FloorSlice,
   type PlotEdgeInput,
   type RulesPack,
@@ -1003,5 +1004,55 @@ describe('Bangkok Zoning Geometry Engine', () => {
       expect(typeof p.widthVerified).toBe('boolean');
       expect(p.width).toBeGreaterThan(0);
     }
+  });
+
+  it('23. Phase 5: Estimated road width dependency flags & evaluateRoadWidthSensitivity gate flips', () => {
+    const plotRing = polyMeters([
+      [0, 0],
+      [60, 0],
+      [60, 50],
+      [0, 50],
+    ]);
+    const estInput = {
+      plotRingLngLat: plotRing,
+      edges: [
+        {
+          index: 0,
+          role: 'road' as const,
+          roadWidthM: 6,
+          osmEstimated: true,
+          widthSourceNote: 'Corridor building span (unverified)',
+        },
+        { index: 1, role: 'neighbour' as const, roadWidthM: 0 },
+        { index: 2, role: 'neighbour' as const, roadWidthM: 0 },
+        { index: 3, role: 'neighbour' as const, roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    };
+    const estRes = evaluateFeasibility(estInput);
+    expect(estRes.valid).toBe(true);
+    expect(estRes.dependsOnEstimatedRoadWidth).toBe(true);
+    expect(estRes.estimatedRoadEdgesAffecting).toEqual([0]);
+
+    const sens = evaluateRoadWidthSensitivity(estInput, 0, [6, 8, 10, 12, 18, 30]);
+    expect(sens).toHaveLength(6);
+    const r6 = sens.find((r) => r.widthM === 6)!;
+    const r10 = sens.find((r) => r.widthM === 10)!;
+    const r30 = sens.find((r) => r.widthM === 30)!;
+    expect(r6.highRiseAllowed).toBe(false);
+    expect(r10.highRiseAllowed).toBe(true);
+    expect(r10.flippedGates.some((g) => /High-rise/i.test(g))).toBe(true);
+    expect(r30.over10000Allowed).toBe(true);
+    expect(r30.maxGfaSqm).toBeGreaterThan(r10.maxGfaSqm);
+
+    // User-surveyed width (osmEstimated: false) clears dependency flag (same width cache key must not mask!)
+    const verifiedRes = evaluateFeasibility({
+      ...estInput,
+      edges: estInput.edges.map((e, i) => (i === 0 ? { ...e, osmEstimated: false } : e)),
+    });
+    expect(verifiedRes.dependsOnEstimatedRoadWidth).toBe(false);
+    expect(verifiedRes.estimatedRoadEdgesAffecting).toEqual([]);
   });
 });

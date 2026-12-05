@@ -1,5 +1,9 @@
 import * as Comlink from 'comlink';
-import type { FeasibilityInput, FeasibilityResult } from '../engine';
+import type {
+  FeasibilityInput,
+  FeasibilityResult,
+  RoadWidthSensitivityRow,
+} from '../engine';
 import type { GeometryWorkerApi } from './geometry.worker';
 
 let workerInstance: Worker | null = null;
@@ -50,6 +54,14 @@ export function scheduleEvaluation(
       }
     }
   });
+}
+
+export async function runRoadSensitivityWorker(
+  input: FeasibilityInput,
+  edgeIndex: number,
+  widths?: number[]
+): Promise<RoadWidthSensitivityRow[]> {
+  return getWorker().evaluateRoadSensitivity(input, edgeIndex, widths);
 }
 
 export function terminateWorker(): void {

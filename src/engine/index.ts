@@ -3,6 +3,7 @@ import type {
   FeasibilityResult,
   GhostLayerData,
   GhostStage,
+  RoadWidthSensitivityRow,
 } from './types';
 import { validateAndRepairPlot } from './polygonOps';
 import { polygonsUtmToLngLat, ringPerimeterUtm } from './projection';
@@ -27,7 +28,7 @@ function buildInputCacheKey(input: FeasibilityInput): string {
     .map(([x, y]) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`)
     .join(';');
   const edgeKey = (input.edges ?? [])
-    .map((e) => `${e.index}:${e.role}:${e.roadWidthM.toFixed(2)}`)
+    .map((e) => `${e.index}:${e.role}:${e.roadWidthM.toFixed(2)}:${e.osmEstimated === false ? 'v' : 'e'}`)
     .join('|');
   const bonusesKey = [...input.activeBonusIds].sort().join(',');
   return [
@@ -73,6 +74,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       valid: false,
       errorMessage: validated.errorMessage ?? 'Invalid plot polygon.',
       noRoadFrontage: false,
+      dependsOnEstimatedRoadWidth: false,
+      estimatedRoadEdgesAffecting: [],
       validationWarnings: validated.warnings,
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: false,
@@ -117,6 +120,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       errorMessage:
         `Plot centroid lies outside modelled Phra Khanong zones (${input.rulesPack.packId === 'plan2013' ? 'ย.7-21' : 'ย.10-5 East / ย.9-26 West'}). Evaluation is disabled outside mapped boundaries instead of extrapolating.`,
       noRoadFrontage: false,
+      dependsOnEstimatedRoadWidth: false,
+      estimatedRoadEdgesAffecting: [],
       validationWarnings: [],
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: true,
@@ -216,10 +221,17 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
 
   const plotPolygonLngLat = polygonsUtmToLngLat([[validated.outerRingUtm]])[0];
 
+  const estimatedRoadEdgesAffecting = ctx.roadEdges
+    .filter((e) => e.osmEstimated !== false)
+    .map((e) => e.index);
+  const dependsOnEstimatedRoadWidth = estimatedRoadEdgesAffecting.length > 0;
+
   const computed: FeasibilityResult = {
     valid: true,
     infeasibleReason,
     noRoadFrontage,
+    dependsOnEstimatedRoadWidth,
+    estimatedRoadEdgesAffecting,
     validationWarnings: warnings,
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
     outsideZone: ctx.outsideZone,
@@ -256,4 +268,66 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   }
   FEASIBILITY_CACHE.set(cacheKey, computed);
   return computed;
+}
+
+export function evaluateRoadWidthSensitivity(
+  input: FeasibilityInput,
+  edgeIndex: number,
+  widths: number[] = [6, 8, 10, 12, 18, 30]
+): RoadWidthSensitivityRow[] {
+  const base = evaluateFeasibility(input);
+  if (!base.valid) return [];
+
+  const baseEdges =
+    input.edges && input.edges.length > 0
+      ? input.edges
+      : base.edges.map((e) => ({
+          index: e.index,
+          role: e.role,
+          roadWidthM: e.roadWidthM,
+          roadName: e.roadName,
+          osmEstimated: e.osmEstimated,
+          widthSource: e.widthSource,
+          widthSourceNote: e.widthSourceNote,
+        }));
+
+  return widths.map((w) => {
+    const nextEdges = baseEdges.map((e) =>
+      e.index === edgeIndex
+        ? { ...e, role: 'road' as const, roadWidthM: w, osmEstimated: false }
+        : e
+    );
+    const res = evaluateFeasibility({ ...input, edges: nextEdges });
+    const achievableGfaSqm = res.concepts
+      .filter((c) => c.available)
+      .reduce((mx, c) => Math.max(mx, c.totalGfaSqm), 0);
+
+    const flippedGates: string[] = [];
+    if (res.highRiseAllowed !== base.highRiseAllowed) {
+      flippedGates.push(res.highRiseAllowed ? 'High-rise >=23m unlocked' : 'Height <23m capped');
+    }
+    if (res.over10000Allowed !== base.over10000Allowed) {
+      flippedGates.push(res.over10000Allowed ? '>=10k m² unlocked' : '<10k m² capped');
+    } else if (Math.abs(res.maxAllowedGfaSqm - base.maxAllowedGfaSqm) > 50) {
+      flippedGates.push(
+        res.maxAllowedGfaSqm > base.maxAllowedGfaSqm
+          ? `GFA cap -> ${Math.round(res.maxAllowedGfaSqm).toLocaleString()} m²`
+          : `GFA cap <- ${Math.round(res.maxAllowedGfaSqm).toLocaleString()} m²`
+      );
+    }
+    if (res.setbackRegimeUsed !== base.setbackRegimeUsed) {
+      flippedGates.push(`Setback: ${res.setbackRegimeUsed.replace(/_/g, ' ')}`);
+    }
+
+    return {
+      widthM: w,
+      maxGfaSqm: Math.round(res.maxAllowedGfaSqm),
+      achievableGfaSqm: Math.round(achievableGfaSqm),
+      maxHeightM: Math.round(res.envelopeMaxHeightM * 10) / 10,
+      highRiseAllowed: res.highRiseAllowed,
+      over10000Allowed: res.over10000Allowed,
+      setbackRegime: res.setbackRegimeUsed,
+      flippedGates,
+    };
+  });
 }

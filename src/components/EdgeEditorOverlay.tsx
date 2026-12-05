@@ -1,4 +1,5 @@
 import { useAppStore } from '../store/useAppStore';
+import { RoadSensitivityTable } from './RoadSensitivityTable';
 
 const QUICK_WIDTHS = [6, 10, 16, 30];
 
@@ -52,16 +53,23 @@ export function EdgeEditorOverlay() {
       </div>
 
       {(edge.roadName || edge.role === 'road') && (
-        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span>{edge.roadName ? `Road: ${edge.roadName}` : 'Unmapped road edge'}</span>
-          {edge.role === 'road' && edge.osmEstimated !== false && (
-            <span
-              className="badge warn"
-              title={edge.widthSourceNote ?? 'Width not explicitly surveyed/tagged in OSM'}
-              data-testid="edge-estimated-badge"
-            >
-              estimated
-            </span>
+        <div style={{ marginTop: 4 }}>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span>{edge.roadName ? `Road: ${edge.roadName}` : 'Unmapped road edge'}</span>
+            {edge.role === 'road' && edge.osmEstimated !== false && (
+              <span
+                className="badge warn"
+                title={edge.widthSourceNote ?? 'Width not explicitly surveyed/tagged in OSM'}
+                data-testid="edge-estimated-badge"
+              >
+                estimated · unverified
+              </span>
+            )}
+          </div>
+          {edge.role === 'road' && (edge.widthSourceNote || edge.osmEstimated !== false) && (
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }} data-testid="edge-width-source-note">
+              {edge.widthSourceNote ?? 'Estimated road ROW width [unverified — verify against survey]'}
+            </div>
           )}
         </div>
       )}
@@ -136,6 +144,8 @@ export function EdgeEditorOverlay() {
               </button>
             ))}
           </div>
+
+          <RoadSensitivityTable edgeIndex={edge.index} currentWidthM={edge.roadWidthM} />
         </div>
       )}
     </div>

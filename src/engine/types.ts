@@ -240,11 +240,24 @@ export interface GhostLayerData {
   constraints: ConstraintAttribution[];
 }
 
+export interface RoadWidthSensitivityRow {
+  widthM: number;
+  maxGfaSqm: number;
+  achievableGfaSqm: number;
+  maxHeightM: number;
+  highRiseAllowed: boolean;
+  over10000Allowed: boolean;
+  setbackRegime: SetbackRegime;
+  flippedGates: string[];
+}
+
 export interface FeasibilityResult {
   valid: boolean;
   errorMessage?: string;
   infeasibleReason?: string;
   noRoadFrontage: boolean;
+  dependsOnEstimatedRoadWidth: boolean;
+  estimatedRoadEdgesAffecting: number[];
   validationWarnings: string[];
   repairedFromSelfIntersection: boolean;
   outsideZone: boolean;

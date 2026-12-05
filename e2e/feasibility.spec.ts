@@ -34,7 +34,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
 
     // 2. Click edge #1 in Edges tab and switch road width 6m -> 30m live
     await page.getByTestId('inspector-tab-edges').click();
-    await page.getByText(/Edge #1/).first().click();
+    await page.locator('.edge-row').first().click();
     await expect(page.getByTestId('edge-editor-card')).toBeVisible();
     const t0 = Date.now();
     await page.getByTestId('quick-width-30').click();
@@ -197,10 +197,18 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await expect(page.getByTestId('active-zone-code')).toContainText(/ย\.9-26/);
     }
 
-    // No-road frontage mode on soi-6m: toggle road edge off, assert banner + badge, click "Mark nearest edge as road"
+    // Phase 5 + No-road frontage mode on soi-6m:
+    // Verify estimated road dependency banner, sensitivity matrix, then mark all neighbour & recover
     await page.getByLabel('Plot preset').selectOption('soi-6m');
     await expect(page.getByTestId('kpi-max-road')).toContainText(/6\.0|8\.0/);
+    await expect(page.getByTestId('estimated-road-dependency-banner')).toBeVisible();
     await page.getByTestId('inspector-tab-edges').click();
+    await page.locator('.edge-row', { hasText: /Road \(/ }).first().click();
+    await expect(page.getByTestId('edge-editor-card').getByTestId('road-sensitivity-table')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Feasibility inspector' }).getByTestId('road-sensitivity-table')).toBeVisible();
+    await page.getByTestId('edge-editor-card').getByTestId('sensitivity-row-10').click();
+    await expect(page.getByTestId('kpi-max-road')).toContainText('10.0 m');
+    await expect(page.getByTestId('estimated-road-dependency-banner')).toBeHidden();
     for (let k = 0; k < 4; k++) {
       if (await page.getByTestId('no-road-banner').isVisible().catch(() => false)) break;
       const roadRowToggle = page.locator('.edge-row', { hasText: /Road \(/ }).first().getByRole('button', { name: 'Toggle' });

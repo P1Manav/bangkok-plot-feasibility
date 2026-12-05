@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
 import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
+import { RoadSensitivityTable } from './RoadSensitivityTable';
+
+const ROAD_AFFECTED_CHECK_IDS = new Set([
+  'road_frontage',
+  'height_plane',
+  'height_cap',
+  'setbacks',
+  'high_rise_road_gate',
+  'type_zoning_gate',
+]);
 
 export function InspectorPanel() {
   const packId = useAppStore((s) => s.packId);
@@ -358,6 +368,14 @@ export function InspectorPanel() {
                 </div>
               ))}
 
+            {result.dependsOnEstimatedRoadWidth && (
+              <div className="banner warn" data-testid="estimated-road-dependency-banner">
+                <strong>Result depends on estimated road width</strong> (Edge{' '}
+                {result.estimatedRoadEdgesAffecting.map((i) => `#${i + 1}`).join(', ')}). Verify ROW
+                width against cadastral survey or explore thresholds in Edges.
+              </div>
+            )}
+
             {/* KPI Summary Grid */}
             <div className="kpi-grid">
               <div className="kpi-card">
@@ -709,7 +727,16 @@ export function InspectorPanel() {
                       <div key={item.id} className="check-item" data-testid={`check-${item.id}`}>
                         <div className="check-head">
                           <span className="check-title">{item.label}</span>
-                          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            {result.dependsOnEstimatedRoadWidth && ROAD_AFFECTED_CHECK_IDS.has(item.id) && (
+                              <span
+                                className="badge warn"
+                                title="Result depends on an estimated road width"
+                                data-testid={`check-est-road-${item.id}`}
+                              >
+                                est. road
+                              </span>
+                            )}
                             <span className={`badge ${item.status}`}>{item.status}</span>
                             <span className={`badge ${item.pass ? 'pass' : 'fail'}`}>
                               {item.pass ? 'PASS' : 'FAIL'}
@@ -808,44 +835,57 @@ export function InspectorPanel() {
               {inspectorTab === 'edges' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
                   {result.edges.map((e) => (
-                    <div
-                      key={e.index}
-                      className={`edge-row ${selectedEdgeIndex === e.index ? 'selected' : ''}`}
-                      onClick={() => selectEdge(e.index)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(ev) => {
-                        if (ev.key === 'Enter' || ev.key === ' ') selectEdge(e.index);
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <span>Edge #{e.index + 1} · {e.role === 'road' ? `Road (${e.roadWidthM}m)` : 'Neighbour'}</span>
-                          {e.role === 'road' && e.osmEstimated !== false && (
-                            <span className="badge warn">estimated</span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                          Length {e.lengthM.toFixed(1)} m · Setback{' '}
-                          {result.highRiseAllowed && result.envelopeMaxHeightM >= 23
-                            ? e.setbackHighRiseM
-                            : e.setbackMidRiseM}{' '}
-                          m
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{ fontSize: 11, padding: '3px 7px' }}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          updateEdge(e.index, {
-                            role: e.role === 'road' ? 'neighbour' : 'road',
-                          });
+                    <div key={e.index} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div
+                        className={`edge-row ${selectedEdgeIndex === e.index ? 'selected' : ''}`}
+                        onClick={() => selectEdge(e.index)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(ev) => {
+                          if (ev.key === 'Enter' || ev.key === ' ') selectEdge(e.index);
                         }}
                       >
-                        Toggle
-                      </button>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 600, fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                            <span>Edge #{e.index + 1} · {e.role === 'road' ? `Road (${e.roadWidthM}m)` : 'Neighbour'}</span>
+                            {e.role === 'road' && e.osmEstimated !== false && (
+                              <span className="badge warn" data-testid={`edges-tab-est-${e.index}`}>
+                                estimated · unverified
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                            Length {e.lengthM.toFixed(1)} m · Setback{' '}
+                            {result.highRiseAllowed && result.envelopeMaxHeightM >= 23
+                              ? e.setbackHighRiseM
+                              : e.setbackMidRiseM}{' '}
+                            m
+                          </div>
+                          {e.role === 'road' && (e.widthSourceNote || e.osmEstimated !== false) && (
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
+                              {e.widthSourceNote ?? 'Estimated road width [unverified — verify ROW]'}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ fontSize: 11, padding: '3px 7px' }}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            updateEdge(e.index, {
+                              role: e.role === 'road' ? 'neighbour' : 'road',
+                            });
+                          }}
+                        >
+                          Toggle
+                        </button>
+                      </div>
+                      {selectedEdgeIndex === e.index && e.role === 'road' && (
+                        <div style={{ padding: '0 6px 6px' }}>
+                          <RoadSensitivityTable edgeIndex={e.index} currentWidthM={e.roadWidthM} />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

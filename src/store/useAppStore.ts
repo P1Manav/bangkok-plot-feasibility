@@ -2,17 +2,19 @@ import { create } from 'zustand';
 import type { FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import type {
   EdgeRole,
+  FeasibilityInput,
   FeasibilityResult,
   GhostStage,
   LngLatRing,
   ParkingStrategy,
   PlotEdgeInput,
+  RoadWidthSensitivityRow,
   RulesPack,
 } from '../engine';
 import plan2013Raw from '../../rules/plan2013.json';
 import plan4thRaw from '../../rules/plan4thDraft.json';
 import plan4thWestRaw from '../../rules/plan4thDraftWest.json';
-import { scheduleEvaluation } from '../worker/client';
+import { runRoadSensitivityWorker, scheduleEvaluation } from '../worker/client';
 import {
   findNearestRoadEdgeMatch,
   normalizePlotRingCcw,
@@ -75,6 +77,8 @@ interface AppState {
   computing: boolean;
   computeError: string | null;
   result: FeasibilityResult | null;
+  sensitivityRows: RoadWidthSensitivityRow[];
+  sensitivityLoading: boolean;
 
   loadSiteData: () => Promise<void>;
   setTheme: (theme: 'light' | 'dark') => void;
@@ -98,6 +102,23 @@ interface AppState {
 }
 
 const initialPreset = PLOT_PRESETS[0];
+
+function buildFeasibilityInput(state: AppState): FeasibilityInput {
+  return {
+    plotRingLngLat: state.plotRingLngLat,
+    edges: state.edges,
+    buildingTypeId: state.buildingTypeId,
+    rulesPack: RULES_PACKS[state.packId],
+    rulesPackWest: RULES_PACKS.plan4thDraftWest,
+    activeBonusIds: state.activeBonusIds,
+    parkingStrategy: state.parkingStrategy,
+    stationsLngLat:
+      state.siteData?.stations.features.map(
+        (f) => f.geometry.coordinates as [number, number]
+      ) ?? [],
+    zoneFeatures: state.siteData?.zones.features ?? [],
+  };
+}
 
 export const useAppStore = create<AppState>((set, get) => ({
   siteData: null,
@@ -132,6 +153,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   computing: false,
   computeError: null,
   result: null,
+  sensitivityRows: [],
+  sensitivityLoading: false,
 
   loadSiteData: async () => {
     set({ siteLoading: true, siteError: null });
@@ -218,11 +241,29 @@ export const useAppStore = create<AppState>((set, get) => ({
       edges: [],
       selectedEdgeIndex: null,
       result: null,
+      sensitivityRows: [],
       drawMode: 'polygon',
     });
   },
 
-  selectEdge: (selectedEdgeIndex) => set({ selectedEdgeIndex }),
+  selectEdge: (selectedEdgeIndex) => {
+    set({ selectedEdgeIndex, sensitivityRows: [] });
+    if (selectedEdgeIndex !== null) {
+      const state = get();
+      const edge = state.edges.find((e) => e.index === selectedEdgeIndex);
+      if (edge?.role === 'road' && state.plotRingLngLat.length >= 3) {
+        set({ sensitivityLoading: true });
+        void runRoadSensitivityWorker(buildFeasibilityInput(state), selectedEdgeIndex).then(
+          (rows) => {
+            if (get().selectedEdgeIndex === selectedEdgeIndex) {
+              set({ sensitivityRows: rows, sensitivityLoading: false });
+            }
+          },
+          () => set({ sensitivityLoading: false })
+        );
+      }
+    }
+  },
 
   updateEdge: (index, patch) => {
     const edges = get().edges.map((e) => {
@@ -311,25 +352,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
-    const stationsLngLat =
-      state.siteData?.stations.features.map(
-        (f) => f.geometry.coordinates as [number, number]
-      ) ?? [];
-    const zoneFeatures = state.siteData?.zones.features ?? [];
-
     set({ computing: true, computeError: null });
     scheduleEvaluation(
-      {
-        plotRingLngLat: state.plotRingLngLat,
-        edges: state.edges,
-        buildingTypeId: state.buildingTypeId,
-        rulesPack: RULES_PACKS[state.packId],
-        rulesPackWest: RULES_PACKS.plan4thDraftWest,
-        activeBonusIds: state.activeBonusIds,
-        parkingStrategy: state.parkingStrategy,
-        stationsLngLat,
-        zoneFeatures,
-      },
+      buildFeasibilityInput(state),
       (result) => {
         // Fallback if Concept C was selected on a plot that no longer qualifies
         const curSel = get().selectedConceptId;
@@ -340,6 +365,21 @@ export const useAppStore = create<AppState>((set, get) => ({
             : (result.concepts.find((c) => c.available)?.id ?? 'envelope');
 
         set({ result, computing: false, computeError: null, selectedConceptId: nextSel });
+        const selEdgeIdx = get().selectedEdgeIndex;
+        const selEdge = selEdgeIdx !== null ? get().edges.find((e) => e.index === selEdgeIdx) : undefined;
+        if (selEdgeIdx !== null && selEdge?.role === 'road') {
+          set({ sensitivityLoading: true });
+          void runRoadSensitivityWorker(buildFeasibilityInput(get()), selEdgeIdx).then(
+            (rows) => {
+              if (get().selectedEdgeIndex === selEdgeIdx) {
+                set({ sensitivityRows: rows, sensitivityLoading: false });
+              }
+            },
+            () => set({ sensitivityLoading: false })
+          );
+        } else if (selEdgeIdx !== null) {
+          set({ sensitivityRows: [], sensitivityLoading: false });
+        }
       },
       (err) => {
         set({ computing: false, computeError: err.message });
