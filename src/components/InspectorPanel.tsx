@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
 
 export function InspectorPanel() {
@@ -58,6 +58,72 @@ export function InspectorPanel() {
     () => activeSlices.reduce((acc, s) => acc + (s.estimatedUnitsOrKeys ?? 0), 0),
     [activeSlices]
   );
+
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+
+  const bindingConstraint = useMemo(() => {
+    if (!result || !result.valid) return null;
+    const roadCount = result.edges.filter((e) => e.role === 'road').length;
+    if (roadCount === 0) {
+      return {
+        label: 'No Public Road Frontage -> <23 m Cap',
+        detail: 'All edges marked Neighbour; envelope locked under <23 m (<10k m²) gate.',
+        clause: 'MR33 Cl. 2 / MR55 Cl. 41',
+        status: 'verified' as const,
+      };
+    }
+    const typeGate = result.appliedRules.find((r) => r.ruleId === 'typeZoningGate');
+    if (
+      !result.highRiseAllowed &&
+      result.envelopeMaxHeightM >= pack.rules.highRiseHeightThresholdM.value - 3.5
+    ) {
+      return {
+        label: `<10 m Road Access Cap (<${pack.rules.highRiseHeightThresholdM.value} m)`,
+        detail: `Max qualified road frontage ${result.effectiveMaxRoadWidthM.toFixed(1)} m blocks high-rise regime.`,
+        clause: 'MR33 Clause 2',
+        status: 'verified' as const,
+      };
+    }
+    if (typeGate && result.envelopeCappedGfaSqm < result.maxAllowedGfaSqm - 20 && !result.over10000Allowed) {
+      return {
+        label: typeGate.label,
+        detail: typeGate.effectSummary,
+        clause: typeGate.clause,
+        status: typeGate.status,
+      };
+    }
+    if (result.envelopeCappedGfaSqm >= result.maxAllowedGfaSqm - 10) {
+      return {
+        label: `FAR Budget Ceiling (${result.effectiveFarCap.toFixed(2)}:1)`,
+        detail: `Envelope reaches maximum ${Math.round(result.maxAllowedGfaSqm).toLocaleString()} m² zoning GFA budget.`,
+        clause: pack.rules.farBase.source.clause,
+        status: pack.rules.farBase.status,
+      };
+    }
+    const sb0 = result.ghostLayers.setbacks.slices[0]?.footprintAreaSqm ?? 0;
+    const hp0 = result.ghostLayers.height_plane.slices[0]?.footprintAreaSqm ?? 0;
+    const hpTop = result.ghostLayers.height_plane.slices[result.ghostLayers.height_plane.slices.length - 1]?.footprintAreaSqm ?? 0;
+    if (sb0 > 0 && (hpTop < sb0 * 0.96 || hp0 < sb0 * 0.98)) {
+      return {
+        label: '2x Road Height Plane (h <= 2*(d + w))',
+        detail: 'Sloped daylight plane tapers upper floorplates before reaching FAR ceiling.',
+        clause: 'MR55 Cl. 44–46',
+        status: pack.rules.heightPlaneSlopeFactor.status,
+      };
+    }
+    return {
+      label: `Setback Regime (${result.setbackRegimeUsed.replace(/_/g, ' ')})`,
+      detail: 'Perimeter setbacks & minimum open space define buildable plate.',
+      clause:
+        result.setbackRegimeUsed === 'high_rise_xl_6m'
+          ? 'MR33 Cl. 4'
+          : 'MR55 Cl. 41 & 50',
+      status:
+        result.setbackRegimeUsed === 'high_rise_xl_6m'
+          ? ('verified' as const)
+          : pack.rules.setbackBandGovernsByWholeBuilding.status,
+    };
+  }, [result, pack]);
 
   const allRulesEntries = useMemo(() => {
     const entries = Object.values(pack.rules).filter((r): r is NonNullable<typeof r> => Boolean(r));
@@ -207,6 +273,88 @@ export function InspectorPanel() {
                 </div>
               </div>
             </div>
+
+            {/* Binding Constraint & One-Click Rules Applied Drawer */}
+            {bindingConstraint && (
+              <div
+                data-testid="binding-constraint-card"
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-muted)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                      Binding Constraint
+                    </div>
+                    <div style={{ fontSize: 12, fontWeight: 700 }} data-testid="binding-constraint-label">
+                      {bindingConstraint.label}
+                    </div>
+                  </div>
+                  <span className={`badge ${bindingConstraint.status}`}>{bindingConstraint.status}</span>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  {bindingConstraint.detail} · <span className="mono">{bindingConstraint.clause}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: 11, padding: '4px 8px', flex: 1 }}
+                    onClick={() => setRulesDrawerOpen((v) => !v)}
+                    aria-expanded={rulesDrawerOpen}
+                    data-testid="rules-drawer-toggle"
+                  >
+                    {rulesDrawerOpen
+                      ? 'Hide Rules Applied'
+                      : `Rules Applied (${result.appliedRules.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ fontSize: 11, padding: '4px 8px' }}
+                    onClick={() => setInspectorTab('rules')}
+                    data-testid="open-rules-tab-btn"
+                  >
+                    Full Pack →
+                  </button>
+                </div>
+                {rulesDrawerOpen && (
+                  <div
+                    data-testid="rules-applied-drawer"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5,
+                      marginTop: 2,
+                      paddingTop: 6,
+                      borderTop: '1px solid var(--border)',
+                    }}
+                  >
+                    {result.appliedRules.map((ar, idx) => (
+                      <div key={`${ar.ruleId}-${idx}`} style={{ fontSize: 11 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong>{ar.label}</strong>
+                          <span className={`badge ${ar.status}`}>{ar.status}</span>
+                        </div>
+                        <div style={{ color: 'var(--text-secondary)' }}>
+                          {ar.effectSummary}
+                        </div>
+                        <div className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                          {ar.document} · {ar.clause}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Concept Switcher */}
             <div>
@@ -556,6 +704,20 @@ export function InspectorPanel() {
               {/* Tab 4: All Rules & Verification Citations */}
               {inspectorTab === 'rules' && (
                 <div className="check-list" style={{ marginTop: 10 }}>
+                  {result.appliedRules.map((ar, idx) => (
+                    <div key={`applied-${ar.ruleId}-${idx}`} className="check-item">
+                      <div className="check-head">
+                        <span className="check-title">{ar.label} (Applied)</span>
+                        <span className={`badge ${ar.status}`}>{ar.status}</span>
+                      </div>
+                      <div className="check-meta mono">
+                        <span>{ar.effectSummary}</span>
+                      </div>
+                      <div className="check-reason">
+                        {ar.document} — <strong>{ar.clause}</strong>
+                      </div>
+                    </div>
+                  ))}
                   {allRulesEntries.map((rule) => (
                     <div key={rule.id} className="check-item">
                       <div className="check-head">

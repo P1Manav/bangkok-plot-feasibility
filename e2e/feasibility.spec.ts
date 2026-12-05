@@ -197,6 +197,47 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     // Mobile viewport sanity (390 x 844)
     await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
     await page.waitForTimeout(300);
+
+    // Phase 6: Binding constraint card, one-click Rules Applied drawer & keyboard navigation
+    await expect(page.getByTestId('binding-constraint-card')).toBeVisible();
+    await page.getByTestId('rules-drawer-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('rules-applied-drawer')).toBeVisible();
+    await expect(page.getByTestId('rules-applied-drawer')).toContainText(/MR33|MR55|FAR|Setback/i);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });
+
+    // Empty state check & screenshot
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await expect(page.getByText(/No active plot/i)).toBeVisible();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/08-empty-state.png` });
+
+    // Out-of-zone error check by zooming far out and drawing plot across expressway west boundary
+    if (box) {
+      const cx = box.x + box.width * 0.5;
+      const cy = box.y + box.height * 0.5;
+      await page.mouse.move(cx, cy);
+      for (let w = 0; w < 6; w++) {
+        await page.mouse.wheel(0, 600);
+        await page.waitForTimeout(120);
+      }
+      await page.waitForTimeout(300);
+      const outPts = [
+        [box.x + 25, box.y + 180],
+        [box.x + 65, box.y + 180],
+        [box.x + 65, box.y + 220],
+        [box.x + 25, box.y + 220],
+      ];
+      for (const [x, y] of outPts) {
+        await page.mouse.click(x, y);
+        await page.waitForTimeout(60);
+      }
+      await page.mouse.click(outPts[0][0], outPts[0][1]);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SCREENSHOT_DIR}/09-out-of-zone-or-far-west.png` });
+    }
+
+    await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
+    await page.waitForTimeout(300);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
     const overflow = await page.evaluate(
