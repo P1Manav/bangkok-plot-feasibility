@@ -1,22 +1,25 @@
 # Bangkok Plot Feasibility 3D Tool
 
-An interactive, zero-backend, client-side **Bangkok Condominium Plot Feasibility & 3D Envelope Simulator** for the Sukhumvit Corridor, Phra Khanong (`Soi 81–101/1`, BTS Bang Chak – Punnawithi) covering **Orange Zone `ย.7-21`** (Bangkok Comprehensive Plan B.E. 2556 / 2013) and **`ย.10-5`** (Draft 4th Revision).
+An interactive, zero-backend, client-side **Bangkok Multi-Use Plot Feasibility & 3D Envelope Simulator** for the Sukhumvit Corridor, Phra Khanong (`Soi 81–101/1`, BTS Bang Chak – Punnawithi) covering **Orange Zone `ย.7-21`** (Bangkok Comprehensive Plan B.E. 2556 / 2013) and **Draft 4th Revision East (`ย.10-5`) & West (`ย.9-26`)**.
 
-Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a live 3D map, label road vs. neighbour edges and road widths (prefilled from OpenStreetMap and overridable), toggle regulatory regimes and FAR bonuses, inspect toggleable 3D rule-constraint ghost envelopes, and compare three deterministic parametric concept designs (`A`: Oriented Slab, `B`: Podium + Tower, `C`: Courtyard / L-Wing) with a verified pass/fail checklist and floor-by-floor GFA reconciliation.
+- **Live Deployment:** [https://bangkok-plot-feasibility-seven.vercel.app](https://bangkok-plot-feasibility-seven.vercel.app)
+- **Source Repository:** [https://github.com/P1Manav/bangkok-plot-feasibility](https://github.com/P1Manav/bangkok-plot-feasibility)
+
+Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a live 3D map, inspect and override per-edge road widths (`estimated` badged when heuristic), switch across **Condominium**, **Office**, **Hotel**, and **Mixed-Use** programs, toggle FAR bonuses and **Basement (Non-FAR) vs Podium (FAR)** parking strategies, inspect the **Binding Constraint & Rules Applied** drawer, adjust directional 3D **Sun Light** shading, and compare parametric concept designs (`A`, `B`, `C`) with per-floor use tagging (`Parking`, `Retail / Podium`, `Office`, `Hotel`, `Residential`), net saleable areas, core areas, and shoelace-reconciled floor GFA tables.
 
 ---
 
-## Features & Verified Regulatory Scope
+## Features & Regulatory Scope
 
-- **RegulatoryProvenance Everywhere:** Every rule in [`rules/plan2013.json`](rules/plan2013.json) and [`rules/plan4thDraft.json`](rules/plan4thDraft.json) validates against [`rules/schema.json`](rules/schema.json) with `value`, `unit`, `source` (document, clause, URL/page), and `"verified" | "unverified"` status badges surfaced in the UI.
+- **Regulatory Provenance Everywhere:** Every rule in [rules/plan2013.json](rules/plan2013.json), [rules/plan4thDraft.json](rules/plan4thDraft.json), and [rules/plan4thDraftWest.json](rules/plan4thDraftWest.json) validates against [rules/schema.json](rules/schema.json) with `value`, `unit`, `source` (document, clause, URL/page), and `"verified" | "unverified"` status badges surfaced in the UI.
 - **Exact Metric Envelope Engine (`src/engine/`):**
-  - Reprojects WGS84 plot rings to **EPSG:32647 (UTM Zone 47N metres)** via `proj4` and normalises winding / self-intersecting rings.
-  - Evaluates **2013 (`ย.7-21`)** vs. **Draft 4 (`ย.10-5`)**: FAR (`5.0` vs. `5.5`), OSR against **Total Floor Area** (`6.0%` vs. `7.5%`), BMA `30%` plot open-space minimum, and FAR bonuses (`+20%` cap in 2013; `+20%` TOD within `500 m` BTS + `+25%` combined cap in Draft 4).
-  - Applies road-width gates (`< 10 m` caps `< 23 m` & `< 10,000 m²`; `>= 10 m` unlocks `<= 30,000 m²`; `>= 18 m` unlocks `> 30,000 m²`; `ย.7`/`ย.10` `> 10,000 m²` gate requiring `>= 30 m` road or `<= 500 m` BTS).
-  - Subtracts capsule-based setbacks per height band (`MR 55 ข้อ 41/50` low/mid-rise vs. `MR 33 ข้อ 4` `6.0 m` all-sides high-rise/extra-large) and `2x` opposite-roadway height plane (`MR 55 ข้อ 44`) with unequal corner-road `60 m` exemption (`MR 55 ข้อ 45/46`).
-  - Trims top floors via binary-search inward offsetting so `sum(floor.footprintAreaSqm) === totalGFA`.
-- **Responsive 3D Map & Worker Architecture:**
-  - `MapLibre GL JS` `fill-extrusion` (`min_height` / `height` per slice) + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker (`rAF` debounced, stale job cancellation).
+  - Reprojects WGS84 plot rings to **EPSG:32647 (UTM Zone 47N metres)** via `proj4`, validates/repairs self-intersections, auto-detects **East (`ย.10-5`) vs West (`ย.9-26`)** sub-zone centroids under the 4th Draft, and cleanly disables evaluation outside mapped boundaries.
+  - Evaluates **2013 (`ย.7-21`)** vs **Draft 4 (`ย.10-5` / `ย.9-26`)** across FAR (`5.0` vs `5.5` / `5.0`), OSR against **Total Floor Area** (`6.0%` vs `7.5%` / `8.0%`), type-specific BCA plot open-space floors (`30%` Condo/Mixed-Use vs `10%` Office/Hotel under `MR 33 ข้อ 6(1)–(2)`), and FAR bonuses (`+20%` cap in 2013; `+20%` TOD within `500 m` BTS + `+25%` combined cap in Draft 4).
+  - Applies road-width and type zoning gates (`< 10 m` caps `< 23 m` & `< 10,000 m²`; `>= 10 m` unlocks `<= 30,000 m²`; `>= 18 m` unlocks `> 30,000 m²`; Condo `> 10,000 m²` `>= 30 m` road or `<= 500 m` BTS; Office `1,000 / 10,000 m²` in 2013 `ย.7` vs unlocked in Draft 4 `ย.10`; Hotel `<= 50` rooms gate). Unmarked plots stay `'neighbour'` (`0` road edges) with a visible `< 23 m` cap warning instead of inventing a road.
+  - Subtracts Euclidean segment capsules using the conservative whole-building setback band (`unverified`, `MR 55 ข้อ 41/50` vs `MR 33 ข้อ 4` `6.0 m` all-sides) and enforces `2x` opposite-roadway height planes (`MR 55 ข้อ 44`) with strict corner (`[0..60 m]` along narrower road) and opposing-flanking exemptions (`MR 55 ข้อ 45/46`).
+  - Trims top slabs via binary-search inward offsetting so polygon shoelace areas reconcile identically with GFA, Net, and Core tables.
+- **Responsive Code-Split 3D Architecture:**
+  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker (`rAF` debounced, monotonic job cancellation, LRU memoization hitting `12.3 ms` p50 / `47.5 ms` p95 across 320 cold random star plots; main entry JS `499.55 kB`).
 
 ---
 
@@ -33,49 +36,52 @@ Open the URL printed by Vite (typically `http://localhost:5173`).
 
 ---
 
-## Scripts, Testing & Build
+## Scripts, Testing & CI
+
+Continuous Integration runs automatically on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `npx tsc --noEmit`, `npm run build`, `npm test`, and Playwright Chromium WebGL `npm run test:e2e`.
 
 | Command | Purpose |
 | :--- | :--- |
 | `npm run dev` | Start Vite dev server with hot reload |
-| `npm test` | Run headless Vitest suite (`tests/engine.test.ts`: 10 geometric & regulatory fixtures + invariants) |
-| `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite (`e2e/feasibility.spec.ts`) |
-| `npm run build` | Type-check (`tsc -b`) and build static bundle into `dist/` |
+| `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` |
+| `npm test` | Run headless Vitest suite ([tests/engine.test.ts](tests/engine.test.ts): 19 unit/adversarial fixtures + [tests/fuzz.test.ts](tests/fuzz.test.ts): 320 seeded plots) |
+| `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite ([e2e/feasibility.spec.ts](e2e/feasibility.spec.ts)) |
 | `npm run preview` | Preview built `dist/` locally |
-| `npm run prep-site` | Re-fetch Phra Khanong OSM buildings, roads, landuse & BTS stations via Overpass into `public/data/` |
+| `npm run prep-site` | Pull Phra Khanong OSM buildings, roads, landuse & BTS stations via Overpass into `public/data/` (`scripts/enrich-site.ts` fuses Overture infill) |
 
 ---
 
 ## Static Deployment
 
-No server, database, or runtime API keys are required. The production output in `dist/` is purely static HTML/JS/CSS + GeoJSON:
+No backend, database, or runtime API keys are required (`dist/` is static HTML/JS/CSS + GeoJSON):
 
 ```bash
 npm run build
-# Deploy dist/ to Vercel, Netlify, or GitHub Pages
-vercel --prod
+vercel --prod --yes
 ```
 
 ---
 
 ## Data Sources, Research & Attributions
 
-- **Map Context & Buildings (`public/data/*.geojson`):** Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the **Open Database License (ODbL)**. Fetched for the Phra Khanong study corridor via Overpass; missing building heights (`99.9%` of 3,837 footprints) and road widths without `width` tags are flagged as estimated in geojson properties.
-- **Basemap Vector Tiles & Fonts:** Served free via [OpenFreeMap](https://openfreemap.org/) (`positron` style, OpenMapTiles / Natural Earth / OSM).
+- **Context Buildings & Roads (`public/data/*.geojson`):** Fused OpenStreetMap (© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL) + [Overture Maps](https://overturemaps.org/) (`2026-11-18.0`) footprint infill yielding **`8,337` buildings** (`3` explicit `osm_height`, `81` tagged floors, `8,253` documented heuristic estimates -> `99%` estimated legend in UI) and **`1,525` road segments** (enriched with `606` building-corridor widths, `249` arterial overrides, `653` class defaults).
+- **Basemap Vector Tiles & Fonts:** Free [OpenFreeMap](https://openfreemap.org/) (`positron` style, OpenMapTiles / Natural Earth / OSM).
 - **Primary Thai Regulatory Sources:**
-  - Bangkok Comprehensive Plan B.E. 2556 (`กฎกระทรวงให้ใช้บังคับผังเมืองรวมกรุงเทพมหานคร พ.ศ. ๒๕๕๖`, Royal Gazette Vol. 130 Part 41 Kor, 16 May B.E. 2556; ASA mirror `mr56-bma-full.pdf`).
-  - Draft 4th Revision of the Bangkok Comprehensive Plan (BMA CPUD official 15-day notice texts, `plan4bangkok.com`).
-  - Building Control Act B.E. 2522 — Ministerial Regulations No. 33 (updated to No. 69), No. 55 (updated to No. 68), and BMA Ordinance B.E. 2544.
-  - [`public/data/zone.geojson`](public/data/zone.geojson) study-zone boundary is hand-digitised from the written Royal Gazette / Draft 4 legal descriptions and marked `"approximate": true`.
+  - Bangkok Comprehensive Plan B.E. 2556 (`mr56-bma-full.pdf`, Royal Gazette Vol. 130 Part 41 Kor, 16 May B.E. 2556).
+  - Draft 4th Revision of the Bangkok Comprehensive Plan (Committee-approved `9 April 2026` -> `90-day public posting` -> targeted enactment `~2027`; `plan4bangkok.com` `09_ข้อกำหนดฯ`, `11_แนบท้ายฯ`).
+  - Building Control Act B.E. 2522 — Ministerial Regulations No. 33 (upd. No. 69), No. 55 (upd. No. 68), and BMA Ordinance B.E. 2544.
+  - [public/data/zone.geojson](public/data/zone.geojson) polygons (`ย.7-21`, `ย.10-5`, `ย.9-26`) are street/canal-aligned approximations marked `"approximate": true`.
 
 ---
 
 ## Documentation Index
 
-- [`docs/RESEARCH.md`](docs/RESEARCH.md) — Primary clause verification (`a–g`), OSR definition proof, corner/unequal-road mechanics, study-zone justification.
-- [`docs/ASSUMPTIONS.md`](docs/ASSUMPTIONS.md) — Every engineering & legal interpretation judgment call.
-- [`docs/AI_MISSES.md`](docs/AI_MISSES.md) — Log of where initial AI/LLM assumptions differed from primary Thai statutory text.
-- [`docs/EXTENDING.md`](docs/EXTENDING.md) — Step-by-step guide to adding a new Bangkok zone, setback rule, or building type in minutes.
-- [`DECISIONS.md`](DECISIONS.md) — Concise 1–2 line summary of key product & architecture choices.
-- [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) — Honest gaps and recommended next steps.
-- [`docs/ONE_PAGER.md`](docs/ONE_PAGER.md) — Concise 1-page technical summary of the build.
+- [docs/VERIFICATION_CHECKLIST.md](docs/VERIFICATION_CHECKLIST.md) — Verified statutory rules table with exact Thai PDF quotes and human sign-off column.
+- [docs/QA_REPORT.md](docs/QA_REPORT.md) — Before/after 320-plot fuzz metrics, invariant verification, Overture/OSM breakdowns, and browser QA summary.
+- [docs/ONE_PAGER.md](docs/ONE_PAGER.md) — Concise `<= 450-word` technical overview.
+- [docs/RESEARCH.md](docs/RESEARCH.md) — Primary clause verification, OSR proof, landmark heights, and study-zone analysis.
+- [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) — Engineering and legal interpretation judgment calls.
+- [docs/AI_MISSES.md](docs/AI_MISSES.md) — Running log of where initial AI/LLM assumptions differed from primary Thai statutory texts.
+- [docs/EXTENDING.md](docs/EXTENDING.md) — Worked `< 10-minute` examples for adding sub-zones, setback rules, and building types.
+- [DECISIONS.md](DECISIONS.md) — Architectural & product choices.
+- [KNOWN_ISSUES.md](KNOWN_ISSUES.md) — Known gaps and roadmap.

@@ -1,25 +1,25 @@
 # Known Issues & Next Steps (`KNOWN_ISSUES.md`)
 
-1. **4th Revision Draft Status & Sub-Zone Split Across Sukhumvit Rd**
-   - *Issue:* The 4th Revision Draft is still in post-consultation status (not yet enacted in the Royal Gazette), and its boundaries split `ย.7-21` along Sukhumvit Rd into `ย.10-5` (east, FAR `5.5`) and `ย.9-26` (west, FAR `5.0`). Currently `plan4thDraft.json` models `ย.10-5` across the study corridor.
-   - *Next:* Add automatic east/west sub-zone polygon lookup when switching to the 4th Draft pack.
+1. **4th Revision Draft Enactment Timeline**
+   - *Issue:* The 4th Revision Draft (`ย.10-5` east / `ย.9-26` west of Sukhumvit Rd) was approved at committee level on `9 April 2026` and enters a `90-day public posting` before targeted enactment around `2027`. Thus the enacted 2013 rule pack (`ย.7-21`) remains the default legal baseline.
+   - *Next:* Reconcile final Royal Gazette clauses upon enactment and update `legalStatus` in [plan4thDraft.json](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/rules/plan4thDraft.json) and [plan4thDraftWest.json](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/rules/plan4thDraftWest.json).
 
-2. **Hand-Digitised Study Zone Polygon (`public/data/zone.geojson`)**
-   - *Issue:* BMA does not publish a clean open GeoJSON API for zoning polygons; `zone.geojson` was hand-digitised from the written Royal Gazette / 4th Draft boundary descriptions and is marked `approximate: true`.
-   - *Next:* Georeference official BMA GIS raster/vector tiles or WMS layers for parcel-exact boundary snapping.
+2. **Hand-Digitised Study Zone Polygons (`public/data/zone.geojson`)**
+   - *Issue:* BMA does not publish a clean open GeoJSON API for zoning parcels; `zone.geojson` (`ย.7-21`, `ย.10-5`, `ย.9-26`) is aligned to mapped roads/canals from official descriptions and marked `"approximate": true`. Plots centered outside mapped polygons cleanly disable feasibility instead of extrapolating.
+   - *Next:* Georeference official BMA GIS raster/vector tiles for parcel-exact boundary snapping.
 
-3. **OSM Context Height & Road Width Completeness (`99.9%` Building Heights Estimated)**
-   - *Issue:* Only `3` of `3,837` OSM buildings in this Phra Khanong extract carry an explicit `height` tag; the rest rely on `building:levels * 3 m` or a `9.0 m` default. Similarly, OSM road `width` / `lanes` tags often reflect carriageway rather than legal right-of-way (`เขตทาง`).
-   - *Next:* Integrate BMA public road-ROW registries and LiDAR/DSM building heights where available.
+3. **Context Building Heights & Road ROW Estimates (`~99%` Building Heights Estimated)**
+   - *Issue:* Across `8,337` footprints in `public/data/site.geojson` (`3,837` OSM + `4,500` Overture Maps infill), only `0.04%` (`3`) carry an explicit OSM `height` tag and `0.97%` (`81`) carry floor counts; the remaining `8,253` use a documented deterministic heuristic (`footprint area`, Sukhumvit/BTS distance, landuse). Unsurveyed road segments (`653` of `1,525`) fall back to highway-class defaults and carry an amber `estimated` badge in UI.
+   - *Next:* Join BMA road-ROW (`เขตทาง`) registries and LiDAR/DSM elevation datasets.
 
-4. **Single Building Type Implemented (`Condominium`)**
-   - *Issue:* Only `condo` (`อาคารอยู่อาศัยรวม / อาคารชุด`) is wired in the UI; commercial, office, and hotel use-gates (`5,000 m²` / `1,000 m²` thresholds, `1/60 m²` parking) are documented in `docs/EXTENDING.md` but not yet exposed.
-   - *Next:* Add `office`, `commercial`, and `mixed-use` options with podium-commercial / tower-residential split.
+4. **Whole-Building Setback Band & Parking Thresholds (`UNVERIFIED` Badges)**
+   - *Issue:* Whether `< 23 m` setbacks follow whole-building max height across every floor or per-wall elevation under `MR 55 ข้อ 50` vs `BMA 2544 ข้อ 54`, assumed `< 60 m²` average unit size (`35 m²`), floor-to-floor heights (`3.2–4.2 m`), and enclosed parking FAR deductions carry visible `unverified` badges.
+   - *Next:* Complete architect sign-off in [VERIFICATION_CHECKLIST.md](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/docs/VERIFICATION_CHECKLIST.md).
 
-5. **Simplified Fire-Access & Corner-Length Geometry**
-   - *Issue:* `MR 33 Clause 3` (`6 m` perimeter fire road) is enforced geometrically via the `6.0 m` all-sides setback in `MR 33 Clause 4`, and `MR 33 Clause 2` checks edge frontage `>= 12 m` on the plot, but does not verify downstream public-road network continuity to another `>= 10 m / 18 m` road. Similarly, `MR 55 Clause 46` applies the `60 m` wider-road exemption cleanly around the corner without testing shophouse-specific `15 m` caps.
-   - *Next:* Add graph connectivity check on `roads.geojson` to verify continuous `>= 10 m / 18 m` network linkage.
+5. **Local Road Frontage Check vs. Full Street-Network Graph Connectivity**
+   - *Issue:* `MR 33 Clause 2` verifies `>= 10 m / 18 m` road width and `>= 12 m` continuous frontage directly on adjacent plot edges, without running downstream graph reachability across `roads.geojson` to connect to the wider arterial network.
+   - *Next:* Add BFS/Dijkstra public-road connectivity validation over `roads.geojson`.
 
-6. **Permeable Tree-Planting Share & Podium-Top Green Roofs**
-   - *Issue:* Concept checklists verify total uncovered OSR area (`>= 6% / 7.5%` of GFA and `>= 30%` of plot), while the 4th Draft's `40%` tree-planting (`>= 50%` on ground, `2x` roof / `3x` wall greening coefficients) is shown in Rules & Sources rather than modeled as a 3D landscape layer.
-   - *Next:* Compute landscaped ground vs podium-deck green credits explicitly.
+6. **Permeable Tree-Planting Share & Green-Wall Credits**
+   - *Issue:* Checklists enforce total uncovered OSR area (`6% / 7.5% / 8.0%` of GFA plus `30%` / `10%` plot open-space floors), while Draft 4's `40%` tree-planting (`2x` roof / `3x` vertical wall coefficients) is cited in Rules & Sources rather than modeled as an explicit 3D landscape surface.
+   - *Next:* Add podium-deck planter & green-wall area calculators.
