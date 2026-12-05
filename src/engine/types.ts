@@ -64,10 +64,11 @@ export interface BuildingTypeConfig {
 
 export interface RulesPack {
   schemaVersion: string;
-  packId: 'plan2013' | 'plan4thDraft';
+  packId: 'plan2013' | 'plan4thDraft' | 'plan4thDraftWest';
   name: string;
   legalStatus: 'enacted' | 'draft';
   effectiveYearBE: number;
+  draftStatusTimeline?: string;
   zone: {
     code: string;
     category: string;
@@ -127,6 +128,8 @@ export interface PlotEdgeInput {
   roadWidthM: number;
   roadName?: string;
   osmEstimated?: boolean;
+  widthSource?: string;
+  widthSourceNote?: string;
 }
 
 export interface ResolvedEdgeInfo extends PlotEdgeInput {
@@ -147,6 +150,7 @@ export interface FeasibilityInput {
   edges?: PlotEdgeInput[];
   buildingTypeId: string;
   rulesPack: RulesPack;
+  rulesPackWest?: RulesPack;
   activeBonusIds: string[];
   parkingStrategy?: ParkingStrategy;
   stationsLngLat?: [number, number][];
@@ -229,6 +233,7 @@ export interface FeasibilityResult {
   repairedFromSelfIntersection: boolean;
   outsideZone: boolean;
   straddlingZone: boolean;
+  activeZoneCode: string;
   plotAreaSqm: number;
   plotPerimeterM: number;
   plotPolygonLngLat: LngLatPolygon;

@@ -23,7 +23,10 @@
     },
     "packId": {
       "type": "string",
-      "enum": ["plan2013", "plan4thDraft"]
+      "enum": ["plan2013", "plan4thDraft", "plan4thDraftWest"]
+    },
+    "draftStatusTimeline": {
+      "type": "string"
     },
     "name": {
       "type": "string"

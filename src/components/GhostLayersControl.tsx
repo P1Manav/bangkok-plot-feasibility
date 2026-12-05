@@ -35,6 +35,15 @@ export function GhostLayersControl() {
           </button>
         );
       })}
+      {ghostVisibility.contextBuildings && (
+        <span
+          className="badge warn"
+          title="Only 0.04% of buildings carry explicit OSM height and 0.97% carry tagged levels; ~99% use heuristic height estimates (footprint area, Sukhumvit/BTS distance, landuse)."
+          data-testid="estimated-heights-legend"
+        >
+          Est. heights (99%)
+        </span>
+      )}
     </div>
   );
 }

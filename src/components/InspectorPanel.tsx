@@ -20,7 +20,17 @@ export function InspectorPanel() {
   const computeError = useAppStore((s) => s.computeError);
   const result = useAppStore((s) => s.result);
 
-  const pack = RULES_PACKS[packId];
+  const activePack = useMemo(() => {
+    if (
+      packId === 'plan4thDraft' &&
+      result?.valid &&
+      result.activeZoneCode.includes('ย.9')
+    ) {
+      return RULES_PACKS.plan4thDraftWest;
+    }
+    return RULES_PACKS[packId];
+  }, [packId, result]);
+  const pack = activePack;
 
   const selectedConcept = useMemo(
     () => result?.concepts.find((c) => c.id === selectedConceptId && c.available) ?? null,
@@ -87,8 +97,8 @@ export function InspectorPanel() {
                 className="swatch"
                 style={{ background: pack.zone.colorHex, width: 11, height: 11 }}
               />
-              <span style={{ fontWeight: 700, fontSize: 13 }}>
-                Zone {pack.zone.code} ({pack.zone.category})
+              <span style={{ fontWeight: 700, fontSize: 13 }} data-testid="active-zone-code">
+                Zone {result?.valid ? result.activeZoneCode : pack.zone.code} ({pack.zone.category})
               </span>
               <span className={`badge ${pack.legalStatus === 'enacted' ? 'verified' : 'draft'}`}>
                 {pack.legalStatus}
@@ -97,6 +107,15 @@ export function InspectorPanel() {
             <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
               {pack.zone.district} · {pack.zone.studyCorridor}
             </div>
+            {pack.legalStatus === 'draft' && (
+              <div
+                style={{ fontSize: 10.5, color: 'var(--warn)', marginTop: 3, fontWeight: 500 }}
+                data-testid="draft-status-timeline"
+              >
+                {pack.draftStatusTimeline ??
+                  'Draft status: Committee approved 9 Apr 2026 -> 90-day public posting -> targeted enactment ~2027'}
+              </div>
+            )}
           </div>
           {result?.valid && (
             <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
@@ -443,8 +462,11 @@ export function InspectorPanel() {
                       }}
                     >
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 12 }}>
-                          Edge #{e.index + 1} · {e.role === 'road' ? `Road (${e.roadWidthM}m)` : 'Neighbour'}
+                        <div style={{ fontWeight: 600, fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <span>Edge #{e.index + 1} · {e.role === 'road' ? `Road (${e.roadWidthM}m)` : 'Neighbour'}</span>
+                          {e.role === 'road' && e.osmEstimated !== false && (
+                            <span className="badge warn">estimated</span>
+                          )}
                         </div>
                         <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                           Length {e.lengthM.toFixed(1)} m · Setback{' '}

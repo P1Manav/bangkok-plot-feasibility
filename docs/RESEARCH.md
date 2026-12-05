@@ -104,5 +104,18 @@
 ## 5. Contradictions & Open Questions
 1. **National `MR 55 ข้อ 33(1)` vs. Bangkok `BMA 2544 ข้อ 52(1)` open space denominator:** `MR 55` uses `30%` of the largest single floor area; `BMA 2544` and `MR 33` use `30%` of plot area. We enforce Bangkok's stricter `30% of plot area` rule alongside the zoning `OSR% * GFA` rule.
 2. **`อาคารสาธารณะ` status of condos for Bonus Clauses 53/54:** Under Building Control Act definitions, a private residential condo is NOT an `อาคารสาธารณะ` (public building) unless it includes qualifying public commercial ground-floor/open-access uses. We therefore disable Clause 53/54 for pure residential condos and document this in [ASSUMPTIONS.md](file:///d:/Projects/general%20machines%20+%20silicon%20bricks/docs/ASSUMPTIONS.md).
-3. **4th Revision Draft legal status:** Currently in public consultation / post-15-day notice (`พ.ศ. ....`), not yet enacted in the Royal Gazette; presented as a toggleable scenario pack (`plan4thDraft.json`) alongside enacted `plan2013.json`.
-4. **Right-of-Way (`เขตทาง`) vs. OSM carriageway width:** Statutory road widths are legal right-of-way (boundary-to-boundary), whereas OSM often maps carriageway widths or omits `width` tags; Phase 1 flags all OSM width estimates and Phase 3 lets users override per-edge width live.
+3. **4th Revision Draft legal status:** Committee approved the draft on **9 April 2026**, followed by a 90-day public posting period, with targeted enactment around **2027**. The 2013 Comprehensive Plan (`ย.7-21`) remains the enacted default; `plan4thDraft.json` (`ย.10-5` East, FAR `5.5` / OSR `7.5%`) and `plan4thDraftWest.json` (`ย.9-26` West, FAR `5.0` / OSR `8.0%`) are surfaced as a dated draft scenario.
+4. **Right-of-Way (`เขตทาง`) vs. OSM carriageway width:** Statutory road widths are legal right-of-way (boundary-to-boundary), whereas OSM often maps carriageway widths or omits `width` tags; Phase 3 estimates corridor widths between facing buildings plus curated corridor ROW overrides and flags every non-tag width as `estimated` in the Edge Editor.
+
+## 6. Known Corridor Landmark Towers & Enriched Site Sources (Phase 3)
+Tagged heights in `public/data/site.geojson` (`8,337` total features merging OSM + Overture Maps release `2026-11-18.0`):
+- **Phra Viriyamongkol Chedi / Wat Dhammamongkol (`way/332038842`):** `94.8 m` (`height` tag, `osm_height`)
+- **Ideo Verve Sukhumvit (`way/156496247`):** `90.0 m` (`30` levels, `levels_x_3m`)
+- **Ideo Mobi Sukhumvit (`rel/7342575`):** `69.0 m` (`23` levels, `levels_x_3m`)
+- **Garden Tower (`way/318042417`):** `66.0 m` (`22` levels, `levels_x_3m`)
+- **The President Sukhumvit (`way/328740942`):** `60.0 m` (`20` levels, `levels_x_3m`)
+- **Mayfair Place Sukhumvit 50 (`overture` / OSM):** `51.0 m` (`17` floors, `levels_x_3m` / `overture_floors_x_3m`)
+- **Fair Tower (`way` / Overture):** `36.0 m` (`12` floors)
+- **Grand City (`way/332038801`):** `33.0 m` (`11` levels, `levels_x_3m`)
+- **The Next Garden Suites (`rel/7198362`), X2 Vibe Bangkok Sukhumvit (`rel/7507583`), Tree Condo (`way/332038807`):** `24.0 m` (`8` levels, `levels_x_3m`)
+- Remaining `8,253` untagged buildings use `heuristic_estimated` (footprint area, distance to Sukhumvit/BTS, landuse, deterministic variation) rather than a flat `9 m` default.

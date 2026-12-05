@@ -1,0 +1,504 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import proj4 from 'proj4';
+import * as turf from '@turf/turf';
+import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+
+const UTM47N = '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
+const WGS84 = 'EPSG:4326';
+
+const CORE_OVERTURE_BBOX = { south: 13.6835, west: 100.5945, north: 13.7055, east: 100.6195 };
+
+function toUtm([lon, lat]: [number, number]): [number, number] {
+  return proj4(WGS84, UTM47N, [lon, lat]) as [number, number];
+}
+
+function hashIdToUnit(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+function polygonAreaSqm(ring: [number, number][]): number {
+  const utm = ring.map(toUtm);
+  let sum = 0;
+  for (let i = 0; i < utm.length; i++) {
+    const [x1, y1] = utm[i];
+    const [x2, y2] = utm[(i + 1) % utm.length];
+    sum += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+function featureBbox(coords: [number, number][]): [number, number, number, number] {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of coords) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+function roundCoordsRing(ring: [number, number][]): [number, number][] {
+  return ring.map(([x, y]) => [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6]);
+}
+
+// Curated Named Corridor Road Width Overrides (all flagged unverified/estimated with source notes)
+const NAMED_ROAD_OVERRIDES: Array<{
+  pattern: RegExp;
+  widthM: number;
+  note: string;
+}> = [
+  { pattern: /ถนนสุขุมวิท|Sukhumvit Road/i, widthM: 30, note: 'Estimated legal ROW ~30 m (Bangkok primary arterial; dual carriageways in OSM show carriageway only)' },
+  { pattern: /ทางพิเศษ/i, widthM: 28, note: 'Estimated Chalerm Maha Nakhon Expressway viaduct corridor (~28 m ROW)' },
+  { pattern: /ซอยอ่อนนุช|ซอยสุขุมวิท 77/i, widthM: 24, note: 'Estimated On Nut Rd arterial ROW (~24 m)' },
+  { pattern: /ซอยสุขุมวิท 50/i, widthM: 20, note: 'Estimated Sukhumvit 50 collector ROW (~20 m)' },
+  { pattern: /ซอยสุขุมวิท 62/i, widthM: 16, note: 'Estimated Sukhumvit 62 collector ROW (~16 m)' },
+  { pattern: /ซอยสุขุมวิท 101\/1|วชิรธรรมสาธิต/i, widthM: 14, note: 'Estimated Soi Wachiratham Sathit ROW (~14 m)' },
+  { pattern: /ซอยสุขุมวิท 101|ปุณณวิถี/i, widthM: 12, note: 'Estimated Soi Punnawithi (Sukhumvit 101) main spine (~12 m)' },
+  { pattern: /ซอยสุขุมวิท 81/i, widthM: 12, note: 'Estimated Soi Sukhumvit 81 (~12 m ROW)' },
+  { pattern: /ซอยสุขุมวิท 93/i, widthM: 10, note: 'Estimated Soi Sukhumvit 93 (~10 m ROW)' },
+  { pattern: /ซอยสุขุมวิท 52|ซอยสุขุมวิท 64|ซอยสุขุมวิท 66\/1/i, widthM: 8, note: 'Estimated residential collector soi (~8 m)' },
+  { pattern: /ซอยสุขุมวิท (85|87|89|95|97|99)/i, widthM: 8, note: 'Estimated local Sukhumvit soi (~8 m)' },
+];
+
+// Faithful street/canal/expressway boundary polygons derived from Gazette & Draft 4 text + OSM roads
+function buildFaithfulStudyZones(): FeatureCollection<Polygon> {
+  // West edge follows Chalerm Maha Nakhon Expressway east alignment:
+  // (100.5942,13.7051) -> (100.5931,13.7034) -> (100.5968,13.6952) -> (100.6004,13.6880) -> (100.6029,13.6831)
+  // Sukhumvit Rd centerline from OSM primary ways:
+  // (100.6015,13.7047) -> (100.6038,13.7001) -> (100.6059,13.6958) -> (100.6082,13.6902) -> (100.6105,13.6843)
+  // East boundary along Khlong Bang Nang Chin, Khlong Bang O Yai & Soi Wachiratham Sathit 5:
+  // (100.6090,13.7076) -> (100.6138,13.7042) -> (100.6168,13.7005) -> (100.6188,13.6968) -> (100.6194,13.6912) -> (100.6192,13.6860)
+
+  const y7_21: Feature<Polygon> = {
+    type: 'Feature',
+    properties: {
+      id: 'zone-y7-21',
+      packId: 'plan2013',
+      zoneCode: 'ย.7-21',
+      zoneCategory: 'ย.7',
+      colorName: 'Orange',
+      approximate: true,
+      note: 'Street/canal-traced boundary (Royal Gazette B.E. 2556 p. 55): Soi 52/81 north, Khlong Bang Nang Chin / Wachiratham Sathit 5 east, Soi 101/1 south, Expressway west.',
+    },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[
+        [100.5942, 13.7051], // NW: Expy / Sukhumvit 52-50 border
+        [100.5983, 13.7031], // Soi Sukhumvit 52
+        [100.6015, 13.7047], // Sukhumvit Rd / Soi 81 junction
+        [100.6057, 13.7065], // Along Soi Sukhumvit 81
+        [100.6090, 13.7076], // NE Soi 81 / Khlong Bang Nang Chin
+        [100.6138, 13.7042], // Khlong Bang Nang Chin west bank
+        [100.6168, 13.7005],
+        [100.6188, 13.6968], // Khlong Bang O west bank
+        [100.6194, 13.6912], // Soi Wachiratham Sathit 5 corridor
+        [100.6192, 13.6860],
+        [100.6152, 13.6848], // Soi Sukhumvit 101/1 north
+        [100.6105, 13.6843], // Sukhumvit Rd / Soi 101/1
+        [100.6055, 13.6841], // South toward Expressway
+        [100.6029, 13.6831], // SW: Expressway east ROW
+        [100.6004, 13.6880],
+        [100.5968, 13.6952],
+        [100.5931, 13.7034],
+        [100.5942, 13.7051],
+      ]],
+    },
+  };
+
+  const y10_5: Feature<Polygon> = {
+    type: 'Feature',
+    properties: {
+      id: 'zone-y10-5',
+      packId: 'plan4thDraft',
+      zoneCode: 'ย.10-5',
+      zoneCategory: 'ย.10',
+      subZonePackId: 'plan4thDraft',
+      colorName: 'Orange (Up-Zoned East)',
+      approximate: true,
+      note: '4th Draft Appendix 11 pp. 54-55 (Committee approved 9 Apr 2026): East of Sukhumvit Rd centerline/ROW to Khlong Bang Nang Chin & Wachiratham Sathit 5.',
+    },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[
+        [100.6015, 13.7047], // Sukhumvit Rd NW corner (Watthana border)
+        [100.6057, 13.7065], // Soi 81 corridor
+        [100.6090, 13.7076], // Khlong Bang Nang Chin north
+        [100.6138, 13.7042],
+        [100.6168, 13.7005],
+        [100.6188, 13.6968], // Khlong Bang O Yai
+        [100.6194, 13.6912], // Soi Wachiratham Sathit 5
+        [100.6192, 13.6860],
+        [100.6152, 13.6848], // Phra Khanong-Bang Na border (Soi 101/1)
+        [100.6105, 13.6843], // Sukhumvit Rd / Soi 101/1
+        [100.6082, 13.6902], // BTS Punnawithi corridor along Sukhumvit
+        [100.6059, 13.6958], // BTS Bang Chak corridor along Sukhumvit
+        [100.6038, 13.7001],
+        [100.6015, 13.7047],
+      ]],
+    },
+  };
+
+  const y9_26: Feature<Polygon> = {
+    type: 'Feature',
+    properties: {
+      id: 'zone-y9-26',
+      packId: 'plan4thDraft',
+      zoneCode: 'ย.9-26',
+      zoneCategory: 'ย.9',
+      subZonePackId: 'plan4thDraftWest',
+      colorName: 'Orange (West Side)',
+      approximate: true,
+      note: '4th Draft Appendix 11 p. 51 (Committee approved 9 Apr 2026): West of Sukhumvit Rd ROW to Chalerm Maha Nakhon Expressway east ROW (FAR 5.0, OSR 8.0%).',
+    },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[
+        [100.5942, 13.7051], // Expy NW
+        [100.5983, 13.7031], // Khlong Toei-Phra Khanong border
+        [100.6015, 13.7047], // Sukhumvit Rd west ROW
+        [100.6038, 13.7001],
+        [100.6059, 13.6958], // BTS Bang Chak west side
+        [100.6082, 13.6902],
+        [100.6105, 13.6843], // Phra Khanong-Bang Na border at Sukhumvit
+        [100.6055, 13.6841],
+        [100.6029, 13.6831], // Expy SW
+        [100.6004, 13.6880],
+        [100.5968, 13.6952],
+        [100.5931, 13.7034],
+        [100.5942, 13.7051],
+      ]],
+    },
+  };
+
+  return { type: 'FeatureCollection', features: [y7_21, y10_5, y9_26] };
+}
+
+function main() {
+  const outDir = path.resolve(process.cwd(), 'public', 'data');
+  const scratchOverturePath = path.resolve(
+    'C:/Users/Maxpr/.gemini/antigravity/brain/273938d2-d49d-426b-bceb-f40496f16e4d/scratch/overture_buildings.json'
+  );
+
+  const siteFC = JSON.parse(fs.readFileSync(path.join(outDir, 'site.geojson'), 'utf8')) as FeatureCollection<Polygon>;
+  const roadsFC = JSON.parse(fs.readFileSync(path.join(outDir, 'roads.geojson'), 'utf8')) as FeatureCollection<LineString>;
+  const landuseFC = JSON.parse(fs.readFileSync(path.join(outDir, 'landuse.geojson'), 'utf8')) as FeatureCollection<Polygon>;
+  const stationsFC = JSON.parse(fs.readFileSync(path.join(outDir, 'stations.geojson'), 'utf8')) as FeatureCollection<Point>;
+
+  // Build spatial lookup helpers for height heuristics
+  const sukhumvitSegments = roadsFC.features.filter((r) =>
+    r.properties?.['name']?.includes('สุขุมวิท') && (r.properties?.['highway'] === 'primary' || r.properties?.['highway'] === 'trunk')
+  );
+  const sukhumvitLine =
+    sukhumvitSegments.length > 0
+      ? sukhumvitSegments
+      : [turf.lineString([[100.6015, 13.7047], [100.6105, 13.6843]])];
+
+  const stationPoints = stationsFC.features.map((f) => f);
+  const commercialZones = landuseFC.features
+    .filter((f) => ['commercial', 'retail', 'industrial'].includes(String(f.properties?.['landuse'] ?? '')))
+    .map((f) => ({ f, bbox: featureBbox(f.geometry.coordinates[0] as [number, number][]) }));
+
+  // Load Overture buildings if cached locally
+  let overtureFeatures: Feature<Polygon>[] = [];
+  if (fs.existsSync(scratchOverturePath)) {
+    const ovRaw = JSON.parse(fs.readFileSync(scratchOverturePath, 'utf8')) as FeatureCollection<Polygon>;
+    overtureFeatures = ovRaw.features.filter((f) => f.geometry?.type === 'Polygon' && f.geometry.coordinates?.[0]?.length >= 4);
+    console.log(`Loaded Overture cache: ${overtureFeatures.length} polygons`);
+  }
+
+  // Index existing OSM buildings by spatial grid (~100 m cells) to match Overture heights & deduplicate
+  const gridCell = (lon: number, lat: number) => `${Math.floor(lon * 1000)}:${Math.floor(lat * 1000)}`;
+  const osmGrid = new Map<string, Array<{ idx: number; bbox: [number, number, number, number]; poly: Feature<Polygon> }>>();
+
+  siteFC.features.forEach((f, idx) => {
+    const ring = f.geometry.coordinates[0] as [number, number][];
+    if (!ring || ring.length < 4) return;
+    const bb = featureBbox(ring);
+    const cx = (bb[0] + bb[2]) * 0.5;
+    const cy = (bb[1] + bb[3]) * 0.5;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const key = `${Math.floor(cx * 1000) + dx}:${Math.floor(cy * 1000) + dy}`;
+        const list = osmGrid.get(key) ?? [];
+        list.push({ idx, bbox: bb, poly: f });
+        osmGrid.set(key, list);
+      }
+    }
+  });
+
+  // 1. Conflate Overture height/num_floors into OSM buildings & collect extra Overture infill footprints
+  const addedOverture: Feature<Polygon>[] = [];
+  let ovMatchedHeights = 0;
+
+  for (const ov of overtureFeatures) {
+    const ring = ov.geometry.coordinates[0] as [number, number][];
+    const bb = featureBbox(ring);
+    const cx = (bb[0] + bb[2]) * 0.5;
+    const cy = (bb[1] + bb[3]) * 0.5;
+    const key = gridCell(cx, cy);
+    const candidates = osmGrid.get(key) ?? [];
+
+    let overlappedOsm = false;
+    for (const c of candidates) {
+      if (bb[2] < c.bbox[0] || bb[0] > c.bbox[2] || bb[3] < c.bbox[1] || bb[1] > c.bbox[3]) continue;
+      try {
+        if (turf.booleanIntersects(ov, c.poly)) {
+          overlappedOsm = true;
+          const osmProps = c.poly.properties!;
+          const ovH = ov.properties?.['height'] as number | null;
+          const ovFl = ov.properties?.['num_floors'] as number | null;
+          if (osmProps['heightSource'] === 'default_9m') {
+            if (typeof ovH === 'number' && ovH >= 2) {
+              osmProps['height'] = Math.round(ovH * 10) / 10;
+              osmProps['heightEstimated'] = false;
+              osmProps['heightSource'] = 'overture_height';
+              ovMatchedHeights++;
+            } else if (typeof ovFl === 'number' && ovFl >= 1) {
+              osmProps['height'] = Math.round(ovFl * 3.0 * 10) / 10;
+              osmProps['levels'] = ovFl;
+              osmProps['heightEstimated'] = true;
+              osmProps['heightSource'] = 'overture_floors_x_3m';
+              ovMatchedHeights++;
+            }
+          }
+          if (!osmProps['name'] && ov.properties?.['name']) {
+            osmProps['name'] = ov.properties['name'];
+          }
+          break;
+        }
+      } catch {
+        // ignore degenerate polygon topology check
+      }
+    }
+
+    // Add non-overlapping Overture footprints in core corridor (area >= 45 m2 to avoid noise)
+    if (
+      !overlappedOsm &&
+      cx >= CORE_OVERTURE_BBOX.west &&
+      cx <= CORE_OVERTURE_BBOX.east &&
+      cy >= CORE_OVERTURE_BBOX.south &&
+      cy <= CORE_OVERTURE_BBOX.north
+    ) {
+      const area = polygonAreaSqm(ring);
+      if (area >= 55) {
+        const ovH = ov.properties?.['height'] as number | null;
+        const ovFl = ov.properties?.['num_floors'] as number | null;
+        const hasRealH = typeof ovH === 'number' && ovH >= 2;
+        const hasFl = typeof ovFl === 'number' && ovFl >= 1;
+        addedOverture.push({
+          type: 'Feature',
+          properties: {
+            id: `overture/${ov.properties?.['id']}`,
+            name: ov.properties?.['name'] ?? null,
+            building: ov.properties?.['class'] ?? 'yes',
+            height: hasRealH ? Math.round(ovH * 10) / 10 : hasFl ? Math.round(ovFl * 3.0 * 10) / 10 : 9.0,
+            minHeight: 0,
+            levels: hasFl ? ovFl : null,
+            heightEstimated: !hasRealH,
+            heightSource: hasRealH ? 'overture_height' : hasFl ? 'overture_floors_x_3m' : 'default_9m',
+          },
+          geometry: { type: 'Polygon', coordinates: [roundCoordsRing(ring)] },
+        });
+      }
+    }
+  }
+
+  // Merge OSM + non-overlapping Overture footprints (cap infill to keep GeoJSON nimble)
+  const mergedBuildings: Feature<Polygon>[] = [
+    ...siteFC.features,
+    ...addedOverture.slice(0, 4500),
+  ];
+
+  // 2. Apply documented heuristic for any remaining 'default_9m' heights
+  const statsBySource: Record<string, number> = {};
+  for (const b of mergedBuildings) {
+    const props = b.properties!;
+    const src = String(props['heightSource'] ?? 'default_9m');
+    if (src !== 'default_9m') {
+      statsBySource[src] = (statsBySource[src] ?? 0) + 1;
+      continue;
+    }
+
+    const ring = b.geometry.coordinates[0] as [number, number][];
+    const bb = featureBbox(ring);
+    const cx = (bb[0] + bb[2]) * 0.5;
+    const cy = (bb[1] + bb[3]) * 0.5;
+    const centerPt = turf.point([cx, cy]);
+    const areaSqm = polygonAreaSqm(ring);
+
+    let dSukhM = Infinity;
+    for (const sl of sukhumvitLine) {
+      const d = turf.pointToLineDistance(centerPt, sl, { units: 'meters' });
+      if (d < dSukhM) dSukhM = d;
+    }
+
+    let dBtsM = Infinity;
+    for (const st of stationPoints) {
+      const d = turf.distance(centerPt, st, { units: 'meters' });
+      if (d < dBtsM) dBtsM = d;
+    }
+
+    let inCommercial = false;
+    for (const cz of commercialZones) {
+      if (cx >= cz.bbox[0] && cx <= cz.bbox[2] && cy >= cz.bbox[1] && cy <= cz.bbox[3]) {
+        inCommercial = true;
+        break;
+      }
+    }
+
+    const u = hashIdToUnit(String(props['id'] ?? `${cx}:${cy}`));
+    let estFloors = 3;
+    if (dSukhM <= 85 && areaSqm >= 650) {
+      // Major arterial commercial / mid-to-high-rise condo massing
+      const transitBoost = dBtsM <= 450 ? 4 : 0;
+      estFloors = 6 + transitBoost + Math.floor(u * 7); // 6F..16F
+    } else if ((inCommercial || dSukhM <= 140) && areaSqm >= 380) {
+      estFloors = 4 + Math.floor(u * 5); // 4F..8F
+    } else if (areaSqm >= 320) {
+      estFloors = 3 + (dBtsM <= 500 ? 2 : 0) + Math.floor(u * 4); // 3F..8F
+    } else if (areaSqm >= 95) {
+      // Shophouse / townhome residential fabric (vary 2-4F instead of flat 9m)
+      estFloors = 2 + Math.floor(u * 2.9); // 2F..4F
+    } else {
+      estFloors = 1 + Math.floor(u * 1.9); // 1F..2F
+    }
+
+    const bldgType = String(props['building'] ?? '');
+    if (bldgType === 'apartments' || bldgType === 'hotel') {
+      estFloors = Math.max(estFloors, 6 + Math.floor(u * 6));
+    }
+
+    const hMeters = Math.round(estFloors * 3.0 * 10) / 10;
+    props['height'] = hMeters;
+    props['levels'] = estFloors;
+    props['heightEstimated'] = true;
+    props['heightSource'] = 'heuristic_estimated';
+    statsBySource['heuristic_estimated'] = (statsBySource['heuristic_estimated'] ?? 0) + 1;
+  }
+
+  // 3. Improve Road Widths (3.3): Named Corridor Overrides + Facing-Building Corridor Measurement
+  // Build fast grid over mergedBuildings for corridor clearance scan
+  const bGrid = new Map<string, Array<{ bbox: [number, number, number, number]; poly: Feature<Polygon> }>>();
+  for (const b of mergedBuildings) {
+    const ring = b.geometry.coordinates[0] as [number, number][];
+    const bb = featureBbox(ring);
+    const cx = (bb[0] + bb[2]) * 0.5;
+    const cy = (bb[1] + bb[3]) * 0.5;
+    const k = gridCell(cx, cy);
+    const list = bGrid.get(k) ?? [];
+    list.push({ bbox: bb, poly: b });
+    bGrid.set(k, list);
+  }
+
+  const measureCorridorWidth = (coords: [number, number][]): number | null => {
+    if (coords.length < 2) return null;
+    const a = toUtm(coords[0]);
+    const b = toUtm(coords[coords.length - 1]);
+    const mid: [number, number] = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return null;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const midLL = proj4(UTM47N, WGS84, mid) as [number, number];
+
+    const candidates: Feature<Polygon>[] = [];
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const k = `${Math.floor(midLL[0] * 1000) + ox}:${Math.floor(midLL[1] * 1000) + oy}`;
+        for (const item of bGrid.get(k) ?? []) candidates.push(item.poly);
+      }
+    }
+    if (candidates.length === 0) return null;
+
+    let minLeft = Infinity;
+    let minRight = Infinity;
+    for (const c of candidates) {
+      const ring = c.geometry.coordinates[0] as [number, number][];
+      for (const pt of ring) {
+        const uPt = toUtm(pt);
+        const rx = uPt[0] - mid[0];
+        const ry = uPt[1] - mid[1];
+        const along = Math.abs((rx * dx + ry * dy) / len);
+        if (along > Math.max(15, len * 0.5)) continue;
+        const side = rx * nx + ry * ny;
+        const absSide = Math.abs(side);
+        if (absSide < 1.5 || absSide > 22) continue;
+        if (side > 0 && absSide < minLeft) minLeft = absSide;
+        if (side < 0 && absSide < minRight) minRight = absSide;
+      }
+    }
+    if (!Number.isFinite(minLeft) || !Number.isFinite(minRight)) return null;
+    // Building-to-building span minus ~1.5 m buffer/setback lip clamped cleanly
+    const rawSpan = minLeft + minRight;
+    const estWidth = Math.max(4.0, Math.min(24.0, Math.round((rawSpan - 1.0) * 2) / 2));
+    return estWidth;
+  };
+
+  const roadStats: Record<string, number> = {};
+  for (const r of roadsFC.features) {
+    const props = r.properties!;
+    const src = String(props['widthSource'] ?? 'class_default');
+    const name = String(props['name'] ?? '');
+
+    if (src === 'osm_width' || src === 'lanes_x_3.25m') {
+      // Preserve explicit OSM tags, unless named override fixes dual carriageway arterial ROW
+      const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
+      if (ov && src !== 'osm_width') {
+        props['width'] = ov.widthM;
+        props['widthEstimated'] = true;
+        props['widthSource'] = 'named_corridor_override';
+        props['widthSourceNote'] = ov.note;
+      }
+    } else {
+      const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
+      if (ov) {
+        props['width'] = ov.widthM;
+        props['widthEstimated'] = true;
+        props['widthSource'] = 'named_corridor_override';
+        props['widthSourceNote'] = ov.note;
+      } else {
+        const measured = measureCorridorWidth(r.geometry.coordinates as [number, number][]);
+        if (measured !== null) {
+          props['width'] = measured;
+          props['widthEstimated'] = true;
+          props['widthSource'] = 'corridor_buildings_measured';
+          props['widthSourceNote'] = 'Corridor span between facing building footprints';
+        }
+      }
+    }
+
+    const finalSrc = String(props['widthSource']);
+    roadStats[finalSrc] = (roadStats[finalSrc] ?? 0) + 1;
+  }
+
+  // 4. Write enriched GeoJSONs
+  const outSite: FeatureCollection<Polygon> = { type: 'FeatureCollection', features: mergedBuildings };
+  const outZones = buildFaithfulStudyZones();
+
+  fs.writeFileSync(path.join(outDir, 'site.geojson'), JSON.stringify(outSite), 'utf8');
+  fs.writeFileSync(path.join(outDir, 'roads.geojson'), JSON.stringify(roadsFC), 'utf8');
+  fs.writeFileSync(path.join(outDir, 'zone.geojson'), JSON.stringify(outZones), 'utf8');
+
+  const totalB = mergedBuildings.length;
+  const realCount = (statsBySource['osm_height'] ?? 0) + (statsBySource['overture_height'] ?? 0);
+  const taggedLevelCount = (statsBySource['levels_x_3m'] ?? 0) + (statsBySource['overture_floors_x_3m'] ?? 0);
+  console.log('\n=== Phase 3 Site Enrichment Complete ===');
+  console.log(`Buildings total: ${totalB} (Overture matched/added: ${ovMatchedHeights} matched, ${addedOverture.length} candidates)`);
+  console.log('Height breakdown:', JSON.stringify(statsBySource));
+  console.log(`Real explicit height: ${realCount} (${((realCount / totalB) * 100).toFixed(2)}%), Tagged levels: ${taggedLevelCount} (${((taggedLevelCount / totalB) * 100).toFixed(2)}%)`);
+  console.log('Road width breakdown:', JSON.stringify(roadStats));
+  console.log('site.geojson KB:', (fs.statSync(path.join(outDir, 'site.geojson')).size / 1024).toFixed(1));
+  console.log('roads.geojson KB:', (fs.statSync(path.join(outDir, 'roads.geojson')).size / 1024).toFixed(1));
+  console.log('zone.geojson KB:', (fs.statSync(path.join(outDir, 'zone.geojson')).size / 1024).toFixed(1));
+}
+
+main();

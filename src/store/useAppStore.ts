@@ -11,13 +11,17 @@ import type {
 } from '../engine';
 import plan2013Raw from '../../rules/plan2013.json';
 import plan4thRaw from '../../rules/plan4thDraft.json';
+import plan4thWestRaw from '../../rules/plan4thDraftWest.json';
 import { scheduleEvaluation } from '../worker/client';
 import { normalizePlotRingCcw, prefillEdgesFromOsm } from '../utils/osmRoadPrefill';
 import { PLOT_PRESETS } from '../utils/presets';
 
+export type ActivePackId = 'plan2013' | 'plan4thDraft';
+
 export const RULES_PACKS: Record<RulesPack['packId'], RulesPack> = {
   plan2013: plan2013Raw as unknown as RulesPack,
   plan4thDraft: plan4thRaw as unknown as RulesPack,
+  plan4thDraftWest: plan4thWestRaw as unknown as RulesPack,
 };
 
 export interface SiteContextData {
@@ -55,7 +59,7 @@ interface AppState {
   selectedEdgeIndex: number | null;
 
   buildingTypeId: string;
-  packId: RulesPack['packId'];
+  packId: ActivePackId;
   activeBonusIds: string[];
   parkingStrategy: ParkingStrategy;
   selectedConceptId: SelectedConceptId;
@@ -74,7 +78,7 @@ interface AppState {
   clearPlot: () => void;
   selectEdge: (index: number | null) => void;
   updateEdge: (index: number, patch: Partial<Pick<PlotEdgeInput, 'role' | 'roadWidthM'>>) => void;
-  setPackId: (packId: RulesPack['packId']) => void;
+  setPackId: (packId: ActivePackId) => void;
   setBuildingTypeId: (id: string) => void;
   toggleBonus: (bonusId: string) => void;
   setParkingStrategy: (strategy: ParkingStrategy) => void;
@@ -222,6 +226,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         role,
         roadWidthM,
         osmEstimated: patch.roadWidthM !== undefined ? false : e.osmEstimated,
+        widthSource: patch.roadWidthM !== undefined ? 'user_survey' : e.widthSource,
+        widthSourceNote: patch.roadWidthM !== undefined ? 'Overridden by user in Edge Editor' : e.widthSourceNote,
       };
     });
     set({ edges });
@@ -287,6 +293,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         edges: state.edges,
         buildingTypeId: state.buildingTypeId,
         rulesPack: RULES_PACKS[state.packId],
+        rulesPackWest: RULES_PACKS.plan4thDraftWest,
         activeBonusIds: state.activeBonusIds,
         parkingStrategy: state.parkingStrategy,
         stationsLngLat,

@@ -10,11 +10,16 @@ import {
 import { prefillEdgesFromOsm } from '../src/utils/osmRoadPrefill';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { FeatureCollection, Polygon } from 'geojson';
 import plan2013Raw from '../rules/plan2013.json';
 import plan4thRaw from '../rules/plan4thDraft.json';
+import plan4thWestRaw from '../rules/plan4thDraftWest.json';
 
 const plan2013 = plan2013Raw as unknown as RulesPack;
 const plan4thDraft = plan4thRaw as unknown as RulesPack;
+const plan4thDraftWest = plan4thWestRaw as unknown as RulesPack;
 
 // Anchor in Phra Khanong study area (near BTS Bang Chak)
 const ORIGIN_UTM: [number, number] = [673650, 1514920];
@@ -588,5 +593,81 @@ describe('Bangkok Zoning Geometry Engine', () => {
     // Mixed-use podium floor height (3.8m) makes 3F podium height 11.4m vs Condo 9.6m
     expect(rMixed2013.allowedEnvelopeSlices[2].heightM).toBeCloseTo(11.4, 1);
     expect(rCondo2013.allowedEnvelopeSlices[2].heightM).toBeCloseTo(9.6, 1);
+  });
+
+  it('18. Phase 3 Zone split & strict boundary: 4th Draft East (ย.10-5) vs West (ย.9-26) & outside-zone disable', () => {
+    const zoneFC = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/data/zone.geojson'), 'utf8')
+    ) as FeatureCollection<Polygon>;
+
+    // East of Sukhumvit Rd near Bang Chak -> selects ย.10-5 (FAR 5.5)
+    const eastPlot = rectMeters(45, 45, 50, 0);
+    const eastRes = evaluateFeasibility({
+      plotRingLngLat: eastPlot,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      rulesPackWest: plan4thDraftWest,
+      activeBonusIds: [],
+      zoneFeatures: zoneFC.features,
+    });
+    assertEngineInvariants(eastRes);
+    expect(eastRes.activeZoneCode).toBe('ย.10-5');
+    expect(eastRes.baseFar).toBe(5.5);
+
+    // West of Sukhumvit Rd inside Phra Khanong (around [100.600, 13.694]) -> selects ย.9-26 (FAR 5.0)
+    const westPlot = [
+      toLngLat([672980, 1514500]),
+      toLngLat([673025, 1514500]),
+      toLngLat([673025, 1514545]),
+      toLngLat([672980, 1514545]),
+    ];
+    const westRes = evaluateFeasibility({
+      plotRingLngLat: westPlot,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 12 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      rulesPackWest: plan4thDraftWest,
+      activeBonusIds: [],
+      zoneFeatures: zoneFC.features,
+    });
+    assertEngineInvariants(westRes);
+    expect(westRes.activeZoneCode).toBe('ย.9-26');
+    expect(westRes.baseFar).toBe(5.0);
+
+    // Far outside modelled zones (west across Expressway) -> valid=false, results disabled cleanly
+    const outsidePlot = [
+      toLngLat([671000, 1514500]),
+      toLngLat([671045, 1514500]),
+      toLngLat([671045, 1514545]),
+      toLngLat([671000, 1514545]),
+    ];
+    const outRes = evaluateFeasibility({
+      plotRingLngLat: outsidePlot,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      rulesPackWest: plan4thDraftWest,
+      activeBonusIds: [],
+      zoneFeatures: zoneFC.features,
+    });
+    expect(outRes.valid).toBe(false);
+    expect(outRes.outsideZone).toBe(true);
+    expect(outRes.errorMessage).toMatch(/outside modelled Phra Khanong zones/i);
   });
 });

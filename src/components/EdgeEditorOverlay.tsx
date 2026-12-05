@@ -51,9 +51,18 @@ export function EdgeEditorOverlay() {
         </button>
       </div>
 
-      {edge.roadName && (
-        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>
-          OSM: {edge.roadName} {edge.osmEstimated ? '(width estimated)' : ''}
+      {(edge.roadName || edge.role === 'road') && (
+        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span>{edge.roadName ? `Road: ${edge.roadName}` : 'Unmapped road edge'}</span>
+          {edge.role === 'road' && edge.osmEstimated !== false && (
+            <span
+              className="badge warn"
+              title={edge.widthSourceNote ?? 'Width not explicitly surveyed/tagged in OSM'}
+              data-testid="edge-estimated-badge"
+            >
+              estimated
+            </span>
+          )}
         </div>
       )}
 

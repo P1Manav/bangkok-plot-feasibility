@@ -32,7 +32,11 @@
         "label": "Residential Open Space Minimum (30% plot)",
         "value": 30,
         "unit": "% of plot area",
-        "source": { "document": "MR 33 & BMA 2544", "clause": "MR33 Clause 6(1) & BMA 2544 Clause 52(1)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "source": {
+          "document": "MR 33 & BMA 2544",
+          "clause": "MR33 Clause 6(1) & BMA 2544 Clause 52(1)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
         "status": "verified"
       },
       "floorToFloorMeters": {
@@ -40,7 +44,11 @@
         "label": "Typical Condo Floor-to-Floor Height",
         "value": 3.2,
         "unit": "m",
-        "source": { "document": "Design Assumption", "clause": "Ref. MR 55 Clause 21", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Design Assumption",
+          "clause": "Ref. MR 55 Clause 21",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -48,7 +56,11 @@
         "label": "Condo Podium Floor-to-Floor Height",
         "value": 3.2,
         "unit": "m",
-        "source": { "document": "Design Assumption", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Design Assumption",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -56,7 +68,11 @@
         "label": "Large Condo Parking Ratio",
         "value": 120,
         "unit": "m2 GFA per space",
-        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "Clause 84(16)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "source": {
+          "document": "BMA Building Control Ordinance B.E. 2544",
+          "clause": "Clause 84(16)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+        },
         "status": "verified"
       },
       "avgUnitOrKeySizeSqm": {
@@ -64,7 +80,11 @@
         "label": "Assumed Avg Condo Unit Area",
         "value": 35,
         "unit": "m2",
-        "source": { "document": "Pre-design assumption (<60 m2 threshold)", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Pre-design assumption (<60 m2 threshold)",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -72,7 +92,11 @@
         "label": "Net Saleable Efficiency Ratio",
         "value": 0.78,
         "unit": "ratio",
-        "source": { "document": "Market benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Market benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
@@ -80,13 +104,28 @@
         "label": "Core & Corridor Allowance Ratio",
         "value": 0.16,
         "unit": "ratio",
-        "source": { "document": "Design benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Design benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["tod_transit_500m", "stormwater_retention", "green_building_trees", "low_income_housing", "childcare_eldercare"],
+      "eligibleBonusIds": [
+        "tod_transit_500m",
+        "stormwater_retention",
+        "green_building_trees",
+        "low_income_housing",
+        "childcare_eldercare"
+      ],
       "gates": {
         "tier1MaxGfaSqm": 10000,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "Draft 4 Clause 15(12)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 30,
+          "transitRadiusM": 500,
+          "clause": "Draft 4 Clause 15(12)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     },
@@ -103,7 +142,11 @@
         "label": "Non-Residential Open Space Minimum (10% plot)",
         "value": 10,
         "unit": "% of plot area",
-        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 Clause 6(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "source": {
+          "document": "Ministerial Regulation No. 33",
+          "clause": "MR33 Clause 6(2)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
         "status": "verified"
       },
       "floorToFloorMeters": {
@@ -111,7 +154,11 @@
         "label": "Typical Office Floor-to-Floor Height",
         "value": 3.8,
         "unit": "m",
-        "source": { "document": "Grade-A Office raised floor & ceiling plenum benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Grade-A Office raised floor & ceiling plenum benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -119,7 +166,11 @@
         "label": "Office Lobby/Retail Podium Floor-to-Floor",
         "value": 4.2,
         "unit": "m",
-        "source": { "document": "Office lobby benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Office lobby benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -127,7 +178,11 @@
         "label": "Office Parking Ratio (1 per 60 m2)",
         "value": 60,
         "unit": "m2 GFA per space",
-        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "Clause 84(6)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "source": {
+          "document": "BMA Building Control Ordinance B.E. 2544",
+          "clause": "Clause 84(6)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+        },
         "status": "verified"
       },
       "avgUnitOrKeySizeSqm": {
@@ -135,7 +190,11 @@
         "label": "Office Suite Module",
         "value": 0,
         "unit": "m2",
-        "source": { "document": "Leased NLA", "clause": "Design Parameter", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Leased NLA",
+          "clause": "Design Parameter",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -143,7 +202,11 @@
         "label": "Net Leasable Area (NLA) Efficiency",
         "value": 0.76,
         "unit": "ratio",
-        "source": { "document": "Commercial office benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Commercial office benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
@@ -151,15 +214,34 @@
         "label": "Central Lift/MEP Core Allowance Ratio",
         "value": 0.21,
         "unit": "ratio",
-        "source": { "document": "High-rise office core benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "High-rise office core benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["tod_transit_500m", "stormwater_retention", "green_building_trees", "childcare_eldercare"],
+      "eligibleBonusIds": [
+        "tod_transit_500m",
+        "stormwater_retention",
+        "green_building_trees",
+        "childcare_eldercare"
+      ],
       "gates": {
         "tier1MaxGfaSqm": 1000,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 16, "transitRadiusM": 650, "clause": "Draft 4 Clause 15(14)(ก)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 16,
+          "transitRadiusM": 650,
+          "clause": "Draft 4 Clause 15(14)(ก)",
+          "status": "verified"
+        },
         "tier2MaxGfaSqm": 10000,
-        "tier2RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "Draft 4 Clause 15(14)(ข)", "status": "verified" },
+        "tier2RoadOrTransitPass": {
+          "minRoadWidthM": 30,
+          "transitRadiusM": 500,
+          "clause": "Draft 4 Clause 15(14)(ข)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     },
@@ -176,7 +258,11 @@
         "label": "Non-Residential Open Space Minimum (10% plot)",
         "value": 10,
         "unit": "% of plot area",
-        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 Clause 6(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "source": {
+          "document": "Ministerial Regulation No. 33",
+          "clause": "MR33 Clause 6(2)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
         "status": "verified"
       },
       "floorToFloorMeters": {
@@ -184,7 +270,11 @@
         "label": "Typical Hotel Guestroom Floor-to-Floor Height",
         "value": 3.4,
         "unit": "m",
-        "source": { "document": "Hotel slab-to-slab benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hotel slab-to-slab benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -192,7 +282,11 @@
         "label": "Hotel Lobby & F&B Podium Floor-to-Floor",
         "value": 4.2,
         "unit": "m",
-        "source": { "document": "Hospitality podium height benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hospitality podium height benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -200,7 +294,11 @@
         "label": "Hotel Large-Building Parking Floor (min 1/120 m2, vs 1/10 rooms)",
         "value": 120,
         "unit": "m2 GFA per space",
-        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "Clause 84(2) & 84(16)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)" },
+        "source": {
+          "document": "BMA Building Control Ordinance B.E. 2544",
+          "clause": "Clause 84(2) & 84(16)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)"
+        },
         "status": "unverified"
       },
       "parkingPerRoomsThreshold": {
@@ -208,7 +306,11 @@
         "label": "Hotel Parking Ratio per Guestroom (1 car per 10 rooms)",
         "value": 10,
         "unit": "rooms per space",
-        "source": { "document": "BMA Ordinance 2544", "clause": "Clause 84(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 27)" },
+        "source": {
+          "document": "BMA Ordinance 2544",
+          "clause": "Clause 84(2)",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 27)"
+        },
         "status": "unverified"
       },
       "avgUnitOrKeySizeSqm": {
@@ -216,7 +318,11 @@
         "label": "Assumed Avg Hotel Key Area",
         "value": 36,
         "unit": "m2 per key",
-        "source": { "document": "Urban hotel key benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Urban hotel key benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -224,21 +330,38 @@
         "label": "Guestroom Net Area Ratio",
         "value": 0.72,
         "unit": "ratio",
-        "source": { "document": "Hospitality efficiency benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hospitality efficiency benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
         "id": "hotelCoreRatio",
         "label": "Core, BOH & Service Shaft Ratio",
-        "value": 0.20,
+        "value": 0.2,
         "unit": "ratio",
-        "source": { "document": "Hospitality core/BOH benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Hospitality core/BOH benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["tod_transit_500m", "stormwater_retention", "green_building_trees"],
+      "eligibleBonusIds": [
+        "tod_transit_500m",
+        "stormwater_retention",
+        "green_building_trees"
+      ],
       "gates": {
         "maxRoomsWithoutGate": 50,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 16, "transitRadiusM": 650, "clause": "Draft 4 Clause 15(9)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 16,
+          "transitRadiusM": 650,
+          "clause": "Draft 4 Clause 15(9)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     },
@@ -255,7 +378,11 @@
         "label": "Mixed Residential Open Space Minimum (30% plot)",
         "value": 30,
         "unit": "% of plot area",
-        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 Clause 6(2) proviso", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "source": {
+          "document": "Ministerial Regulation No. 33",
+          "clause": "MR33 Clause 6(2) proviso",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
+        },
         "status": "verified"
       },
       "floorToFloorMeters": {
@@ -263,7 +390,11 @@
         "label": "Mixed-Use Upper Residential Tower Floor Height",
         "value": 3.2,
         "unit": "m",
-        "source": { "document": "Residential condo tower benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Residential condo tower benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "podiumFloorToFloorMeters": {
@@ -271,7 +402,11 @@
         "label": "Mixed-Use Retail/Commercial Podium Floor Height",
         "value": 3.8,
         "unit": "m",
-        "source": { "document": "Commercial retail podium benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Commercial retail podium benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "parkingSqmPerSpace": {
@@ -279,7 +414,11 @@
         "label": "Commercial Podium 1/60 m2 + Residential 1/120 m2",
         "value": 60,
         "unit": "m2 commercial / 120 residential",
-        "source": { "document": "BMA Ordinance 2544", "clause": "Clause 84(16), 84(18) & Clause 85", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "source": {
+          "document": "BMA Ordinance 2544",
+          "clause": "Clause 84(16), 84(18) & Clause 85",
+          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)"
+        },
         "status": "verified"
       },
       "avgUnitOrKeySizeSqm": {
@@ -287,7 +426,11 @@
         "label": "Assumed Avg Condo Unit Area (Tower)",
         "value": 35,
         "unit": "m2",
-        "source": { "document": "Pre-design condo assumption", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Pre-design condo assumption",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "efficiencyRatio": {
@@ -295,7 +438,11 @@
         "label": "Blended Net Efficiency Ratio",
         "value": 0.76,
         "unit": "ratio",
-        "source": { "document": "Mixed-use benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Mixed-use benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
       "coreAreaRatio": {
@@ -303,15 +450,35 @@
         "label": "Dual Residential+Retail Core Allowance",
         "value": 0.18,
         "unit": "ratio",
-        "source": { "document": "Mixed-use dual-core benchmark", "clause": "Design Assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "source": {
+          "document": "Mixed-use dual-core benchmark",
+          "clause": "Design Assumption",
+          "urlOrPage": "docs/ASSUMPTIONS.md"
+        },
         "status": "unverified"
       },
-      "eligibleBonusIds": ["tod_transit_500m", "stormwater_retention", "green_building_trees", "low_income_housing", "childcare_eldercare"],
+      "eligibleBonusIds": [
+        "tod_transit_500m",
+        "stormwater_retention",
+        "green_building_trees",
+        "low_income_housing",
+        "childcare_eldercare"
+      ],
       "gates": {
         "commercialMidMaxGfaSqm": 5000,
-        "commercialMidRoadOrTransit": { "minRoadWidthM": 16, "transitRadiusM": 650, "clause": "Draft 4 Clause 15(13)(ก)", "status": "verified" },
+        "commercialMidRoadOrTransit": {
+          "minRoadWidthM": 16,
+          "transitRadiusM": 650,
+          "clause": "Draft 4 Clause 15(13)(ก)",
+          "status": "verified"
+        },
         "tier1MaxGfaSqm": 10000,
-        "tier1RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "Draft 4 Clause 15(12)&(13)(ข)", "status": "verified" },
+        "tier1RoadOrTransitPass": {
+          "minRoadWidthM": 30,
+          "transitRadiusM": 500,
+          "clause": "Draft 4 Clause 15(12)&(13)(ข)",
+          "status": "verified"
+        },
         "maxZoneAllowedGfaSqm": null
       }
     }
@@ -872,5 +1039,6 @@
       "status": "verified",
       "thaiExcerpt": "ต้องไม่เกินแปดเท่าของพื้นที่ที่จัดให้มีสถานรับเลี้ยงเด็กหรือสถานดูแลผู้สูงอายุในเวลากลางวัน"
     }
-  ]
+  ],
+  "draftStatusTimeline": "Committee approved draft on 9 April 2026 -> 90-day public posting follows -> enactment targeted around 2027"
 }

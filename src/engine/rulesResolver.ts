@@ -77,6 +77,8 @@ export function resolveEdges(
       roadWidthM,
       roadName: custom?.roadName,
       osmEstimated: custom?.osmEstimated,
+      widthSource: custom?.widthSource,
+      widthSourceNote: custom?.widthSourceNote,
       lengthM: Math.round(len * 100) / 100,
       startLngLat,
       endLngLat,
@@ -156,9 +158,14 @@ export function checkZoneContainment(
   plotRingLngLat: LngLatRing,
   packId: RulesPack['packId'],
   zoneFeatures?: Feature<Polygon>[]
-): { outsideZone: boolean; straddlingZone: boolean } {
+): {
+  outsideZone: boolean;
+  straddlingZone: boolean;
+  matchedZoneCode: string | null;
+  matchedSubZonePackId: string | null;
+} {
   if (!zoneFeatures || zoneFeatures.length === 0 || plotRingLngLat.length < 3) {
-    return { outsideZone: false, straddlingZone: false };
+    return { outsideZone: false, straddlingZone: false, matchedZoneCode: null, matchedSubZonePackId: null };
   }
   const matching = zoneFeatures.filter(
     (f) => f.properties?.['packId'] === packId || !f.properties?.['packId']
@@ -173,22 +180,35 @@ export function checkZoneContainment(
     closed.push(closed[0]);
   }
   const plotPoly = turf.polygon([closed]);
+  const centroid = turf.centroid(plotPoly);
 
-  let anyInside = false;
-  let allInside = false;
+  let centroidMatch: Feature<Polygon> | null = null;
+  let allInsideCentroidZone = false;
   for (const z of zones) {
-    if (turf.booleanWithin(plotPoly, z)) {
-      allInside = true;
-      anyInside = true;
+    if (turf.booleanPointInPolygon(centroid, z)) {
+      centroidMatch = z;
+      if (turf.booleanWithin(plotPoly, z)) {
+        allInsideCentroidZone = true;
+      }
       break;
     }
-    if (turf.booleanIntersects(plotPoly, z)) {
-      anyInside = true;
-    }
   }
+
+  // Fallback check if centroid lands cleanly outside all polygons even if edge grazes
+  if (!centroidMatch) {
+    return {
+      outsideZone: true,
+      straddlingZone: false,
+      matchedZoneCode: null,
+      matchedSubZonePackId: null,
+    };
+  }
+
   return {
-    outsideZone: !anyInside,
-    straddlingZone: anyInside && !allInside,
+    outsideZone: false,
+    straddlingZone: !allInsideCentroidZone,
+    matchedZoneCode: String(centroidMatch.properties?.['zoneCode'] ?? '') || null,
+    matchedSubZonePackId: String(centroidMatch.properties?.['subZonePackId'] ?? '') || null,
   };
 }
 

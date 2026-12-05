@@ -172,25 +172,24 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await page.mouse.click(cx, cy);
       await page.waitForTimeout(300);
 
-      // Switch to 4th Draft (ย.10-5 East of Sukhumvit) & draw west-side polygon outside zone boundary
+      // Switch to 4th Draft & verify West-Side polygon selects ย.9-26 (FAR 5.0) + dated draft status
       await page.getByTestId('pack-4th').click();
+      await expect(page.getByTestId('draft-status-timeline')).toContainText(/9 April 2026/i);
+      await expect(page.getByTestId('estimated-heights-legend')).toBeVisible();
       await page.getByRole('button', { name: 'Clear' }).click();
-      const bigPts = [
-        [box.x + 80, box.y + 120],
-        [box.x + 220, box.y + 120],
-        [box.x + 220, box.y + 380],
-        [box.x + 80, box.y + 380],
+      const westPts = [
+        [box.x + 80, box.y + 180],
+        [box.x + 170, box.y + 180],
+        [box.x + 170, box.y + 320],
+        [box.x + 80, box.y + 320],
       ];
-      for (const [x, y] of bigPts) {
+      for (const [x, y] of westPts) {
         await page.mouse.click(x, y);
         await page.waitForTimeout(60);
       }
-      await page.mouse.click(bigPts[0][0], bigPts[0][1]);
+      await page.mouse.click(westPts[0][0], westPts[0][1]);
       await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByTestId('validation-warning').first()).toContainText(
-        /lies outside|straddles/i,
-        { timeout: 5_000 }
-      );
+      await expect(page.getByTestId('active-zone-code')).toContainText(/ย\.9-26/);
     }
 
     // Mobile viewport sanity (390 x 844)

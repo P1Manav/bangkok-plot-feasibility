@@ -6,7 +6,10 @@ import type {
 } from './types';
 import { validateAndRepairPlot } from './polygonOps';
 import { polygonsUtmToLngLat, ringPerimeterUtm } from './projection';
-import { resolveRegulationContext } from './rulesResolver';
+import {
+  checkZoneContainment,
+  resolveRegulationContext,
+} from './rulesResolver';
 import { computeEnvelopeAndGhostLayers } from './envelope';
 import { generateConceptDesigns } from './concepts';
 
@@ -38,6 +41,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: false,
       straddlingZone: false,
+      activeZoneCode: input.rulesPack.zone.code,
       plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
       plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,
       plotPolygonLngLat: [],
@@ -64,16 +68,64 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     };
   }
 
+  // 3.3 East/West sub-zone selection (ย.10-5 vs ย.9-26) & strict out-of-zone blocking
+  const zoneAudit = checkZoneContainment(
+    input.plotRingLngLat,
+    input.rulesPack.packId,
+    input.zoneFeatures
+  );
+
+  if (input.zoneFeatures && input.zoneFeatures.length > 0 && zoneAudit.outsideZone) {
+    return {
+      valid: false,
+      errorMessage:
+        `Plot centroid lies outside modelled Phra Khanong zones (${input.rulesPack.packId === 'plan2013' ? 'ย.7-21' : 'ย.10-5 East / ย.9-26 West'}). Evaluation is disabled outside mapped boundaries instead of extrapolating.`,
+      validationWarnings: [],
+      repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
+      outsideZone: true,
+      straddlingZone: false,
+      activeZoneCode: 'Outside Study Zone',
+      plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
+      plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,
+      plotPolygonLngLat: polygonsUtmToLngLat([[validated.outerRingUtm]])[0],
+      nearestStationM: null,
+      withinTransitRadius: false,
+      edges: [],
+      effectiveMaxRoadWidthM: 0,
+      baseFar: 0,
+      bonusFarPercent: 0,
+      effectiveFarCap: 0,
+      maxAllowedGfaSqm: 0,
+      effectiveHeightCapM: 0,
+      heightCapReason: 'Outside modelled zone boundaries',
+      highRiseAllowed: false,
+      over10000Allowed: false,
+      setbackRegimeUsed: 'low_rise_9m',
+      ghostLayers: makeEmptyGhostLayers(),
+      allowedEnvelopeSlices: [],
+      envelopeMaxHeightM: 0,
+      envelopeCappedGfaSqm: 0,
+      concepts: [],
+      appliedRules: [],
+      computeTimeMs: Math.round((performance.now() - t0) * 100) / 100,
+    };
+  }
+
+  const effectivePack =
+    zoneAudit.matchedSubZonePackId === 'plan4thDraftWest' && input.rulesPackWest
+      ? input.rulesPackWest
+      : input.rulesPack;
+
   const buildingCfg =
-    input.rulesPack.buildingTypes.find((b) => b.id === input.buildingTypeId) ??
-    input.rulesPack.buildingTypes[0];
+    effectivePack.buildingTypes.find((b) => b.id === input.buildingTypeId) ??
+    effectivePack.buildingTypes[0];
   const floorToFloorM = buildingCfg?.floorToFloorMeters.value ?? 3.2;
 
   const ctx = resolveRegulationContext(
     validated.areaSqm,
     input.plotRingLngLat,
     validated.outerRingUtm,
-    input.rulesPack,
+    effectivePack,
     input.activeBonusIds,
     input.edges,
     input.stationsLngLat,
@@ -85,7 +137,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     validated.outerRingUtm,
     validated.areaSqm,
     ctx,
-    input.rulesPack,
+    effectivePack,
     floorToFloorM
   );
 
@@ -94,18 +146,14 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     validated.areaSqm,
     env.allowedEnvelopeSlices,
     ctx,
-    input.rulesPack,
+    effectivePack,
     floorToFloorM,
     input.parkingStrategy ?? 'basement'
   );
 
   const warnings = [...validated.warnings];
-  if (ctx.outsideZone) {
-    warnings.push(
-      `Plot lies outside ${input.rulesPack.zone.code} boundary; rules shown are extrapolated from ${input.rulesPack.zone.code}.`
-    );
-  } else if (ctx.straddlingZone) {
-    warnings.push(`Plot straddles the ${input.rulesPack.zone.code} boundary.`);
+  if (ctx.straddlingZone) {
+    warnings.push(`Plot straddles the ${effectivePack.zone.code} boundary (evaluated using centroid zone).`);
   }
   if (ctx.roadEdges.length === 0) {
     warnings.push('No road frontage selected - height capped below 23 m');
@@ -119,6 +167,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
     outsideZone: ctx.outsideZone,
     straddlingZone: ctx.straddlingZone,
+    activeZoneCode: effectivePack.zone.code,
     plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
     plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,
     plotPolygonLngLat,

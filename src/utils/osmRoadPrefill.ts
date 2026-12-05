@@ -96,13 +96,17 @@ export function prefillEdgesFromOsm(
     if (bestRoad) {
       const widthM = Number(bestRoad.properties?.['width'] ?? 8);
       const roadName = (bestRoad.properties?.['name'] as string | null) ?? undefined;
-      const osmEstimated = Boolean(bestRoad.properties?.['widthEstimated']);
+      const widthSource = String(bestRoad.properties?.['widthSource'] ?? 'class_default');
+      const widthSourceNote = (bestRoad.properties?.['widthSourceNote'] as string | undefined) ?? undefined;
+      const osmEstimated = widthSource !== 'osm_width';
       edges.push({
         index: i,
         role: 'road',
         roadWidthM: widthM,
         roadName,
         osmEstimated,
+        widthSource,
+        widthSourceNote,
       });
     } else {
       edges.push({
