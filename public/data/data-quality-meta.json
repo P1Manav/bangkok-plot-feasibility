@@ -1,0 +1,287 @@
+{
+  "google25dSnapshotDate": "2023-06-30",
+  "totalBuildings": 8336,
+  "heightCountsBySource": {
+    "levels_x_3m": 80,
+    "google_25d_temporal": 8073,
+    "heuristic_continuous": 180,
+    "osm_height": 3
+  },
+  "totalRoads": 1525,
+  "roadWidthCountsBySource": {
+    "corridor_buildings_measured": 841,
+    "lanes_x_3.25m": 16,
+    "class_default": 476,
+    "named_corridor_override": 97,
+    "corridor_onesided_estimated": 67,
+    "corridor_same_street": 27,
+    "osm_width": 1
+  },
+  "osmVsGoogleDisagreementsOver30PctCount": 33,
+  "osmVsGoogleDisagreements": [
+    {
+      "id": "way/852641915",
+      "name": "sook station",
+      "osmHeightM": 150,
+      "osmSource": "osm_height",
+      "google25dM": 14.1,
+      "pctDiff": 90.6
+    },
+    {
+      "id": "way/500730504",
+      "name": null,
+      "osmHeightM": 12,
+      "osmSource": "levels_x_3m",
+      "google25dM": 91.6,
+      "pctDiff": 86.9
+    },
+    {
+      "id": "way/485617107",
+      "name": null,
+      "osmHeightM": 6,
+      "osmSource": "levels_x_3m",
+      "google25dM": 20.7,
+      "pctDiff": 71
+    },
+    {
+      "id": "way/513096157",
+      "name": null,
+      "osmHeightM": 6,
+      "osmSource": "levels_x_3m",
+      "google25dM": 19.9,
+      "pctDiff": 69.8
+    },
+    {
+      "id": "way/113135445",
+      "name": "Century The Movie Plaza Sukhumvit",
+      "osmHeightM": 18,
+      "osmSource": "levels_x_3m",
+      "google25dM": 58,
+      "pctDiff": 69
+    },
+    {
+      "id": "way/712650469",
+      "name": "True Digital Park East",
+      "osmHeightM": 21,
+      "osmSource": "levels_x_3m",
+      "google25dM": 60.5,
+      "pctDiff": 65.3
+    },
+    {
+      "id": "way/500730483",
+      "name": null,
+      "osmHeightM": 12,
+      "osmSource": "levels_x_3m",
+      "google25dM": 29.9,
+      "pctDiff": 59.9
+    },
+    {
+      "id": "way/507777940",
+      "name": null,
+      "osmHeightM": 3,
+      "osmSource": "levels_x_3m",
+      "google25dM": 7.4,
+      "pctDiff": 59.5
+    },
+    {
+      "id": "way/712650468",
+      "name": "True Digital Park East",
+      "osmHeightM": 30,
+      "osmSource": "levels_x_3m",
+      "google25dM": 73.8,
+      "pctDiff": 59.3
+    },
+    {
+      "id": "way/1388983141",
+      "name": null,
+      "osmHeightM": 102,
+      "osmSource": "levels_x_3m",
+      "google25dM": 43.1,
+      "pctDiff": 57.7
+    },
+    {
+      "id": "way/387363920",
+      "name": null,
+      "osmHeightM": 3,
+      "osmSource": "levels_x_3m",
+      "google25dM": 7,
+      "pctDiff": 57.1
+    },
+    {
+      "id": "way/332038842",
+      "name": "พระวิริยะมงคลมหาเจดีย์ศรีรัตนโกสินทร์",
+      "osmHeightM": 94.8,
+      "osmSource": "osm_height",
+      "google25dM": 40.9,
+      "pctDiff": 56.9
+    },
+    {
+      "id": "way/712650491",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 6.6,
+      "pctDiff": 56
+    },
+    {
+      "id": "way/712650466",
+      "name": null,
+      "osmHeightM": 48,
+      "osmSource": "levels_x_3m",
+      "google25dM": 94.6,
+      "pctDiff": 49.3
+    },
+    {
+      "id": "way/332038858",
+      "name": "Wells International School",
+      "osmHeightM": 9,
+      "osmSource": "levels_x_3m",
+      "google25dM": 17.7,
+      "pctDiff": 49.2
+    },
+    {
+      "id": "way/610210844",
+      "name": null,
+      "osmHeightM": 6,
+      "osmSource": "levels_x_3m",
+      "google25dM": 11.3,
+      "pctDiff": 46.9
+    },
+    {
+      "id": "way/692201655",
+      "name": "บริษัท ยูโร ครีเอชั่นส์ จำกัด (สำนักงานใหญ่)",
+      "osmHeightM": 12,
+      "osmSource": "levels_x_3m",
+      "google25dM": 21.8,
+      "pctDiff": 45
+    },
+    {
+      "id": "way/1347311337",
+      "name": null,
+      "osmHeightM": 6,
+      "osmSource": "levels_x_3m",
+      "google25dM": 10.9,
+      "pctDiff": 45
+    },
+    {
+      "id": "way/610210846",
+      "name": null,
+      "osmHeightM": 6,
+      "osmSource": "levels_x_3m",
+      "google25dM": 10.8,
+      "pctDiff": 44.4
+    },
+    {
+      "id": "way/496411756",
+      "name": "Jim Thompson Factory Sales Outlet",
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 26.8,
+      "pctDiff": 44
+    },
+    {
+      "id": "way/1055041401",
+      "name": "บริษัท อีลิท ออโต้ จำกัด",
+      "osmHeightM": 12,
+      "osmSource": "levels_x_3m",
+      "google25dM": 21,
+      "pctDiff": 42.9
+    },
+    {
+      "id": "way/1357909666",
+      "name": "Westminster College Bangkok",
+      "osmHeightM": 18,
+      "osmSource": "levels_x_3m",
+      "google25dM": 10.9,
+      "pctDiff": 39.4
+    },
+    {
+      "id": "way/712650463",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 24.5,
+      "pctDiff": 38.8
+    },
+    {
+      "id": "way/712650487",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 24,
+      "pctDiff": 37.5
+    },
+    {
+      "id": "way/387351100",
+      "name": "เมธวนนท์ แมเนอร์",
+      "osmHeightM": 18,
+      "osmSource": "levels_x_3m",
+      "google25dM": 28.3,
+      "pctDiff": 36.4
+    },
+    {
+      "id": "way/712650483",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 23.6,
+      "pctDiff": 36.4
+    },
+    {
+      "id": "way/712650486",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 23.5,
+      "pctDiff": 36.2
+    },
+    {
+      "id": "way/1189332913",
+      "name": "The 23rd Residence",
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 9.6,
+      "pctDiff": 36
+    },
+    {
+      "id": "way/712650462",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 23.2,
+      "pctDiff": 35.3
+    },
+    {
+      "id": "way/712650485",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 23,
+      "pctDiff": 34.8
+    },
+    {
+      "id": "way/712650484",
+      "name": null,
+      "osmHeightM": 15,
+      "osmSource": "levels_x_3m",
+      "google25dM": 22.7,
+      "pctDiff": 33.9
+    },
+    {
+      "id": "way/610210845",
+      "name": null,
+      "osmHeightM": 6,
+      "osmSource": "levels_x_3m",
+      "google25dM": 9,
+      "pctDiff": 33.3
+    },
+    {
+      "id": "way/1299176282",
+      "name": null,
+      "osmHeightM": 3,
+      "osmSource": "levels_x_3m",
+      "google25dM": 4.5,
+      "pctDiff": 33.3
+    }
+  ]
+}

@@ -330,14 +330,38 @@ function main() {
     ...addedOverture.slice(0, 4500),
   ];
 
-  // Upgrade untagged buildings from Google Open Buildings 2.5D Temporal first so dedup prefers real heights
+  // Cross-check OSM tagged heights/levels vs Google 2.5D Temporal (keep OSM value when explicitly tagged!)
+  const osmVsGoogleDisagreements: Array<{
+    id: string;
+    name: string | null;
+    osmHeightM: number;
+    osmSource: string;
+    google25dM: number;
+    pctDiff: number;
+  }> = [];
+
   for (const b of rawMerged) {
     const props = b.properties!;
     const id = String(props['id'] ?? '');
     const src = String(props['heightSource'] ?? 'default_9m');
     const isTaggedRealOrLevels =
       src === 'osm_height' || src === 'overture_height' || src === 'levels_x_3m' || src === 'overture_floors_x_3m';
-    if (!isTaggedRealOrLevels && id && g25dById[id]) {
+    if (isTaggedRealOrLevels && id && g25dById[id]) {
+      const osmH = Number(props['height'] ?? 0);
+      const gH = g25dById[id].heightM;
+      const denom = Math.max(osmH, gH, 1);
+      const pctDiff = Math.abs(osmH - gH) / denom;
+      if (pctDiff > 0.30) {
+        osmVsGoogleDisagreements.push({
+          id,
+          name: (props['name'] as string | null) ?? null,
+          osmHeightM: Math.round(osmH * 10) / 10,
+          osmSource: src,
+          google25dM: gH,
+          pctDiff: Math.round(pctDiff * 1000) / 10,
+        });
+      }
+    } else if (!isTaggedRealOrLevels && id && g25dById[id]) {
       const g = g25dById[id];
       props['height'] = g.heightM;
       props['levels'] = Math.max(1, Math.round(g.heightM / 3.2));
@@ -504,59 +528,126 @@ function main() {
     bGrid.set(k, list);
   }
 
-  const measureCorridorWidth = (coords: [number, number][]): number | null => {
+  const measureCorridorWidth = (
+    coords: [number, number][]
+  ): { widthM: number; mode: 'corridor_buildings_measured' | 'corridor_onesided_estimated' } | null => {
     if (coords.length < 2) return null;
-    const a = toUtm(coords[0]);
-    const b = toUtm(coords[coords.length - 1]);
-    const mid: [number, number] = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy);
-    if (len < 2) return null;
-    const nx = -dy / len;
-    const ny = dx / len;
-    const midLL = proj4(UTM47N, WGS84, mid) as [number, number];
+    const twoSidedWidths: number[] = [];
+    const oneSidedWidths: number[] = [];
 
-    const candidates: Feature<Polygon>[] = [];
-    for (let ox = -1; ox <= 1; ox++) {
-      for (let oy = -1; oy <= 1; oy++) {
-        const k = `${Math.floor(midLL[0] * 1000) + ox}:${Math.floor(midLL[1] * 1000) + oy}`;
-        for (const item of bGrid.get(k) ?? []) candidates.push(item.poly);
+    for (let segIdx = 0; segIdx < coords.length - 1; segIdx++) {
+      const a = toUtm(coords[segIdx]);
+      const b = toUtm(coords[segIdx + 1]);
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const segLen = Math.hypot(dx, dy);
+      if (segLen < 2.0) continue;
+      const nx = -dy / segLen;
+      const ny = dx / segLen;
+
+      const sampleTs = segLen > 25 ? [0.2, 0.5, 0.8] : [0.25, 0.75];
+      for (const t of sampleTs) {
+        const sampleUtm: [number, number] = [a[0] + dx * t, a[1] + dy * t];
+        const sampleLL = proj4(UTM47N, WGS84, sampleUtm) as [number, number];
+
+        const candidates: Feature<Polygon>[] = [];
+        const seenB = new Set<Feature<Polygon>>();
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const k = `${Math.floor(sampleLL[0] * 1000) + ox}:${Math.floor(sampleLL[1] * 1000) + oy}`;
+            for (const item of bGrid.get(k) ?? []) {
+              if (!seenB.has(item.poly)) {
+                seenB.add(item.poly);
+                candidates.push(item.poly);
+              }
+            }
+          }
+        }
+        if (candidates.length === 0) continue;
+
+        let minLeft = Infinity;
+        let minRight = Infinity;
+        const alongWindow = Math.min(24, Math.max(12, segLen * 0.55));
+        for (const c of candidates) {
+          const ring = c.geometry.coordinates[0] as [number, number][];
+          for (let vi = 0; vi < ring.length; vi++) {
+            const p1 = toUtm(ring[vi]);
+            const p2 = toUtm(ring[(vi + 1) % ring.length]);
+            for (const f of [0, 0.5]) {
+              const uPt: [number, number] = [p1[0] + (p2[0] - p1[0]) * f, p1[1] + (p2[1] - p1[1]) * f];
+              const rx = uPt[0] - sampleUtm[0];
+              const ry = uPt[1] - sampleUtm[1];
+              const along = Math.abs((rx * dx + ry * dy) / segLen);
+              if (along > alongWindow) continue;
+              const side = rx * nx + ry * ny;
+              const absSide = Math.abs(side);
+              if (absSide < 1.5 || absSide > 26) continue;
+              if (side > 0 && absSide < minLeft) minLeft = absSide;
+              if (side < 0 && absSide < minRight) minRight = absSide;
+            }
+          }
+        }
+
+        if (Number.isFinite(minLeft) && Number.isFinite(minRight)) {
+          const span = Math.max(4.0, Math.min(24.0, Math.round((minLeft + minRight - 1.0) * 2) / 2));
+          twoSidedWidths.push(span);
+        } else if (Number.isFinite(minLeft) || Number.isFinite(minRight)) {
+          const half = Number.isFinite(minLeft) ? minLeft : minRight;
+          if (half <= 12.0) {
+            const sym = Math.max(4.0, Math.min(18.0, Math.round((half * 2 - 1.5) * 2) / 2));
+            oneSidedWidths.push(sym);
+          }
+        }
       }
     }
-    if (candidates.length === 0) return null;
 
-    let minLeft = Infinity;
-    let minRight = Infinity;
-    for (const c of candidates) {
-      const ring = c.geometry.coordinates[0] as [number, number][];
-      for (const pt of ring) {
-        const uPt = toUtm(pt);
-        const rx = uPt[0] - mid[0];
-        const ry = uPt[1] - mid[1];
-        const along = Math.abs((rx * dx + ry * dy) / len);
-        if (along > Math.max(15, len * 0.5)) continue;
-        const side = rx * nx + ry * ny;
-        const absSide = Math.abs(side);
-        if (absSide < 1.5 || absSide > 22) continue;
-        if (side > 0 && absSide < minLeft) minLeft = absSide;
-        if (side < 0 && absSide < minRight) minRight = absSide;
-      }
+    if (twoSidedWidths.length > 0) {
+      twoSidedWidths.sort((x, y) => x - y);
+      return {
+        widthM: twoSidedWidths[Math.floor(twoSidedWidths.length / 2)],
+        mode: 'corridor_buildings_measured',
+      };
     }
-    if (!Number.isFinite(minLeft) || !Number.isFinite(minRight)) return null;
-    // Building-to-building span minus ~1.5 m buffer/setback lip clamped cleanly
-    const rawSpan = minLeft + minRight;
-    const estWidth = Math.max(4.0, Math.min(24.0, Math.round((rawSpan - 1.0) * 2) / 2));
-    return estWidth;
+    if (oneSidedWidths.length >= 2) {
+      oneSidedWidths.sort((x, y) => x - y);
+      return {
+        widthM: oneSidedWidths[Math.floor(oneSidedWidths.length / 2)],
+        mode: 'corridor_onesided_estimated',
+      };
+    }
+    return null;
   };
+
+  // First pass: measure two-sided/one-sided building corridors & collect measured medians per street name
+  const streetCorridorWidths = new Map<string, number[]>();
+  const pendingCorridorResults = new Map<string, { widthM: number; mode: 'corridor_buildings_measured' | 'corridor_onesided_estimated' } | null>();
+
+  for (const r of roadsFC.features) {
+    const props = r.properties!;
+    const rawSrc = String(props['widthSource'] ?? 'class_default');
+    const name = String(props['name'] ?? '').trim();
+    const highway = String(props['highway'] ?? '');
+    const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
+    const id = String(props['id'] ?? Math.random());
+    if (rawSrc !== 'osm_width' && rawSrc !== 'lanes_x_3.25m' && !isDualArterial) {
+      const m = measureCorridorWidth(r.geometry.coordinates as [number, number][]);
+      pendingCorridorResults.set(id, m);
+      if (m && m.mode === 'corridor_buildings_measured' && name) {
+        const list = streetCorridorWidths.get(name) ?? [];
+        list.push(m.widthM);
+        streetCorridorWidths.set(name, list);
+      }
+    }
+  }
 
   const roadStats: Record<string, number> = {};
   for (const r of roadsFC.features) {
     const props = r.properties!;
     const rawSrc = String(props['widthSource'] ?? 'class_default');
-    const name = String(props['name'] ?? '');
+    const name = String(props['name'] ?? '').trim();
     const highway = String(props['highway'] ?? '');
     const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
+    const id = String(props['id'] ?? '');
 
     if (rawSrc === 'osm_width') {
       props['widthVerified'] = true;
@@ -574,14 +665,28 @@ function main() {
         props['widthSourceNote'] = props['widthSourceNote'] ?? 'Estimated from OSM lanes x 3.25 m [unverified]';
       }
     } else {
-      const measured = !isDualArterial ? measureCorridorWidth(r.geometry.coordinates as [number, number][]) : null;
+      const measured = pendingCorridorResults.get(id) ?? null;
       const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
-      if (measured !== null && (!isDualArterial || !ov)) {
-        props['width'] = measured;
+      const sameStreet = name ? streetCorridorWidths.get(name) : undefined;
+      if (measured && measured.mode === 'corridor_buildings_measured' && (!isDualArterial || !ov)) {
+        props['width'] = measured.widthM;
         props['widthEstimated'] = true;
         props['widthVerified'] = false;
         props['widthSource'] = 'corridor_buildings_measured';
         props['widthSourceNote'] = 'Estimated span between facing building footprints [unverified]';
+      } else if (sameStreet && sameStreet.length > 0 && (!isDualArterial || !ov)) {
+        const sortedS = [...sameStreet].sort((x, y) => x - y);
+        props['width'] = sortedS[Math.floor(sortedS.length / 2)];
+        props['widthEstimated'] = true;
+        props['widthVerified'] = false;
+        props['widthSource'] = 'corridor_same_street';
+        props['widthSourceNote'] = `Estimated from facing buildings along ${name} [unverified]`;
+      } else if (measured && measured.mode === 'corridor_onesided_estimated' && (!isDualArterial || !ov)) {
+        props['width'] = measured.widthM;
+        props['widthEstimated'] = true;
+        props['widthVerified'] = false;
+        props['widthSource'] = 'corridor_onesided_estimated';
+        props['widthSourceNote'] = 'Estimated 2x centerline-to-building offset [unverified]';
       } else if (ov) {
         props['width'] = ov.widthM;
         props['widthEstimated'] = true;
@@ -608,12 +713,29 @@ function main() {
   fs.writeFileSync(path.join(outDir, 'roads.geojson'), JSON.stringify(roadsFC), 'utf8');
   fs.writeFileSync(path.join(outDir, 'zone.geojson'), JSON.stringify(outZones), 'utf8');
 
+  osmVsGoogleDisagreements.sort((a, b) => b.pctDiff - a.pctDiff);
+  const metaReport = {
+    google25dSnapshotDate: '2023-06-30',
+    totalBuildings: mergedBuildings.length,
+    heightCountsBySource: statsBySource,
+    totalRoads: roadsFC.features.length,
+    roadWidthCountsBySource: roadStats,
+    osmVsGoogleDisagreementsOver30PctCount: osmVsGoogleDisagreements.length,
+    osmVsGoogleDisagreements: osmVsGoogleDisagreements,
+  };
+  fs.writeFileSync(
+    path.join(outDir, 'data-quality-meta.json'),
+    JSON.stringify(metaReport, null, 2),
+    'utf8'
+  );
+
   const totalB = mergedBuildings.length;
   const realCount = (statsBySource['osm_height'] ?? 0) + (statsBySource['overture_height'] ?? 0);
   const taggedLevelCount = (statsBySource['levels_x_3m'] ?? 0) + (statsBySource['overture_floors_x_3m'] ?? 0);
   console.log('\n=== Phase 3 Site Enrichment Complete ===');
   console.log(`Buildings total: ${totalB} (Overture matched/added: ${ovMatchedHeights} matched, ${addedOverture.length} candidates)`);
   console.log('Height breakdown:', JSON.stringify(statsBySource));
+  console.log(`OSM vs Google 2.5D >30% disagreements (OSM kept): ${osmVsGoogleDisagreements.length}`);
   console.log(`Real explicit height: ${realCount} (${((realCount / totalB) * 100).toFixed(2)}%), Tagged levels: ${taggedLevelCount} (${((taggedLevelCount / totalB) * 100).toFixed(2)}%)`);
   console.log('Road width breakdown:', JSON.stringify(roadStats));
   console.log('site.geojson KB:', (fs.statSync(path.join(outDir, 'site.geojson')).size / 1024).toFixed(1));

@@ -395,7 +395,7 @@
         },
         "status": "verified",
         "sourceFile": "mr35-33-upd69.txt",
-        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)"
+        "thaiExcerpt": "(1) อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร (2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)"
       },
       "floorToFloorMeters": {
         "id": "mixedTowerFloorToFloorMeters",
@@ -1031,6 +1031,30 @@
       },
       "status": "unverified"
     },
+    "maxBasementParkingLevels": {
+      "id": "maxBasementParkingLevels",
+      "label": "Maximum Underground Basement Parking Levels (Before Podium Fallback)",
+      "value": 5,
+      "unit": "levels",
+      "source": {
+        "document": "Bangkok high-rise geotechnical & diaphragm-wall practice",
+        "clause": "Phra Khanong soft-clay groundwater excavation cap (unverified statutory limit)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
+    "maxPodiumParkingFloors": {
+      "id": "maxPodiumParkingFloors",
+      "label": "Maximum Above-Ground Podium Parking Floors",
+      "value": 5,
+      "unit": "floors",
+      "source": {
+        "document": "Typical urban podium massing & ramp geometry limit",
+        "clause": "Design generator limit (podium parking counted toward FAR)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
     "setbackBandGovernsByWholeBuilding": {
       "id": "setbackBandGovernsByWholeBuilding",
       "label": "Neighbour Setback Band Set by Whole-Building Height (MR 55 Cl. 50 vs BMA 2544 Cl. 54)",
@@ -1080,7 +1104,7 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ p. 110)"
       },
       "status": "verified",
-      "thaiExcerpt": "กักเก็บน้ำได้ในสัดส่วนไม่น้อยกว่า ๑ ลูกบาศก์เมตร ต่อพื้นที่ดิน ๕๐ ตารางเมตร ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละห้า",
+      "thaiExcerpt": "กักเก็บน้ำได้ในสัดส่วนไม่น้อยกว่า ๑ ลูกบาศก์เมตร ต่อพื้นที่ดิน ๕๐ ตารางเมตร ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละห้า ถ้าสามารถกักเก็บน้ำได้มากกว่า ๑ ลูกบาศก์เมตร ให้มีอัตราส่วนพื้นที่อาคารรวมเพิ่มได้ตามสัดส่วน แต่ทั้งนี้ต้องไม่เกินร้อยละยี่สิบ",
       "sourceFile": "draft4_09_regulations.txt"
     },
     {
@@ -1134,7 +1158,7 @@
         "urlOrPage": "https://plan4bangkok.com/download/ (09_ข้อกำหนดฯ pp. 108-109)"
       },
       "status": "verified",
-      "thaiExcerpt": "ต้องไม่เกินแปดเท่าของพื้นที่ที่จัดให้มี สถานรับเลี้ยงเด็กหรือสถานดูแลผู้สูงอายุในเวลากลางวัน",
+      "thaiExcerpt": "พื้นที่อาคารรวมเพิ่มได้ไม่เกินร้อยละยี่สิบ โดยพื้นที่อาคารรวมที่เพิ่มขึ้นต้องไม่เกินแปดเท่าของพื้นที่ที่จัดให้มี สถานรับเลี้ยงเด็กหรือสถานดูแลผู้สูงอายุในเวลากลางวัน",
       "sourceFile": "draft4_09_regulations.txt"
     }
   ],

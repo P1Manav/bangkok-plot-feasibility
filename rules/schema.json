@@ -180,7 +180,9 @@
         "minPlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
         "warnLargePlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
         "maxPlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
-        "minAverageWidthM": { "$ref": "#/$defs/ruleEntry" }
+        "minAverageWidthM": { "$ref": "#/$defs/ruleEntry" },
+        "maxBasementParkingLevels": { "$ref": "#/$defs/ruleEntry" },
+        "maxPodiumParkingFloors": { "$ref": "#/$defs/ruleEntry" }
       }
     },
     "bonuses": {

@@ -3,15 +3,19 @@ flowchart TB
   subgraph OFFLINE["OFFLINE - Primary Legal Research & Spatial Context Enrichment"]
     direction TB
     SRC["Primary sources: Bangkok Plan B.E. 2556, 4th Draft (East Y.10-5 / West Y.9-26), MR 33/55, BMA 2544 PDFs"]
-    OCR["Text extraction: PyMuPDF / pdftotext Thai UTF-8"]
+    OCR["Text extraction: PyMuPDF / pdftotext Thai UTF-8 into data-sources/"]
     LLM["Local Ollama (qwen2.5:7b) draft translation & human verification"]
     RULES["Schema-validated rules packs: plan2013.json, plan4thDraft.json, plan4thDraftWest.json, schema.json"]
-    OVP["Overpass OSM (3,837 bldgs, 1,525 roads, BTS) + Overture Maps (2026-11-18.0)"]
-    ENRICH["scripts/enrich-site.ts: Overture infill, height heuristic, corridor width measurement, named overrides"]
-    DATA["Static assets: site.geojson (8,337 bldgs), roads.geojson, landuse.geojson, stations.geojson, zone.geojson"]
+    VQ["scripts/verify-quotes.ts: Tier-1 whitespace vs Tier-2 warning + Thai numeral value checks"]
+    G25D["scripts/fetch-heights-25d.ts: Google Open Buildings 2.5D Temporal COG (2023-06-30, CC BY 4.0)"]
+    OVP["Overpass OSM (ODbL) + Overture Maps (2026-11-18.0, ODbL)"]
+    ENRICH["scripts/enrich-site.ts: Google 2.5D infill, OSM>30% cross-check, polyline corridor road widths"]
+    DATA["Static assets: site.geojson (8,336 bldgs), roads.geojson (1,525), data-quality-meta.json, zone.geojson"]
     SRC --> OCR
     OCR --> LLM
     LLM --> RULES
+    RULES --> VQ
+    G25D --> ENRICH
     OVP --> ENRICH
     ENRICH --> DATA
   end
@@ -19,29 +23,30 @@ flowchart TB
   subgraph CLIENT["BROWSER APP - Static Code-Split Bundle, Zero Runtime API Keys"]
     direction TB
 
-    subgraph UI["UI Layer - React 19 + TypeScript + Lazy MapLibre"]
-      MAP["MapLibre GL JS (lazy chunk) + OpenFreeMap positron basemap + sun light azimuth"]
+    subgraph UI["UI Layer - React 19 + Lazy Panels + Lazy MapLibre"]
+      MAP["MapLibre GL JS (lazy chunk, justified 1.05 MB) + OpenFreeMap positron basemap + sun azimuth"]
       DRAW["terra-draw: polygon draw, vertex drag, OSM edge prefill"]
-      EDGE["EdgeEditorOverlay: road vs neighbour role & road width with estimated badge"]
+      EDGE["EdgeEditorOverlay + lazy RoadSensitivityTable (6-30m flips & estimated badge)"]
       HDR["HeaderBar: 4 types (condo, office, hotel, mixed_use), presets, 2013 vs 4th Draft, dark/light theme"]
       GHOST["GhostLayersControl: Plot, Setbacks, Height Plane, Road Caps, Allowed Mass, Concept 3D, OSM Context, Sun"]
-      INSP["InspectorPanel: Binding Constraint & Rules Applied drawer, parking strategy, bonuses, checklist + fixHints, Floor Use/GFA/Net/Core table"]
+      INSP["InspectorPanel: lazy DataQualityPanel (snapshot/disagreements), lazy RulesAppliedDrawer, lazy RulesPackTab, ODbL/CC-BY attributions"]
     end
 
-    STORE["Zustand store (useAppStore.ts): plot, edges, packId, buildingTypeId, activeBonusIds, parkingStrategy, sunAzimuthDeg"]
+    STORE["Zustand store (useAppStore.ts): plot, edges, packId, buildingTypeId, bonuses, parkingStrategy"]
 
     subgraph WORKER["Web Worker (Comlink) - Pure TypeScript Geometry Core (src/engine/)"]
       direction TB
-      LRU["LRU cache (64 entries) + rAF debounce & monotonic job cancellation"]
-      VAL["validateAndRepairPlot: self-intersection union, winding, min/sliver/max area checks"]
+      LRU["LRU cache (rule-value fingerprinted) + rAF debounce & monotonic cancellation"]
+      VAL["validateAndRepairPlot: self-intersection union, winding, min/sliver/max area guards"]
       PROJ["proj4 EPSG:32647 UTM 47N projection & zone centroid containment (Y.7-21 / Y.10-5 / Y.9-26)"]
       RES["resolveRegulationContext: 4 building-type gates, BTS TOD distance, FAR bonuses, road caps"]
-      SET["applySetbacksAtHeight: whole-building capsule subtraction & high-rise 6m all-sides"]
+      SET["applyUniformSetbacks: whole-building capsule subtraction & high-rise 6m all-sides"]
       HGT["applyHeightPlaneAtHeight: MR 55 Cl. 44 slope + precomputed Cl. 45/46 60m exemptions"]
       CAP["Regime solver & top-floor binary trim: FAR ceiling + shoelace reconciliation"]
       OSRC["OSR & BCA open space check over ground union of all floors (incl. cantilevers)"]
-      GEN["Concept generators (A Slab, B Podium+Tower, C Courtyard) + per-floor use/net/core/units tagging"]
-      CHK["Per-edge setback, independent height-plane audit, parking, and fixHint checklist"]
+      PKG["evaluateConceptParking: multi-level basement (maxBasementParkingLevels) + automatic podium fallback"]
+      GEN["Concept generators (A Slab, B Podium+Tower, C Courtyard) & infeasible hard-gate flags"]
+      CHK["Per-edge setback, independent height-plane audit, parking strategies, fixHint checklist"]
       LRU --> VAL
       VAL --> PROJ
       PROJ --> RES
@@ -49,16 +54,19 @@ flowchart TB
       SET --> HGT
       HGT --> CAP
       CAP --> OSRC
-      OSRC --> GEN
+      OSRC --> PKG
+      PKG --> GEN
       GEN --> CHK
     end
   end
 
   subgraph QA["QUALITY & CI - GitHub Actions"]
     DOCS["Markdown link hygiene & schema validation checks"]
-    UNIT["Vitest: 19 unit & adversarial fixtures + per-floor reconciliation invariants"]
-    FUZZ["Fuzz harness: 320 seeded star plots (<50ms p95 / <120ms max, 0 breaches)"]
-    E2E["Playwright Chromium WebGL: L-plot draw, 4 types, East/West split, drawer, themes, mobile"]
+    QCI["CI verify-quotes: fails on missing excerpt or Thai/Arabic numeric value mismatch"]
+    UNIT["Vitest: 25 engine fixtures + 3 live EXTENDING drills"]
+    FUZZ["Fuzz harness: 320 plots median-of-3 pass gate (<50ms local / <100ms CI p95, max logged)"]
+    E2E["Playwright Chromium WebGL: L-plot draw, 4 types, East/West split, sensitivity, themes, mobile"]
+    SMK["scripts/smoke-live.mjs: manual workflow_dispatch + post-deploy Vercel check"]
   end
 
   subgraph SHIP["DEPLOYMENT - Static Hosting"]
@@ -70,6 +78,7 @@ flowchart TB
   RULES --> RES
   DATA --> MAP
   DATA --> RES
+  DATA --> INSP
   MAP --> DRAW
   DRAW --> STORE
   EDGE --> STORE
@@ -79,7 +88,8 @@ flowchart TB
   CHK --> INSP
   GHOST --> MAP
   DOCS --> GH
+  QCI --> GH
   UNIT --> WORKER
   FUZZ --> WORKER
   E2E --> CLIENT
-  CLIENT --> GH
+  VER --> SMK

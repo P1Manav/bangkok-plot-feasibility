@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildChecklist,
   computeProjectedFootprintUnionArea,
   evaluateFeasibility,
   evaluateRoadWidthSensitivity,
+  resolveRegulationContext,
   type FloorSlice,
   type PlotEdgeInput,
   type RulesPack,
   type UtmPolygon,
 } from '../src/engine';
+import { ringToUtm } from '../src/engine/projection';
 import { findNearestRoadEdgeMatch, prefillEdgesFromOsm } from '../src/utils/osmRoadPrefill';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
@@ -941,16 +944,31 @@ describe('Bangkok Zoning Geometry Engine', () => {
     assertEngineInvariants(dupVerticesRes);
   });
 
-  it('21. Phase 3: verifyPackQuotes validates all 3 packs verbatim and downgrades unmatched quotes under --fix', () => {
+  it('21. Phase 3/B: verifyPackQuotes validates text + values across 3 packs, warns on Tier-2, and fails when a verified value is mutated', () => {
     const res = verifyPackQuotes(
       ['rules/plan2013.json', 'rules/plan4thDraft.json', 'rules/plan4thDraftWest.json'],
       path.resolve(process.cwd(), 'data-sources'),
       false
     );
     expect(res.checkedVerified).toBe(126);
+    expect(res.tier1Passes).toBeGreaterThan(30);
+    expect(res.warnings.length).toBeGreaterThan(0);
     expect(res.failures).toHaveLength(0);
 
-    // Tamper a copy cleanly and verify autoDowngrade flips it to unverified
+    // Self-test 1: mutate a verified rule numeric value in memory -> must fail even with valid verbatim Thai quote
+    const tmpValFile = path.join(os.tmpdir(), `tampered-val-${Date.now()}.json`);
+    const sampleVal = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
+    sampleVal.rules.farBase.value = 9.0; // real quote states ๕ : ๑ (5)
+    fs.writeFileSync(tmpValFile, JSON.stringify(sampleVal, null, 2), 'utf8');
+    try {
+      const valFailRun = verifyPackQuotes([tmpValFile], path.resolve(process.cwd(), 'data-sources'), false);
+      expect(valFailRun.failures.length).toBeGreaterThanOrEqual(1);
+      expect(valFailRun.failures.some((f) => f.rulePath === 'rules.farBase' && /Rule value 9/.test(f.reason))).toBe(true);
+    } finally {
+      if (fs.existsSync(tmpValFile)) fs.unlinkSync(tmpValFile);
+    }
+
+    // Self-test 2: tamper excerpt and verify autoDowngrade flips it to unverified under --fix
     const tmpFile = path.join(os.tmpdir(), `tampered-pack-${Date.now()}.json`);
     const sample = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
     sample.rules.farBase.thaiExcerpt = 'ข้อความปลอมที่ไม่มีอยู่ในกฎหมายจริง';
@@ -1054,5 +1072,202 @@ describe('Bangkok Zoning Geometry Engine', () => {
     });
     expect(verifiedRes.dependsOnEstimatedRoadWidth).toBe(false);
     expect(verifiedRes.estimatedRoadEdgesAffecting).toEqual([]);
+  });
+
+  it('24. Task C: Hard-gate infeasibility across no-road, short frontage (<12 m), and narrow road (<10 m) plots', () => {
+    // 1. No-road plot -> infeasible=true on result & all concepts with explicit reasons
+    const rect40x40 = rectMeters(40, 40);
+    const noRoad = evaluateFeasibility({
+      plotRingLngLat: rect40x40,
+      edges: [0, 1, 2, 3].map((i) => ({ index: i, role: 'neighbour' as const, roadWidthM: 0 })),
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(noRoad.valid).toBe(true);
+    expect(noRoad.noRoadFrontage).toBe(true);
+    expect(noRoad.infeasible).toBe(true);
+    expect(noRoad.infeasibleReasons.some((r) => /road frontage/i.test(r))).toBe(true);
+    for (const c of noRoad.concepts) {
+      expect(c.infeasible).toBe(true);
+      expect(c.infeasibleReasons.some((r) => /road/i.test(r))).toBe(true);
+    }
+
+    // 2. Short frontage (< 12 m on 30 m road): blocks high-rise (highRiseAllowed=false), checklists note 12 m min
+    const shortFront10m = rectMeters(10, 50);
+    const rShort10 = evaluateFeasibility({
+      plotRingLngLat: shortFront10m,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(rShort10.highRiseAllowed).toBe(false);
+    expect(rShort10.heightCapReason).toMatch(/12\.0 m|12 m frontage/i);
+
+    // 3.5 m ultra-short frontage pinched by perimeter setbacks -> infeasible=true on result & concepts
+    const shortFrontThin = rectMeters(3.5, 50);
+    const rShort5 = evaluateFeasibility({
+      plotRingLngLat: shortFrontThin,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(rShort5.infeasible).toBe(true);
+    expect(rShort5.infeasibleReasons.length).toBeGreaterThan(0);
+
+    // Direct MR33 short-frontage gate check on <12 m frontage >= 23 m building height
+    const ctxShortFront = resolveRegulationContext(
+      500,
+      shortFront10m,
+      ringToUtm(shortFront10m),
+      plan2013,
+      [],
+      [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      [],
+      [],
+      'condo'
+    );
+    const shortFrontProbe = buildChecklist(
+      [
+        {
+          floorNumber: 1,
+          minHeightM: 0,
+          heightM: 25.0,
+          footprintAreaSqm: 150,
+          cumulativeAreaSqm: 150,
+          polygonsUtm: [[[[673853, 1514906], [673857, 1514906], [673857, 1514944], [673853, 1514944]]]],
+          polygonsLngLat: [],
+        },
+      ],
+      150,
+      25.0,
+      500,
+      ctxShortFront,
+      plan2013,
+      'basement',
+      5,
+      2
+    );
+    const shortHr = shortFrontProbe.checklist.find((i) => i.id === 'high_rise_road_gate')!;
+    expect(shortHr.pass).toBe(false);
+    expect(shortHr.reason).toMatch(/Short road frontage/i);
+
+    // 3. Narrow road (< 10 m) trying high-rise height (>= 23 m) fails hard gate
+    const ctx6m = resolveRegulationContext(
+      1600,
+      rect40x40,
+      ringToUtm(rect40x40),
+      plan2013,
+      [],
+      [
+        { index: 0, role: 'road', roadWidthM: 6 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      [],
+      [],
+      'condo'
+    );
+    const highRiseProbe = buildChecklist(
+      [
+        {
+          floorNumber: 1,
+          minHeightM: 0,
+          heightM: 25.0,
+          footprintAreaSqm: 200,
+          cumulativeAreaSqm: 200,
+          polygonsUtm: [[[[673860, 1514910], [673880, 1514910], [673880, 1514920], [673860, 1514920]]]],
+          polygonsLngLat: [],
+        },
+      ],
+      200,
+      25.0,
+      1600,
+      ctx6m,
+      plan2013,
+      'basement',
+      10,
+      2
+    );
+    const hrGate = highRiseProbe.checklist.find((i) => i.id === 'high_rise_road_gate')!;
+    const htCap = highRiseProbe.checklist.find((i) => i.id === 'height_cap')!;
+    expect(hrGate.pass).toBe(false);
+    expect(htCap.pass).toBe(false);
+    expect(hrGate.reason).toMatch(/Narrow road/i);
+  });
+
+  it('25. Task D: Multi-level basement + automatic podium parking fallback on 40x50 m across 4 types & impossible tiny plot', () => {
+    const plot40x50 = rectMeters(40, 50); // 2,000 m2
+    const edges30m: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const nearBts = [toLngLat([ORIGIN_UTM[0] + 100, ORIGIN_UTM[1] + 50])];
+
+    for (const bt of ['condo', 'office', 'hotel', 'mixed_use'] as const) {
+      const res = evaluateFeasibility({
+        plotRingLngLat: plot40x50,
+        edges: edges30m,
+        buildingTypeId: bt,
+        rulesPack: plan4thDraft, // allows high GFA Office (11,000 m2 -> >150 stalls on 40x50!)
+        activeBonusIds: [],
+        parkingStrategy: 'basement',
+        stationsLngLat: nearBts,
+      });
+      assertEngineInvariants(res);
+      const anyPassingParking = res.concepts.some(
+        (c) => c.available && c.checklist.find((i) => i.id === 'parking')?.pass
+      );
+      expect(anyPassingParking).toBe(true);
+      if (bt === 'office') {
+        // Office on 40x50 exceeds 5 basements (~150 bays) on Concept A/B and succeeds via podium fallback!
+        const cB = res.concepts.find((c) => c.id === 'B')!;
+        expect(cB.parkingSpacesProvided).toBeGreaterThanOrEqual(cB.parkingSpacesRequired);
+        if (cB.usedPodiumFallback) {
+          expect(cB.basementLevelsCount).toBe(plan4thDraft.rules.maxBasementParkingLevels?.value ?? 5);
+          expect(cB.parkingFloorsCount).toBeGreaterThan(0);
+          expect(cB.slices[0]!.useType).toBe('Parking');
+        }
+      }
+    }
+
+    // Genuinely impossible tiny plot for full parking: tiny narrow lot on 30m road where 12x40m yields <140 m2 pocket & high GFA?
+    // Even cleaner: check buildChecklist / concept with maxBasementParkingLevels = 1 & maxPodiumParkingFloors = 1 on office 40x50
+    const tinyCapPack = structuredClone(plan4thDraft);
+    tinyCapPack.rules.maxBasementParkingLevels!.value = 1;
+    tinyCapPack.rules.maxPodiumParkingFloors!.value = 1;
+    const impossiblePkg = evaluateFeasibility({
+      plotRingLngLat: plot40x50,
+      edges: edges30m,
+      buildingTypeId: 'office',
+      rulesPack: tinyCapPack,
+      activeBonusIds: [],
+      parkingStrategy: 'basement',
+      stationsLngLat: nearBts,
+    });
+    const officePkgCheck = impossiblePkg.concepts[0]!.checklist.find((i) => i.id === 'parking')!;
+    expect(officePkgCheck.pass).toBe(false);
+    expect(officePkgCheck.reason).toMatch(/Exhausted all allowed strategies/i);
+    expect(impossiblePkg.concepts[0]!.parkingStrategiesTried?.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -668,7 +668,7 @@ export function MapView() {
         : emptyFC;
     (map.getSource('concept-slices') as maplibregl.GeoJSONSource | undefined)?.setData(conceptData);
 
-    const mutedNoRoad = Boolean(result.noRoadFrontage);
+    const mutedNoRoad = Boolean(result.noRoadFrontage || result.infeasible || selectedConcept?.infeasible);
     map.setPaintProperty('concept-slices-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.28 : 0.92);
     map.setPaintProperty('ghost-far_mass-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.07 : 0.16);
 

@@ -459,7 +459,9 @@ export function buildChecklist(
   pack: RulesPack,
   parkingStrategy: ParkingStrategy,
   parkingSpacesProvided: number,
-  parkingSpacesRequired: number
+  parkingSpacesRequired: number,
+  parkingStrategiesTried: string[] = [],
+  usedPodiumFallback = false
 ): {
   checklist: ChecklistItem[];
   overallPass: boolean;
@@ -538,15 +540,17 @@ export function buildChecklist(
       label: 'Public Road Frontage',
       pass: hasRoadFrontage,
       actual: hasRoadFrontage
-        ? `${ctx.roadEdges.length} road edge(s), max ${ctx.maxRoadWidthM.toFixed(1)} m`
+        ? `${ctx.roadEdges.length} road edge(s), max ${ctx.maxRoadWidthM.toFixed(1)} m (${ctx.maxRoadFrontageM.toFixed(1)} m frontage)`
         : '0 road edges selected',
-      limit: '>= 1 public road edge',
-      reason: hasRoadFrontage
-        ? 'Site connects to public road frontage'
-        : 'No road frontage selected - height capped below 23 m',
+      limit: '>= 1 public road edge (>= 12 m frontage & >= 10 m width for >= 23 m high-rise)',
+      reason: !hasRoadFrontage
+        ? 'No road frontage selected — illustrative only (not buildable as drawn; requires >= 1 public road edge)'
+        : !ctx.highRiseAllowed
+          ? ctx.heightCapReason
+          : 'Site connects to qualifying public road frontage',
       fixHint: hasRoadFrontage
         ? undefined
-        : 'Mark at least one plot edge as Road in the Edge Editor (>= 10 m width for >= 23 m high-rise).',
+        : 'Click "Mark nearest edge as road" or toggle an edge to Road in the Edge Editor.',
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2 / MR55 Cl. 41',
       status: 'verified',
@@ -637,8 +641,12 @@ export function buildChecklist(
             : '>= 10 m road, >= 12 m frontage'
           : 'N/A (<23 m & <=10,000 m²)',
       reason: highRiseGatePass
-        ? 'Road width & frontage satisfy MR33 access gate'
-        : 'Insufficient road width or < 12 m frontage for high-rise/XL',
+        ? !ctx.highRiseAllowed
+          ? `Low-rise (<23 m & <=10,000 m²) permitted (${ctx.heightCapReason})`
+          : 'Road width & frontage satisfy MR33 access gate'
+        : ctx.maxRoadFrontageM < r.highRiseMinFrontageAndAccessM.value
+          ? `Short road frontage ${ctx.maxRoadFrontageM.toFixed(1)} m < ${r.highRiseMinFrontageAndAccessM.value.toFixed(1)} m required for high-rise/extra-large (MR33 Cl. 2)`
+          : `Narrow road ${ctx.maxRoadWidthM.toFixed(1)} m < ${(totalGfaSqm > 30000 ? r.highRiseOver30000MinRoadWidthM.value : r.highRiseUnder30000MinRoadWidthM.value).toFixed(1)} m required for high-rise/extra-large`,
       fixHint: highRiseGatePass
         ? undefined
         : 'Keep GFA <= 10,000 m² and height < 23 m, or ensure >= 12 m continuous frontage onto >= 10 m road.',
@@ -681,19 +689,21 @@ export function buildChecklist(
       id: 'parking',
       label: `${bt.label.split(' ')[0]} Parking (Provided vs Required)`,
       pass: parkingPass,
-      actual: `${parkingSpacesProvided} provided (${parkingStrategy}) vs ${parkingSpacesRequired} req`,
+      actual: `${parkingSpacesProvided} provided vs ${parkingSpacesRequired} req${usedPodiumFallback ? ' (basement + podium fallback)' : ` (${parkingStrategy})`}`,
       limit:
         parkingSpacesRequired > 0
-          ? `>= ${parkingSpacesRequired} spaces (${bt.id === 'office' ? '1/60 m² Office' : bt.id === 'hotel' ? 'max(1/10 keys, 1/120 m²)' : bt.id === 'mixed_use' ? '1/60 retail + 1/120 resi' : `1/120 m²; assumes ${avgUnitSize} m² unit`})`
+          ? `>= ${parkingSpacesRequired} spaces (${bt.id === 'office' ? '1/60 m² Office' : bt.id === 'hotel' ? 'max(1/10 keys, 1/120 m²)' : bt.id === 'mixed_use' ? '1/60 retail + 1/120 resi' : bt.avgUnitOrKeySizeSqm ? `1/120 m²; assumes ${avgUnitSize} m² unit` : `1/${bt.parkingSqmPerSpace.value} m²`})`
           : 'Exempt (<1,000–2,000 m² threshold)',
       reason: parkingPass
-        ? `${parkingStrategy === 'basement' ? 'Basement bays (non-FAR assumption)' : 'Podium floors (counted in FAR)'} satisfy requirement`
-        : `${parkingStrategy === 'basement' ? 'Footprint too small/narrow for ramp & stalls' : 'Podium floors insufficient for required parking'} (${parkingSpacesProvided} < ${parkingSpacesRequired})`,
+        ? usedPodiumFallback
+          ? `Reached ${r.maxBasementParkingLevels?.value ?? 5}-level basement cap; satisfied via automatic podium parking fallback (${parkingStrategiesTried.join(' -> ')})`
+          : parkingStrategy === 'basement'
+            ? `Multi-level basement (${parkingStrategiesTried.join(', ') || 'non-FAR assumption'}) satisfies requirement`
+            : `Podium parking floors (counted in FAR: ${parkingStrategiesTried.join(', ')}) satisfy requirement`
+        : `Exhausted all allowed strategies (${parkingStrategiesTried.join('; ') || parkingStrategy}): ${parkingSpacesProvided} < ${parkingSpacesRequired} required`,
       fixHint: parkingPass
         ? undefined
-        : parkingStrategy === 'basement'
-          ? 'Enlarge setback-clear basement footprint or switch to Podium Parking (counted in FAR).'
-          : 'Switch to Basement Parking (non-FAR) or trim upper habitable floors to reduce demand.',
+        : 'Plot pocket is too small across max allowed basement levels and podium floors; reduce GFA or merge adjacent lots.',
       ruleId: bt.parkingSqmPerSpace.id,
       clause: bt.parkingSqmPerSpace.source.clause,
       status: bt.id === 'office' ? 'verified' : 'unverified',
@@ -822,22 +832,41 @@ function evaluateConceptParking(
   parkingStrategy: ParkingStrategy,
   ctx: ResolvedRegulationContext,
   pack: RulesPack
-): { required: number; provided: number; podiumFloors: number; basementLevels: number } {
+): {
+  required: number;
+  provided: number;
+  podiumFloors: number;
+  basementLevels: number;
+  strategiesTried: string[];
+  usedPodiumFallback: boolean;
+} {
   if (slices.length === 0) {
-    return { required: 0, provided: 0, podiumFloors: 0, basementLevels: 0 };
+    return {
+      required: 0,
+      provided: 0,
+      podiumFloors: 0,
+      basementLevels: 0,
+      strategiesTried: [],
+      usedPodiumFallback: false,
+    };
   }
   const r = pack.rules;
   const bt = ctx.buildingCfg;
   const stallArea = r.parkingSpaceAreaAllowanceSqm?.value ?? 28;
   const unitThreshold = r.parkingUnitThresholdSqm?.value ?? 60;
   const largeRatio = r.parkingLargeBuildingRatioSqm.value;
+  const maxBasementCap = Math.max(1, Math.round(r.maxBasementParkingLevels?.value ?? 5));
+  const maxPodiumCap = Math.max(1, Math.round(r.maxPodiumParkingFloors?.value ?? 5));
 
   const isLargeBuilding = totalGfaSqm > 2000 || (maxHeightM >= 15 && totalGfaSqm > 1000);
   const byLargeRule = isLargeBuilding ? Math.ceil(totalGfaSqm / largeRatio) : 0;
 
   const computeRequiredForGfa = (activeGfaSqm: number, parkingFloorGfa: number): number => {
     const netActiveGfa = Math.max(0, activeGfaSqm - parkingFloorGfa);
-    if (bt.id === 'office' || (!bt.avgUnitOrKeySizeSqm && !bt.parkingPerRoomsThreshold && bt.id !== 'mixed_use' && bt.parkingSqmPerSpace?.value)) {
+    if (
+      bt.id === 'office' ||
+      (!bt.avgUnitOrKeySizeSqm && !bt.parkingPerRoomsThreshold && bt.id !== 'mixed_use' && bt.parkingSqmPerSpace?.value)
+    ) {
       const ratio = bt.parkingSqmPerSpace.value || 60;
       const byRatio = netActiveGfa >= 300 ? Math.ceil(netActiveGfa / ratio) : 0;
       return Math.max(byRatio, byLargeRule);
@@ -872,44 +901,129 @@ function evaluateConceptParking(
   const bayCapacityForArea = (areaSqm: number) =>
     areaSqm >= 140 ? Math.floor((areaSqm * 0.80) / stallArea) : Math.floor((areaSqm * 0.55) / stallArea);
 
+  const strategiesTried: string[] = [];
+  const baysPerBasement = bayCapacityForArea(groundEnvelopeAreaSqm);
+
   if (parkingStrategy === 'basement') {
-    const required = computeRequiredForGfa(totalGfaSqm, 0);
-    if (required === 0) {
-      return { required: 0, provided: 0, podiumFloors: 0, basementLevels: 0 };
+    const requiredBase = computeRequiredForGfa(totalGfaSqm, 0);
+    if (requiredBase === 0) {
+      return {
+        required: 0,
+        provided: 0,
+        podiumFloors: 0,
+        basementLevels: 0,
+        strategiesTried: ['exempt (<1,000-2,000 m2 threshold)'],
+        usedPodiumFallback: false,
+      };
     }
-    // Underground basements may extend across the entire setback-clear ground envelope (MR 33 Cl. 4)
-    const baysPerBasement = bayCapacityForArea(groundEnvelopeAreaSqm);
-    if (baysPerBasement <= 0) {
-      return { required, provided: 0, podiumFloors: 0, basementLevels: 0 };
+
+    const basementLevels =
+      baysPerBasement > 0 ? Math.min(maxBasementCap, Math.ceil(requiredBase / baysPerBasement)) : 0;
+    const basementProvided = basementLevels * baysPerBasement;
+    strategiesTried.push(`basement (${basementLevels}/${maxBasementCap}L -> ${basementProvided} bays)`);
+
+    if (basementProvided >= requiredBase) {
+      return {
+        required: requiredBase,
+        provided: basementProvided,
+        podiumFloors: 0,
+        basementLevels,
+        strategiesTried,
+        usedPodiumFallback: false,
+      };
     }
-    const basementLevels = Math.min(5, Math.ceil(required / baysPerBasement));
+
+    // D: Basement cap reached -> automatically fall back to converting lower podium floors to Parking
+    const maxFallbackPodium = Math.min(maxPodiumCap, Math.max(0, slices.length - 1));
+    let podiumFloors = 0;
+    let podiumProvided = 0;
+    let parkingGfa = 0;
+    let reqNow = requiredBase;
+
+    for (let i = 0; i < maxFallbackPodium; i++) {
+      const sArea = independentPolygonsArea(slices[i].polygonsUtm);
+      podiumFloors++;
+      parkingGfa += sArea;
+      podiumProvided += bayCapacityForArea(sArea);
+      reqNow = computeRequiredForGfa(totalGfaSqm, parkingGfa);
+      if (basementProvided + podiumProvided >= reqNow) {
+        strategiesTried.push(
+          `podium fallback (${podiumFloors}/${maxFallbackPodium}F -> ${basementProvided + podiumProvided} total bays)`
+        );
+        return {
+          required: reqNow,
+          provided: basementProvided + podiumProvided,
+          podiumFloors,
+          basementLevels,
+          strategiesTried,
+          usedPodiumFallback: true,
+        };
+      }
+    }
+
+    strategiesTried.push(
+      `podium fallback (${podiumFloors}/${maxPodiumCap}F -> ${basementProvided + podiumProvided} total bays)`
+    );
     return {
-      required,
-      provided: basementLevels * baysPerBasement,
-      podiumFloors: 0,
+      required: reqNow,
+      provided: basementProvided + podiumProvided,
+      podiumFloors,
       basementLevels,
+      strategiesTried,
+      usedPodiumFallback: podiumFloors > 0,
     };
   }
 
-  // Podium parking floors count toward FAR under conservative reading (MR 56 Cl. 4)
-  const maxPodiumCandidate = Math.max(1, Math.min(5, Math.floor(slices.length / 2)));
+  // Explicit Podium parking strategy (counted toward FAR), falling back to basement only if podium alone falls short
+  const maxPodiumCandidate = Math.max(1, Math.min(maxPodiumCap, Math.floor(slices.length / 2)));
   let podiumFloors = 0;
   let provided = 0;
   let parkingGfa = 0;
+  let reqNow = computeRequiredForGfa(totalGfaSqm, 0);
 
   for (let i = 0; i < maxPodiumCandidate; i++) {
     const sArea = independentPolygonsArea(slices[i].polygonsUtm);
     podiumFloors++;
     parkingGfa += sArea;
     provided += bayCapacityForArea(sArea);
-    const reqNow = computeRequiredForGfa(totalGfaSqm, parkingGfa);
+    reqNow = computeRequiredForGfa(totalGfaSqm, parkingGfa);
     if (provided >= reqNow) {
-      return { required: reqNow, provided, podiumFloors, basementLevels: 0 };
+      strategiesTried.push(`podium (${podiumFloors}F -> ${provided} bays)`);
+      return {
+        required: reqNow,
+        provided,
+        podiumFloors,
+        basementLevels: 0,
+        strategiesTried,
+        usedPodiumFallback: false,
+      };
     }
   }
 
-  const required = computeRequiredForGfa(totalGfaSqm, parkingGfa);
-  return { required, provided, podiumFloors, basementLevels: 0 };
+  strategiesTried.push(`podium (${podiumFloors}/${maxPodiumCandidate}F -> ${provided} bays)`);
+  if (baysPerBasement > 0 && reqNow > provided) {
+    const extraNeeded = reqNow - provided;
+    const basementLevels = Math.min(maxBasementCap, Math.ceil(extraNeeded / baysPerBasement));
+    const totalWithBase = provided + basementLevels * baysPerBasement;
+    strategiesTried.push(`basement overflow (${basementLevels}/${maxBasementCap}L -> ${totalWithBase} total bays)`);
+    return {
+      required: reqNow,
+      provided: totalWithBase,
+      podiumFloors,
+      basementLevels,
+      strategiesTried,
+      usedPodiumFallback: false,
+    };
+  }
+
+  return {
+    required: reqNow,
+    provided,
+    podiumFloors,
+    basementLevels: 0,
+    strategiesTried,
+    usedPodiumFallback: false,
+  };
 }
 
 function enrichConceptSlicesWithUses(
@@ -917,7 +1031,7 @@ function enrichConceptSlicesWithUses(
   podiumParkingFloors: number,
   explicitPodiumFloors: number,
   buildingTypeId: string,
-  parkingStrategy: ParkingStrategy,
+  _parkingStrategy: ParkingStrategy,
   avgCondoUnitSqm: number
 ): {
   slices: FloorSlice[];
@@ -936,7 +1050,7 @@ function enrichConceptSlicesWithUses(
     let net = 0;
     let core = 0;
 
-    if (parkingStrategy === 'podium' && idx < podiumParkingFloors) {
+    if (idx < podiumParkingFloors) {
       useType = 'Parking';
       coreRatio = 0.08;
       core = Math.round(s.footprintAreaSqm * coreRatio * 100) / 100;
@@ -1014,6 +1128,14 @@ export function generateConceptDesigns(
       parkingSpacesProvided: 0,
       parkingFloorsCount: 0,
       basementLevelsCount: 0,
+      parkingStrategiesTried: [] as string[],
+      usedPodiumFallback: false,
+      infeasible: true,
+      infeasibleReasons: [
+        ctx.roadEdges.length === 0
+          ? 'No public road frontage selected — permit requires >= 1 public road edge.'
+          : 'Perimeter setbacks / road width left no buildable envelope floorplate.',
+      ],
       minEdgeClearanceM: 0,
       worstSetbackEdgeIndex: null,
       checklist: [] as ChecklistItem[],
@@ -1087,14 +1209,33 @@ export function generateConceptDesigns(
       pack,
       parkingStrategy,
       pkg.provided,
-      pkg.required
+      pkg.required,
+      pkg.strategiesTried,
+      pkg.usedPodiumFallback
     );
+    const hardGateReasons: string[] = [];
+    if (enriched.slices.length === 0) {
+      hardGateReasons.push(unavailableReason ?? 'No buildable floorplate after setbacks / height plane.');
+    }
+    for (const item of check.checklist) {
+      if (
+        !item.pass &&
+        (item.id === 'road_frontage' ||
+          item.id === 'height_cap' ||
+          item.id === 'high_rise_road_gate' ||
+          item.id === 'type_zoning_gate')
+      ) {
+        hardGateReasons.push(item.reason);
+      }
+    }
     return {
       id,
       name,
       subtitle,
       available: enriched.slices.length > 0,
       unavailableReason,
+      infeasible: hardGateReasons.length > 0,
+      infeasibleReasons: hardGateReasons,
       slices: enriched.slices,
       totalGfaSqm,
       netSaleableAreaSqm: enriched.netSaleableAreaSqm,
@@ -1108,6 +1249,8 @@ export function generateConceptDesigns(
       parkingSpacesProvided: pkg.provided,
       parkingFloorsCount: pkg.podiumFloors,
       basementLevelsCount: pkg.basementLevels,
+      parkingStrategiesTried: pkg.strategiesTried,
+      usedPodiumFallback: pkg.usedPodiumFallback,
       ...check,
     };
   };

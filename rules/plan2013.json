@@ -385,7 +385,7 @@
           "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)"
         },
         "status": "verified",
-        "thaiExcerpt": "(2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)",
+        "thaiExcerpt": "(1) อาคารที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 30 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร (2) อาคารพาณิชย์ โรงงาน อาคารสาธารณะ และอาคารอืนที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อย กว่าร้อยละ 10 ของพื้นที่่ดินที่ใช้เป็นที่ตั้งอาคาร แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)",
         "sourceFile": "mr35-33-upd69.txt"
       },
       "floorToFloorMeters": {
@@ -992,6 +992,30 @@
       },
       "status": "unverified"
     },
+    "maxBasementParkingLevels": {
+      "id": "maxBasementParkingLevels",
+      "label": "Maximum Underground Basement Parking Levels (Before Podium Fallback)",
+      "value": 5,
+      "unit": "levels",
+      "source": {
+        "document": "Bangkok high-rise geotechnical & diaphragm-wall practice",
+        "clause": "Phra Khanong soft-clay groundwater excavation cap (unverified statutory limit)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
+    "maxPodiumParkingFloors": {
+      "id": "maxPodiumParkingFloors",
+      "label": "Maximum Above-Ground Podium Parking Floors",
+      "value": 5,
+      "unit": "floors",
+      "source": {
+        "document": "Typical urban podium massing & ramp geometry limit",
+        "clause": "Design generator limit (podium parking counted toward FAR)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
     "setbackBandGovernsByWholeBuilding": {
       "id": "setbackBandGovernsByWholeBuilding",
       "label": "Neighbour Setback Band Set by Whole-Building Height (MR 55 Cl. 50 vs BMA 2544 Cl. 54)",
@@ -1042,7 +1066,7 @@
       },
       "status": "verified",
       "sourceFile": "mr56-bma-full.txt",
-      "thaiExcerpt": "อาคารอนุรักษ์พลังงานตามมาตรฐานที่รับรองโดยมูลนิธิ อาคารเขียวไทยหรือองค์กรอื่นซึ่งได้รับความเห็นชอบจากคณะกรรมการผังเมือง ให้มีอัตราส่วนพื้นที่ อาคารรวมต่อพื้นที่ดินเพิ่มได้ ดังต่อไปนี้"
+      "thaiExcerpt": "อาคารอนุรักษ์พลังงานตามมาตรฐานที่รับรองโดยมูลนิธิ อาคารเขียวไทยหรือองค์กรอื่นซึ่งได้รับความเห็นชอบจากคณะกรรมการผังเมือง ให้มีอัตราส่วนพื้นที่ อาคารรวมต่อพื้นที่ดินเพิ่มได้ ดังต่อไปนี้ (๑) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่หนึ่ง ให้มีอัตราส่วนพื้นที่อาคารรวม ต่อพื้นที่ดินเพิ่มได้ไม่เกินร้อยละห้า (๒) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่สอง ให้มีอัตราส่วนพื้นที่อาคารรวม ต่อพื้นที่ดินเพิ่มได้ไม่เกินร้อยละสิบ (๓) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่สาม ให้มีอัตราส่วนพื้นที่อาคารรวม ต่อพื้นที่ดินเพิ่มได้ไม่เกินร้อยละสิบห้า (๔) อาคารที่ได้รับการรับรองการอนุรักษ์พลังงานระดับที่สี่ ให้มีอัตราส่วนพื้นที่อาคารรวม ต่อพื้นที่ดินเพิ่มได้ไม่เกินร้อยละยี่สิบ"
     },
     {
       "id": "low_income_housing",

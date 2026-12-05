@@ -5,7 +5,7 @@ interface Props {
   currentWidthM: number;
 }
 
-export function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props) {
+export default function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props) {
   const rows = useAppStore((s) => s.sensitivityRows);
   const loading = useAppStore((s) => s.sensitivityLoading);
   const updateEdge = useAppStore((s) => s.updateEdge);

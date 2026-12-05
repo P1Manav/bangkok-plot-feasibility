@@ -1,5 +1,7 @@
+import { lazy, Suspense } from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { RoadSensitivityTable } from './RoadSensitivityTable';
+
+const RoadSensitivityTable = lazy(() => import('./RoadSensitivityTable'));
 
 const QUICK_WIDTHS = [6, 10, 16, 30];
 
@@ -145,7 +147,9 @@ export function EdgeEditorOverlay() {
             ))}
           </div>
 
-          <RoadSensitivityTable edgeIndex={edge.index} currentWidthM={edge.roadWidthM} />
+          <Suspense fallback={<div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 6 }}>Loading sensitivity...</div>}>
+            <RoadSensitivityTable edgeIndex={edge.index} currentWidthM={edge.roadWidthM} />
+          </Suspense>
         </div>
       )}
     </div>

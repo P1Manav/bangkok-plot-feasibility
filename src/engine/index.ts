@@ -19,10 +19,14 @@ export * from './types';
 export { toUtm, toLngLat, ringToUtm, polygonsUtmToLngLat } from './projection';
 export { validateAndRepairPlot, hasSelfIntersection } from './polygonOps';
 export { resolveRegulationContext } from './rulesResolver';
-export { computeProjectedFootprintUnionArea } from './concepts';
+export { computeProjectedFootprintUnionArea, buildChecklist } from './concepts';
 
 const FEASIBILITY_CACHE = new Map<string, FeasibilityResult>();
 const FEASIBILITY_CACHE_MAX = 64;
+
+export function clearFeasibilityCache(): void {
+  FEASIBILITY_CACHE.clear();
+}
 
 function buildPackFingerprint(pack: RulesPack): string {
   const ruleVals = Object.values(pack.rules)
@@ -85,6 +89,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     return {
       valid: false,
       errorMessage: validated.errorMessage ?? 'Invalid plot polygon.',
+      infeasible: true,
+      infeasibleReasons: [validated.errorMessage ?? 'Invalid plot polygon.'],
       noRoadFrontage: false,
       dependsOnEstimatedRoadWidth: false,
       estimatedRoadEdgesAffecting: [],
@@ -131,6 +137,10 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       valid: false,
       errorMessage:
         `Plot centroid lies outside modelled Phra Khanong zones (${input.rulesPack.packId === 'plan2013' ? 'ย.7-21' : 'ย.10-5 East / ย.9-26 West'}). Evaluation is disabled outside mapped boundaries instead of extrapolating.`,
+      infeasible: true,
+      infeasibleReasons: [
+        `Plot centroid lies outside modelled Phra Khanong zones (${input.rulesPack.packId === 'plan2013' ? 'ย.7-21' : 'ย.10-5 East / ย.9-26 West'}).`,
+      ],
       noRoadFrontage: false,
       dependsOnEstimatedRoadWidth: false,
       estimatedRoadEdgesAffecting: [],
@@ -215,21 +225,36 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   }
 
   const anyConceptAvailable = concepts.some((c) => c.available && c.floorCount > 0);
-  let infeasibleReason: string | undefined;
+  const infeasibleReasons: string[] = [];
+  if (noRoadFrontage) {
+    infeasibleReasons.push('No public road frontage selected — building permit requires >= 1 public road edge.');
+  }
   if (!anyConceptAvailable) {
     if (env.allowedEnvelopeSlices.length === 0) {
       if (env.ghostLayers.setbacks.slices.length === 0) {
-        infeasibleReason = `Perimeter setbacks consumed the entire buildable footprint (${validated.areaSqm.toFixed(0)} m² plot, min width ${validated.minThicknessM.toFixed(1)} m).`;
+        infeasibleReasons.push(
+          `Perimeter setbacks consumed the entire buildable footprint (${validated.areaSqm.toFixed(0)} m² plot, min width ${validated.minThicknessM.toFixed(1)} m).`
+        );
       } else if (env.ghostLayers.height_plane.slices.length === 0) {
-        infeasibleReason = `2x road height plane clipped all buildable area above perimeter setbacks.`;
+        infeasibleReasons.push(`2x road height plane clipped all buildable area above perimeter setbacks.`);
       } else {
-        infeasibleReason = `Zoning height/area caps (${ctx.heightCapReason}) left zero feasible buildable floors.`;
+        infeasibleReasons.push(`Zoning height/area caps (${ctx.heightCapReason}) left zero feasible buildable floors.`);
       }
     } else {
       const pocketArea = env.allowedEnvelopeSlices[0]?.footprintAreaSqm ?? 0;
-      infeasibleReason = `Remaining setback-clear pocket (${pocketArea.toFixed(1)} m²) is too narrow or small to fit a viable concept floorplate.`;
+      infeasibleReasons.push(
+        `Remaining setback-clear pocket (${pocketArea.toFixed(1)} m²) is too narrow or small to fit a viable concept floorplate.`
+      );
+    }
+  } else if (concepts.every((c) => c.infeasible)) {
+    for (const c of concepts) {
+      for (const r of c.infeasibleReasons) {
+        if (!infeasibleReasons.includes(r)) infeasibleReasons.push(r);
+      }
     }
   }
+  const infeasible = infeasibleReasons.length > 0;
+  const infeasibleReason = infeasibleReasons[0];
 
   const plotPolygonLngLat = polygonsUtmToLngLat([[validated.outerRingUtm]])[0];
 
@@ -240,6 +265,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
 
   const computed: FeasibilityResult = {
     valid: true,
+    infeasible,
+    infeasibleReasons,
     infeasibleReason,
     noRoadFrontage,
     dependsOnEstimatedRoadWidth,

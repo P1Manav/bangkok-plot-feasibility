@@ -221,6 +221,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     }
     await expect(page.getByTestId('no-road-banner')).toBeVisible();
     await expect(page.getByTestId('illustrative-no-road-badge')).toBeVisible();
+    await expect(page.getByTestId('concept-infeasible-reasons')).toBeVisible();
     await page.getByTestId('mark-nearest-road-btn').click();
     await expect(page.getByTestId('no-road-banner')).toBeHidden();
 
@@ -236,11 +237,15 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('rules-applied-drawer')).toContainText(/MR33|MR55|FAR|Setback/i);
     await expect(page.getByTestId('rules-verification-footer')).toContainText(/verified/i);
     await expect(page.getByTestId('rules-verification-footer')).toContainText(/unverified/i);
+    await expect(page.getByTestId('data-attributions-footer')).toContainText(/OpenStreetMap contributors/i);
+    await expect(page.getByTestId('data-attributions-footer')).toContainText(/CC BY 4\.0/i);
 
-    // Phase 4: Data Quality panel & always-visible Estimated/2.5D heights badge
+    // Phase 4 / Task E: Data Quality panel, 2023-06-30 snapshot caveat & >30% OSM vs Google cross-check
     await expect(page.getByTestId('estimated-heights-legend')).toBeVisible();
     await page.getByTestId('data-quality-toggle').click();
     await expect(page.getByTestId('data-quality-panel')).toBeVisible();
+    await expect(page.getByTestId('google-snapshot-caveat')).toContainText(/2023-06-30/);
+    await expect(page.getByTestId('osm-google-disagreements')).toContainText(/33/);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/google_25d_temporal/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/corridor_buildings_measured/i);
     await page.getByTestId('data-quality-toggle').click();

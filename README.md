@@ -19,7 +19,7 @@ Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a li
   - Subtracts Euclidean segment capsules using the conservative whole-building setback band (`unverified`, `MR 55 ข้อ 41/50` vs `MR 33 ข้อ 4` `6.0 m` all-sides) and enforces `2x` opposite-roadway height planes (`MR 55 ข้อ 44`) with strict corner (`[0..60 m]` along narrower road) and opposing-flanking exemptions (`MR 55 ข้อ 45/46`).
   - Trims top slabs via binary-search inward offsetting so polygon shoelace areas reconcile identically with GFA, Net, and Core tables.
 - **Responsive Code-Split 3D Architecture:**
-  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker (`rAF` debounced, monotonic job cancellation, rule-fingerprinted LRU cache hitting `6.77 ms` p50 / `28.09 ms` p95 across 320 random star plots; `RoadSensitivityTable` interactive `6–30 m` matrix).
+  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` (`1,054 kB` async chunk) + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker + lazy secondary panels (`46.03 kB` main entry JS, rule-fingerprinted LRU cache hitting `6.20 ms` p50 / `23.61 ms` p95 median-of-3 across `320` plots; `RoadSensitivityTable` `6–30 m` matrix, multi-level basement + automatic podium fallback parking).
 
 ---
 
@@ -44,8 +44,8 @@ Continuous Integration runs automatically on GitHub Actions ([.github/workflows/
 | :--- | :--- |
 | `npm run dev` | Start Vite dev server with hot reload |
 | `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` |
-| `npm test` | Run Vitest suite (`engine.test.ts`: 23 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
-| `npm run verify:quotes` | Verify every `"verified"` Thai quote across `rules/*.json` against `data-sources/*.txt` |
+| `npm test` | Run Vitest suite (`engine.test.ts`: 25 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
+| `npm run verify:quotes` | Two-tier Thai quote + Thai/Arabic numeral value verification across `rules/*.json` vs `data-sources/*.txt` |
 | `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite ([e2e/feasibility.spec.ts](e2e/feasibility.spec.ts)) |
 | `npm run smoke:live` | Smoke test deployed Vercel URL in headless Chromium (`LIVE_URL` override supported) |
 | `npm run preview` | Preview built `dist/` locally |
@@ -64,10 +64,12 @@ vercel --prod --yes
 
 ---
 
-## Data Sources, Research & Attributions
+## Data Sources, Licences & Attributions
 
-- **Context Buildings & Roads (`public/data/*.geojson`):** Fused OpenStreetMap (© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL) + [Overture Maps](https://overturemaps.org/) (`2026-11-18.0`) + [Google Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/) (`CC BY 4.0`, `2023-06-30`) yielding **`8,336` deduplicated buildings** (`8,073` `google_25d_temporal` `96.85%`, `80` `levels_x_3m`, `3` `osm_height`, `180` continuous residual heuristic `2.16%`) and **`1,525` road segments** (`718` building-corridor measured, `137` named corridor overrides, `653` class defaults, `16` lane estimates, `1` `osm_width`).
-- **Basemap Vector Tiles & Fonts:** Free [OpenFreeMap](https://openfreemap.org/) (`positron` style, OpenMapTiles / Natural Earth / OSM).
+- **OpenStreetMap:** Map & building/road extract data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (**ODbL 1.0**).
+- **Overture Maps:** © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/) (`2026-11-18.0` Buildings/Transportation layers under **ODbL 1.0**; Places/metadata under **CDLA-Permissive-2.0**).
+- **Google Open Buildings 2.5D Temporal:** Contains data from Google Open Buildings 2.5D Temporal Dataset (Google Research, **`2023-06-30` snapshot**, derived from Copernicus Sentinel-2), licensed under [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) (`https://sites.research.google/gr/open-buildings/temporal/`). Across `8,336` deduplicated buildings, `8,073` (`96.85%`) use Google 2.5D, `80` OSM `levels_x_3m`, `3` `osm_height`, `180` continuous residual heuristics (`33` OSM-vs-Google `> 30%` disagreements retain explicit OSM values). Across `1,525` road segments: `841` two-sided building corridor, `67` one-sided, `27` sibling-street, `97` named overrides, `16` lane estimates, `476` class defaults (down from `653`), `1` explicit `osm_width`.
+- **Basemap Vector Tiles & Styles:** [OpenFreeMap](https://openfreemap.org/) (`OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, MIT style/code & ODbL data).
 - **Primary Thai Regulatory Sources:**
   - Bangkok Comprehensive Plan B.E. 2556 (`mr56-bma-full.pdf`, Royal Gazette Vol. 130 Part 41 Kor, 16 May B.E. 2556).
   - Draft 4th Revision of the Bangkok Comprehensive Plan (Committee-approved `9 April 2026` -> `90-day public posting` -> targeted enactment `~2027`; `plan4bangkok.com` `09_ข้อกำหนดฯ`, `11_แนบท้ายฯ`).

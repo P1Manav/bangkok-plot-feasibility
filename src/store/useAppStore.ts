@@ -30,12 +30,29 @@ export const RULES_PACKS: Record<RulesPack['packId'], RulesPack> = {
   plan4thDraftWest: plan4thWestRaw as unknown as RulesPack,
 };
 
+export interface OsmGoogleDisagreement {
+  id: string;
+  name: string | null;
+  osmHeightM: number;
+  osmSource: string;
+  google25dM: number;
+  pctDiff: number;
+}
+
+export interface DataQualityMeta {
+  google25dSnapshotDate: string;
+  totalBuildings: number;
+  osmVsGoogleDisagreementsOver30PctCount: number;
+  osmVsGoogleDisagreements: OsmGoogleDisagreement[];
+}
+
 export interface SiteContextData {
   buildings: FeatureCollection<Polygon>;
   roads: FeatureCollection<LineString>;
   landuse: FeatureCollection<Polygon>;
   stations: FeatureCollection<Point>;
   zones: FeatureCollection<Polygon>;
+  qualityMeta?: DataQualityMeta | null;
 }
 
 export type DrawMode = 'select' | 'polygon';
@@ -159,25 +176,27 @@ export const useAppStore = create<AppState>((set, get) => ({
   loadSiteData: async () => {
     set({ siteLoading: true, siteError: null });
     try {
-      const [buildingsRes, roadsRes, landuseRes, stationsRes, zonesRes] = await Promise.all([
+      const [buildingsRes, roadsRes, landuseRes, stationsRes, zonesRes, metaRes] = await Promise.all([
         fetch('/data/site.geojson'),
         fetch('/data/roads.geojson'),
         fetch('/data/landuse.geojson'),
         fetch('/data/stations.geojson'),
         fetch('/data/zone.geojson'),
+        fetch('/data/data-quality-meta.json'),
       ]);
       if (!buildingsRes.ok || !roadsRes.ok || !stationsRes.ok || !zonesRes.ok) {
         throw new Error('Failed to load static GeoJSON site assets from /public/data/.');
       }
-      const [buildings, roads, landuse, stations, zones] = await Promise.all([
+      const [buildings, roads, landuse, stations, zones, qualityMeta] = await Promise.all([
         buildingsRes.json(),
         roadsRes.json(),
         landuseRes.ok ? landuseRes.json() : { type: 'FeatureCollection', features: [] },
         stationsRes.json(),
         zonesRes.json(),
+        metaRes.ok ? metaRes.json() : null,
       ]);
       set({
-        siteData: { buildings, roads, landuse, stations, zones },
+        siteData: { buildings, roads, landuse, stations, zones, qualityMeta },
         siteLoading: false,
       });
       get().runEvaluate();
@@ -205,6 +224,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       plotRingLngLat: normalizePlotRingCcw(preset.ring),
       edges: preset.edges,
       selectedEdgeIndex: null,
+      selectedConceptId: 'B',
     });
     get().runEvaluate();
   },

@@ -121,6 +121,8 @@ export interface RulesPack {
     warnLargePlotAreaSqm?: RuleEntry<number>;
     maxPlotAreaSqm?: RuleEntry<number>;
     minAverageWidthM?: RuleEntry<number>;
+    maxBasementParkingLevels?: RuleEntry<number>;
+    maxPodiumParkingFloors?: RuleEntry<number>;
     [key: string]: RuleEntry | undefined;
   };
   bonuses: BonusRule[];
@@ -227,6 +229,10 @@ export interface ConceptDesign {
   parkingSpacesProvided: number;
   parkingFloorsCount: number;
   basementLevelsCount: number;
+  parkingStrategiesTried?: string[];
+  usedPodiumFallback?: boolean;
+  infeasible: boolean;
+  infeasibleReasons: string[];
   minEdgeClearanceM: number;
   worstSetbackEdgeIndex: number | null;
   checklist: ChecklistItem[];
@@ -254,6 +260,8 @@ export interface RoadWidthSensitivityRow {
 export interface FeasibilityResult {
   valid: boolean;
   errorMessage?: string;
+  infeasible: boolean;
+  infeasibleReasons: string[];
   infeasibleReason?: string;
   noRoadFrontage: boolean;
   dependsOnEstimatedRoadWidth: boolean;

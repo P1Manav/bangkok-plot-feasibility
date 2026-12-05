@@ -1,6 +1,10 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
-import { RoadSensitivityTable } from './RoadSensitivityTable';
+
+const DataQualityPanel = lazy(() => import('./DataQualityPanel'));
+const RoadSensitivityTable = lazy(() => import('./RoadSensitivityTable'));
+const RulesAppliedDrawer = lazy(() => import('./RulesAppliedDrawer'));
+const RulesPackTab = lazy(() => import('./RulesPackTab'));
 
 const ROAD_AFFECTED_CHECK_IDS = new Set([
   'road_frontage',
@@ -169,25 +173,7 @@ export function InspectorPanel() {
     return { verified, unverified, total: items.length };
   }, [allRulesEntries, pack.bonuses]);
 
-  const dataQualityStats = useMemo(() => {
-    if (!siteData) return null;
-    const hCounts: Record<string, number> = {};
-    for (const f of siteData.buildings.features) {
-      const k = String(f.properties?.['heightSource'] ?? 'unknown');
-      hCounts[k] = (hCounts[k] ?? 0) + 1;
-    }
-    const wCounts: Record<string, number> = {};
-    for (const f of siteData.roads.features) {
-      const k = String(f.properties?.['widthSource'] ?? 'unknown');
-      wCounts[k] = (wCounts[k] ?? 0) + 1;
-    }
-    return {
-      totalBuildings: siteData.buildings.features.length,
-      totalRoads: siteData.roads.features.length,
-      hEntries: Object.entries(hCounts).sort((a, b) => b[1] - a[1]),
-      wEntries: Object.entries(wCounts).sort((a, b) => b[1] - a[1]),
-    };
-  }, [siteData]);
+  // DataQualityPanel is lazy-loaded when toggled to keep initial main entry chunk < 500 kB.
 
   if (siteLoading) {
     return (
@@ -259,62 +245,10 @@ export function InspectorPanel() {
           </div>
         </div>
 
-        {showDataQuality && dataQualityStats && (
-          <div
-            data-testid="data-quality-panel"
-            style={{
-              padding: '8px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--border)',
-              background: 'var(--surface-muted)',
-              fontSize: 11,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>Site Context Data Quality</strong>
-              <button
-                type="button"
-                className="btn"
-                style={{ fontSize: 10, padding: '2px 6px' }}
-                onClick={toggleDataQuality}
-              >
-                Close
-              </button>
-            </div>
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                Building Heights ({dataQualityStats.totalBuildings.toLocaleString()} footprints)
-              </div>
-              <div className="mono" style={{ fontSize: 10.5, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {dataQualityStats.hEntries.map(([src, cnt]) => (
-                  <div key={src} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{src}</span>
-                    <span>
-                      {cnt.toLocaleString()} ({((cnt / dataQualityStats.totalBuildings) * 100).toFixed(1)}%)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                Road Widths ({dataQualityStats.totalRoads.toLocaleString()} segments)
-              </div>
-              <div className="mono" style={{ fontSize: 10.5, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {dataQualityStats.wEntries.map(([src, cnt]) => (
-                  <div key={src} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{src}</span>
-                    <span>
-                      {cnt.toLocaleString()} ({((cnt / dataQualityStats.totalRoads) * 100).toFixed(1)}%)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+        {showDataQuality && siteData && (
+          <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading Data Quality...</div>}>
+            <DataQualityPanel siteData={siteData} onClose={toggleDataQuality} />
+          </Suspense>
         )}
 
         {computeError && <div className="banner error">{computeError}</div>}
@@ -354,9 +288,10 @@ export function InspectorPanel() {
               </div>
             )}
 
-            {result.infeasibleReason && (
+            {!result.noRoadFrontage && result.infeasible && result.infeasibleReasons.length > 0 && (
               <div className="banner error" data-testid="infeasible-reason-banner">
-                <strong>No buildable concept generated:</strong> {result.infeasibleReason}
+                <strong>Not buildable as drawn:</strong>{' '}
+                {result.infeasibleReasons.join(' ')}
               </div>
             )}
 
@@ -480,32 +415,9 @@ export function InspectorPanel() {
                   </button>
                 </div>
                 {rulesDrawerOpen && (
-                  <div
-                    data-testid="rules-applied-drawer"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 5,
-                      marginTop: 2,
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--border)',
-                    }}
-                  >
-                    {result.appliedRules.map((ar, idx) => (
-                      <div key={`${ar.ruleId}-${idx}`} style={{ fontSize: 11 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                          <strong>{ar.label}</strong>
-                          <span className={`badge ${ar.status}`}>{ar.status}</span>
-                        </div>
-                        <div style={{ color: 'var(--text-secondary)' }}>
-                          {ar.effectSummary}
-                        </div>
-                        <div className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                          {ar.document} · {ar.clause}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <Suspense fallback={<div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Loading Rules...</div>}>
+                    <RulesAppliedDrawer appliedRules={result.appliedRules} />
+                  </Suspense>
                 )}
               </div>
             )}
@@ -514,9 +426,9 @@ export function InspectorPanel() {
             <div>
               <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span>Concept Designs & Envelope</span>
-                {result.noRoadFrontage && (
+                {(result.noRoadFrontage || result.infeasible) && (
                   <span className="badge fail" data-testid="illustrative-no-road-badge">
-                    Illustrative — fails road frontage
+                    Illustrative — not buildable as drawn
                   </span>
                 )}
               </div>
@@ -560,6 +472,25 @@ export function InspectorPanel() {
                 })}
               </div>
 
+              {!selectedConcept && selectedConceptId === 'envelope' && result.infeasible && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'var(--surface-muted)',
+                    border: '1px dashed var(--fail)',
+                    opacity: 0.78,
+                    fontSize: 11,
+                    color: 'var(--fail)',
+                  }}
+                  data-testid="envelope-infeasible-card"
+                >
+                  <strong>Illustrative Envelope Only — Not Buildable As Drawn:</strong>{' '}
+                  {result.infeasibleReasons.join(' ')}
+                </div>
+              )}
+
               {selectedConcept && (
                 <div
                   style={{
@@ -567,15 +498,18 @@ export function InspectorPanel() {
                     padding: '8px 10px',
                     borderRadius: 8,
                     background: 'var(--surface-muted)',
-                    border: '1px solid var(--border)',
+                    border: selectedConcept.infeasible
+                      ? '1px dashed var(--fail)'
+                      : '1px solid var(--border)',
+                    opacity: selectedConcept.infeasible ? 0.78 : 1,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: 12 }}>{selectedConcept.name}</strong>
                     <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                      {result.noRoadFrontage && (
+                      {selectedConcept.infeasible && (
                         <span className="badge fail">
-                          Illustrative only
+                          Illustrative — not buildable as drawn
                         </span>
                       )}
                       <span className={`badge ${selectedConcept.overallPass ? 'pass' : 'fail'}`}>
@@ -586,6 +520,14 @@ export function InspectorPanel() {
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                     {selectedConcept.subtitle}
                   </div>
+                  {selectedConcept.infeasible && selectedConcept.infeasibleReasons.length > 0 && (
+                    <div
+                      style={{ fontSize: 10.5, color: 'var(--fail)', marginTop: 4 }}
+                      data-testid="concept-infeasible-reasons"
+                    >
+                      {selectedConcept.infeasibleReasons.join(' ')}
+                    </div>
+                  )}
                   <div
                     className="mono"
                     style={{ fontSize: 11, marginTop: 5, display: 'flex', gap: 10, flexWrap: 'wrap' }}
@@ -604,9 +546,11 @@ export function InspectorPanel() {
                     <span>OSR: {selectedConcept.osrActualPercent.toFixed(1)}%</span>
                     <span>
                       Pkg: {selectedConcept.parkingSpacesProvided}/{selectedConcept.parkingSpacesRequired}{' '}
-                      ({selectedConcept.parkingStrategy === 'basement'
-                        ? `${selectedConcept.basementLevelsCount}B`
-                        : `${selectedConcept.parkingFloorsCount}F podium`})
+                      ({selectedConcept.basementLevelsCount > 0 && selectedConcept.parkingFloorsCount > 0
+                        ? `${selectedConcept.basementLevelsCount}B+${selectedConcept.parkingFloorsCount}F podium`
+                        : selectedConcept.parkingStrategy === 'basement'
+                          ? `${selectedConcept.basementLevelsCount}B`
+                          : `${selectedConcept.parkingFloorsCount}F podium`})
                     </span>
                   </div>
                 </div>
@@ -883,7 +827,9 @@ export function InspectorPanel() {
                       </div>
                       {selectedEdgeIndex === e.index && e.role === 'road' && (
                         <div style={{ padding: '0 6px 6px' }}>
-                          <RoadSensitivityTable edgeIndex={e.index} currentWidthM={e.roadWidthM} />
+                          <Suspense fallback={<div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Loading sensitivity...</div>}>
+                            <RoadSensitivityTable edgeIndex={e.index} currentWidthM={e.roadWidthM} />
+                          </Suspense>
                         </div>
                       )}
                     </div>
@@ -893,65 +839,63 @@ export function InspectorPanel() {
 
               {/* Tab 4: All Rules & Verification Citations */}
               {inspectorTab === 'rules' && (
-                <div className="check-list" style={{ marginTop: 10 }}>
-                  {result.appliedRules.map((ar, idx) => (
-                    <div key={`applied-${ar.ruleId}-${idx}`} className="check-item">
-                      <div className="check-head">
-                        <span className="check-title">{ar.label} (Applied)</span>
-                        <span className={`badge ${ar.status}`}>{ar.status}</span>
-                      </div>
-                      <div className="check-meta mono">
-                        <span>{ar.effectSummary}</span>
-                      </div>
-                      <div className="check-reason">
-                        {ar.document} — <strong>{ar.clause}</strong>
-                      </div>
-                    </div>
-                  ))}
-                  {allRulesEntries.map((rule) => (
-                    <div key={rule.id} className="check-item">
-                      <div className="check-head">
-                        <span className="check-title">{rule.label}</span>
-                        <span className={`badge ${rule.status}`}>{rule.status}</span>
-                      </div>
-                      <div className="check-meta mono">
-                        <span>
-                          Value: {String(rule.value)} {rule.unit}
-                        </span>
-                      </div>
-                      <div className="check-reason">
-                        {rule.source.document} — <strong>{rule.source.clause}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>Loading rules pack...</div>}>
+                  <RulesPackTab appliedRules={result.appliedRules} allRulesEntries={allRulesEntries} />
+                </Suspense>
               )}
             </div>
           </>
         )}
       </div>
       <div
-        data-testid="rules-verification-footer"
         style={{
           padding: '6px 12px',
           borderTop: '1px solid var(--border)',
           background: 'var(--surface-muted)',
-          fontSize: 11,
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 8,
+          flexDirection: 'column',
+          gap: 3,
           flexShrink: 0,
         }}
       >
-        <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-          Rule Provenance ({pack.zone.code})
-        </span>
-        <span className="mono">
-          <strong style={{ color: 'var(--pass)' }}>{ruleStatusCounts.verified} verified</strong>
-          {' · '}
-          <strong style={{ color: 'var(--warn)' }}>{ruleStatusCounts.unverified} unverified</strong>
-        </span>
+        <div
+          data-testid="rules-verification-footer"
+          style={{
+            fontSize: 11,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+            Rule Provenance ({pack.zone.code})
+          </span>
+          <span className="mono">
+            <strong style={{ color: 'var(--pass)' }}>{ruleStatusCounts.verified} verified</strong>
+            {' · '}
+            <strong style={{ color: 'var(--warn)' }}>{ruleStatusCounts.unverified} unverified</strong>
+          </span>
+        </div>
+        <div
+          data-testid="data-attributions-footer"
+          style={{
+            fontSize: 9.5,
+            color: 'var(--text-muted)',
+            lineHeight: 1.3,
+          }}
+        >
+          Data: ©{' '}
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}
+          >
+            OpenStreetMap contributors
+          </a>{' '}
+          (ODbL) · Overture Maps Foundation (ODbL) · Google Open Buildings 2.5D Temporal (2023-06-30, CC BY 4.0) · OpenFreeMap © OpenMapTiles
+        </div>
       </div>
     </aside>
   );
