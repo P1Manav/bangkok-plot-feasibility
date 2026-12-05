@@ -19,6 +19,30 @@ export { validateAndRepairPlot, hasSelfIntersection } from './polygonOps';
 export { resolveRegulationContext } from './rulesResolver';
 export { computeProjectedFootprintUnionArea } from './concepts';
 
+const FEASIBILITY_CACHE = new Map<string, FeasibilityResult>();
+const FEASIBILITY_CACHE_MAX = 64;
+
+function buildInputCacheKey(input: FeasibilityInput): string {
+  const ringKey = input.plotRingLngLat
+    .map(([x, y]) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`)
+    .join(';');
+  const edgeKey = (input.edges ?? [])
+    .map((e) => `${e.index}:${e.role}:${e.roadWidthM.toFixed(2)}`)
+    .join('|');
+  const bonusesKey = [...input.activeBonusIds].sort().join(',');
+  return [
+    input.rulesPack.packId,
+    input.rulesPackWest?.packId ?? '',
+    input.buildingTypeId,
+    input.parkingStrategy ?? 'basement',
+    bonusesKey,
+    edgeKey,
+    ringKey,
+    input.stationsLngLat?.length ?? 0,
+    input.zoneFeatures?.length ?? 0,
+  ].join('#');
+}
+
 function makeEmptyGhostLayers(): Record<GhostStage, GhostLayerData> {
   return {
     plot: { stage: 'plot', label: '1. Plot Outline', slices: [], constraints: [] },
@@ -31,6 +55,17 @@ function makeEmptyGhostLayers(): Record<GhostStage, GhostLayerData> {
 
 export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult {
   const t0 = performance.now();
+  const cacheKey = buildInputCacheKey(input);
+  const cached = FEASIBILITY_CACHE.get(cacheKey);
+  if (cached) {
+    // Move to most-recent & report fast cache-hit computeTimeMs
+    FEASIBILITY_CACHE.delete(cacheKey);
+    FEASIBILITY_CACHE.set(cacheKey, cached);
+    return {
+      ...cached,
+      computeTimeMs: Math.round((performance.now() - t0) * 100) / 100,
+    };
+  }
   const validated = validateAndRepairPlot(input.plotRingLngLat);
 
   if (!validated.valid) {
@@ -161,7 +196,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
 
   const plotPolygonLngLat = polygonsUtmToLngLat([[validated.outerRingUtm]])[0];
 
-  return {
+  const computed: FeasibilityResult = {
     valid: true,
     validationWarnings: warnings,
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
@@ -192,4 +227,11 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     appliedRules: ctx.appliedRules,
     computeTimeMs: Math.round((performance.now() - t0) * 100) / 100,
   };
+
+  if (FEASIBILITY_CACHE.size >= FEASIBILITY_CACHE_MAX) {
+    const oldest = FEASIBILITY_CACHE.keys().next().value;
+    if (oldest !== undefined) FEASIBILITY_CACHE.delete(oldest);
+  }
+  FEASIBILITY_CACHE.set(cacheKey, computed);
+  return computed;
 }

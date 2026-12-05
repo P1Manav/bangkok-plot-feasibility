@@ -129,7 +129,8 @@ export function unionUtm(subject: UtmPolygon[]): UtmPolygon[] {
 export function makeEdgeCapsuleUtm(
   p1: [number, number],
   p2: [number, number],
-  distanceM: number
+  distanceM: number,
+  arcTolerance = 0.05
 ): UtmPolygon[] {
   if (distanceM <= 0.001) return [];
   const segPath = makePathD([p1[0], p1[1], p2[0], p2[1]]);
@@ -140,11 +141,19 @@ export function makeEdgeCapsuleUtm(
     EndType.Round,
     2.0,
     CLIPPER_PRECISION,
-    0.05
+    arcTolerance
   );
-  const tree = new PolyTreeD();
-  booleanOpDWithPolyTree(ClipType.Union, inflated, null, tree, FillRule.NonZero, CLIPPER_PRECISION);
-  return polyTreeToUtmPolygons(tree);
+  const out: UtmPolygon[] = [];
+  for (const path of inflated) {
+    if (path.length < 3) continue;
+    let ring = pathDToUtmRing(path);
+    if (signedAreaUtm(ring) < 0) ring = ring.reverse();
+    const poly: UtmPolygon = [ring];
+    if (polygonAreaUtm(poly) > 0.05) {
+      out.push(poly);
+    }
+  }
+  return out;
 }
 
 /**
@@ -222,7 +231,7 @@ export function trimPolygonsToTargetArea(
   let lo = 0;
   let hi = Math.sqrt(fullArea) * 0.75;
   let best = polys;
-  for (let iter = 0; iter < 22; iter++) {
+  for (let iter = 0; iter < 13; iter++) {
     const mid = (lo + hi) * 0.5;
     const candidate = offsetPolygonsUtm(polys, -mid);
     const area = candidate.reduce((acc, p) => acc + polygonAreaUtm(p), 0);
@@ -231,6 +240,7 @@ export function trimPolygonsToTargetArea(
     } else {
       best = candidate;
       hi = mid;
+      if (targetAreaSqm - area < 0.05) break;
     }
   }
   const bestArea = best.reduce((acc, p) => acc + polygonAreaUtm(p), 0);

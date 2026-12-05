@@ -86,8 +86,8 @@ function findLargestOrientedRectangle(
   const h = maxY - minY;
   if (w < 1 || h < 1) return [];
 
-  const cols = 42;
-  const rows = 42;
+  const cols = 24;
+  const rows = 24;
   const dx = w / cols;
   const dy = h / rows;
 
@@ -270,7 +270,10 @@ function verifyPerEdgeSetbacks(
         : computeNeighbourSetback(governingBandH, pack);
 
     let edgeMinDist = Infinity;
+    let prevPolysRef: UtmPolygon[] | null = null;
     for (const slice of slices) {
+      if (slice.polygonsUtm === prevPolysRef) continue;
+      prevPolysRef = slice.polygonsUtm;
       for (const poly of slice.polygonsUtm) {
         if (poly.length === 0) continue;
         const ring = poly[0];
@@ -333,10 +336,19 @@ function verifyHeightPlaneIndependently(
   let worstMargin = Infinity;
   let worstDetail = 'All floor vertices & edge samples within 2x road plane';
 
+  // Audit only the highest slice in each consecutive run of identical footprint polygons
+  // (for equal horizontal coordinates, higher heightM strictly dominates all lower slices).
+  const peakSlices: FloorSlice[] = [];
+  for (let i = 0; i < slices.length; i++) {
+    if (i === slices.length - 1 || slices[i].polygonsUtm !== slices[i + 1].polygonsUtm) {
+      peakSlices.push(slices[i]);
+    }
+  }
+
   for (const road of roadEdges) {
     const widerEdges = roadEdges.filter((w) => w.roadWidthM > road.roadWidthM + 0.05);
 
-    for (const slice of slices) {
+    for (const slice of peakSlices) {
       for (const poly of slice.polygonsUtm) {
         if (poly.length === 0) continue;
         const ring = poly[0];
@@ -728,10 +740,39 @@ function extrudeDesignWithinEnvelope(
   const slices: FloorSlice[] = [];
   let cumulative = 0;
 
+  let prevBaseTarget: UtmPolygon[] | null = null;
+  let prevEnvPolys: UtmPolygon[] | null = null;
+  let prevPolys: UtmPolygon[] | null = null;
+  let prevArea = 0;
+  let prevLngLat: FloorSlice['polygonsLngLat'] | null = null;
+
   for (let i = 0; i < envelopeSlices.length && i < maxFloorsLimit; i++) {
     const env = envelopeSlices[i];
-    let polys = footprintByFloor(env.floorNumber, env.polygonsUtm);
-    polys = intersectUtm(polys, env.polygonsUtm);
+    const remaining = maxTotalGfaSqm - cumulative;
+    if (remaining < 10) break;
+
+    const target = footprintByFloor(env.floorNumber, env.polygonsUtm);
+    if (
+      prevPolys &&
+      prevLngLat &&
+      prevBaseTarget === target &&
+      prevEnvPolys === env.polygonsUtm &&
+      prevArea <= remaining + 0.25
+    ) {
+      cumulative = Math.round((cumulative + prevArea) * 100) / 100;
+      slices.push({
+        floorNumber: env.floorNumber,
+        minHeightM: env.minHeightM,
+        heightM: env.heightM,
+        footprintAreaSqm: prevArea,
+        cumulativeAreaSqm: cumulative,
+        polygonsUtm: prevPolys,
+        polygonsLngLat: prevLngLat,
+      });
+      continue;
+    }
+
+    let polys = intersectUtm(target, env.polygonsUtm);
     if (polys.length === 0) break;
 
     if (polygonsAreaUtm(polys) > groundCap + 0.5) {
@@ -741,15 +782,15 @@ function extrudeDesignWithinEnvelope(
     const area = polygonsAreaUtm(polys);
     if (area < 10) break;
 
-    const remaining = maxTotalGfaSqm - cumulative;
-    if (remaining < 10) break;
-
+    let wasTrimmed = false;
     if (area > remaining + 0.25) {
       polys = trimPolygonsToTargetArea(polys, remaining);
+      wasTrimmed = true;
     }
     const finalArea = Math.round(polygonsAreaUtm(polys) * 100) / 100;
     if (finalArea < 10) break;
 
+    const lngLat = polygonsUtmToLngLat(polys);
     cumulative = Math.round((cumulative + finalArea) * 100) / 100;
     slices.push({
       floorNumber: env.floorNumber,
@@ -758,8 +799,16 @@ function extrudeDesignWithinEnvelope(
       footprintAreaSqm: finalArea,
       cumulativeAreaSqm: cumulative,
       polygonsUtm: polys,
-      polygonsLngLat: polygonsUtmToLngLat(polys),
+      polygonsLngLat: lngLat,
     });
+
+    if (!wasTrimmed) {
+      prevBaseTarget = target;
+      prevEnvPolys = env.polygonsUtm;
+      prevPolys = polys;
+      prevArea = finalArea;
+      prevLngLat = lngLat;
+    }
   }
 
   return slices;
@@ -1075,7 +1124,7 @@ export function generateConceptDesigns(
   );
   const slicesA = extrudeDesignWithinEnvelope(
     envelopeSlices,
-    (_fl, envPolys) => intersectUtm(slabTargetFootprint, envPolys),
+    () => slabTargetFootprint,
     ctx.maxAllowedGfaSqm,
     ctx.highRiseAllowed ? envelopeSlices.length : midRiseMaxFloors,
     plotAreaSqm,
@@ -1100,9 +1149,10 @@ export function generateConceptDesigns(
 
   // --- CONCEPT B: Podium + Tower ---
   const podiumFloors = Math.min(podiumFloorsCfg, Math.max(1, envelopeSlices.length - 1));
+  const maxGroundByBca = plotAreaSqm * Math.max(0.1, 1 - bcaMinOpenPct / 100);
   const podiumTarget = trimPolygonsToTargetArea(
     groundEnv,
-    Math.min(polygonsAreaUtm(groundEnv), plotAreaSqm * podiumCoverRatio)
+    Math.min(polygonsAreaUtm(groundEnv), plotAreaSqm * podiumCoverRatio, maxGroundByBca)
   );
   const upperRefIdx = Math.min(podiumFloors, envelopeSlices.length - 1);
   const upperEnv = envelopeSlices[upperRefIdx].polygonsUtm;
@@ -1119,8 +1169,7 @@ export function generateConceptDesigns(
 
   const slicesB = extrudeDesignWithinEnvelope(
     envelopeSlices,
-    (fl, envPolys) =>
-      fl <= podiumFloors ? intersectUtm(podiumTarget, envPolys) : intersectUtm(towerBase, envPolys),
+    (fl) => (fl <= podiumFloors ? podiumTarget : towerBase),
     ctx.maxAllowedGfaSqm,
     envelopeSlices.length,
     plotAreaSqm,
@@ -1172,17 +1221,21 @@ export function generateConceptDesigns(
 
   let conceptC: ConceptDesign | null = null;
   if (courtyardEligible) {
-    const coreRect = findLargestOrientedRectangle(groundEnv, alignAngleRad);
+    const coreRect = barFootprint;
     const coreArea = polygonsAreaUtm(coreRect);
     const courtyardVoid = offsetPolygonsUtm(coreRect, -Math.max(3.5, Math.sqrt(coreArea) * 0.25));
-    const courtyardFootprint =
+    let courtyardFootprint =
       courtyardVoid.length > 0 && polygonsAreaUtm(courtyardVoid) >= 36
         ? differenceUtm(groundEnv, courtyardVoid)
         : groundEnv;
+    const courtyardCap = plotAreaSqm * Math.max(0.1, 1 - bcaMinOpenPct / 100);
+    if (polygonsAreaUtm(courtyardFootprint) > courtyardCap + 0.5) {
+      courtyardFootprint = trimPolygonsToTargetArea(courtyardFootprint, courtyardCap);
+    }
 
     const slicesC = extrudeDesignWithinEnvelope(
       envelopeSlices,
-      (_fl, envPolys) => intersectUtm(courtyardFootprint, envPolys),
+      () => courtyardFootprint,
       ctx.maxAllowedGfaSqm,
       envelopeSlices.length,
       plotAreaSqm,

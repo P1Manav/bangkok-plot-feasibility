@@ -9,5 +9,15 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'zustand', 'comlink'],
+          maplibre: ['maplibre-gl'],
+          draw: ['terra-draw', 'terra-draw-maplibre-gl-adapter'],
+          turf: ['@turf/turf'],
+        },
+      },
+    },
   },
 });

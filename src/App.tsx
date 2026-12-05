@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { useAppStore } from './store/useAppStore';
 import { HeaderBar } from './components/HeaderBar';
-import { MapView } from './components/MapView';
 import { EdgeEditorOverlay } from './components/EdgeEditorOverlay';
 import { GhostLayersControl } from './components/GhostLayersControl';
 import { InspectorPanel } from './components/InspectorPanel';
+
+const LazyMapView = lazy(() =>
+  import('./components/MapView').then((mod) => ({ default: mod.MapView }))
+);
 
 export function App() {
   const loadSiteData = useAppStore((s) => s.loadSiteData);
@@ -18,7 +21,25 @@ export function App() {
       <HeaderBar />
       <main className="workspace">
         <section className="map-stage" aria-label="3D Site Canvas">
-          <MapView />
+          <Suspense
+            fallback={
+              <div
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 13,
+                  color: 'var(--text-muted)',
+                }}
+              >
+                Initializing 3D MapLibre canvas…
+              </div>
+            }
+          >
+            <LazyMapView />
+          </Suspense>
           <div className="map-overlay-tl">
             <EdgeEditorOverlay />
           </div>

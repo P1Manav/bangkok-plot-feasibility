@@ -144,29 +144,203 @@ export function applySetbacksAtHeight(
  * at slice elevation `heightM`. Uses Euclidean segment capsule union half-space strip so concave
  * star bays behind an edge's extended line cannot breach `h <= 2*(d + w)`.
  */
+function polyBbox(polys: UtmPolygon[]): [number, number, number, number] {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const poly of polys) {
+    for (const [x, y] of poly[0]) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+function pointSegDist(p: [number, number], a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+function footprintClearsEdgeDepth(
+  bbox: [number, number, number, number],
+  edge: ResolvedEdgeInfo,
+  depth: number
+): boolean {
+  const [minX, minY, maxX, maxY] = bbox;
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const radius = Math.hypot(maxX - minX, maxY - minY) * 0.5;
+  if (pointSegDist([cx, cy], edge.startUtm, edge.endUtm) - radius <= depth + 0.25) {
+    return false;
+  }
+  const [nx, ny] = edge.inwardNormalUtm;
+  const [sx, sy] = edge.startUtm;
+  const minInward = Math.min(
+    (minX - sx) * nx + (minY - sy) * ny,
+    (maxX - sx) * nx + (minY - sy) * ny,
+    (maxX - sx) * nx + (maxY - sy) * ny,
+    (minX - sx) * nx + (maxY - sy) * ny
+  );
+  return minInward > depth + 0.25;
+}
+
+interface PrecomputedHpExemptionSource {
+  wideEdge: ResolvedEdgeInfo;
+  baseZone: UtmPolygon[];
+}
+
+function precomputeHpExemptions(
+  edges: ResolvedEdgeInfo[],
+  pack: RulesPack
+): Map<number, PrecomputedHpExemptionSource[]> {
+  const result = new Map<number, PrecomputedHpExemptionSource[]>();
+  const roadEdges = edges.filter((e) => e.role === 'road');
+  if (roadEdges.length <= 1) return result;
+
+  const cornerLimitM = pack.rules.cornerUnequalRoadMaxNarrowLengthM.value; // 60 m
+  const flankLimitM = pack.rules.unequalFlankingMaxDistanceM.value; // 60 m
+
+  for (const edge of roadEdges) {
+    const widerEdges = roadEdges.filter((w) => w.roadWidthM > edge.roadWidthM + 0.05);
+    if (widerEdges.length === 0) continue;
+
+    const list: PrecomputedHpExemptionSource[] = [];
+    for (const wide of widerEdges) {
+      // Clause 46 (Corner of two unequal roads): measure 60 m ALONG narrow edge from shared corner.
+      const shared = findSharedCornerVertex(edge, wide);
+      if (shared) {
+        const dx = shared.awayEnd[0] - shared.corner[0];
+        const dy = shared.awayEnd[1] - shared.corner[1];
+        const len = Math.hypot(dx, dy);
+        if (len > 1e-6) {
+          const boxAlongNarrow = makeCornerRunBoxUtm(
+            shared.corner,
+            [dx / len, dy / len],
+            edge.inwardNormalUtm,
+            cornerLimitM
+          );
+          list.push({ wideEdge: wide, baseZone: [boxAlongNarrow] });
+        }
+        continue;
+      }
+
+      // Clause 45 (Two unequal flanking roads): opposing normals + gap <= 60 m + span <= 60 m along wide edge
+      const normalDot =
+        edge.inwardNormalUtm[0] * wide.inwardNormalUtm[0] +
+        edge.inwardNormalUtm[1] * wide.inwardNormalUtm[1];
+      if (normalDot < -0.35) {
+        const segDist = Math.sqrt(
+          segmentDistanceSq(edge.startUtm, edge.endUtm, wide.startUtm, wide.endUtm)
+        );
+        if (segDist <= flankLimitM) {
+          const wDx = wide.endUtm[0] - wide.startUtm[0];
+          const wDy = wide.endUtm[1] - wide.startUtm[1];
+          const wLen = Math.hypot(wDx, wDy);
+          if (wLen > 1e-6) {
+            const spanM = Math.min(flankLimitM, wLen);
+            const uWide: [number, number] = [wDx / wLen, wDy / wLen];
+            const wMid: [number, number] = [
+              (wide.startUtm[0] + wide.endUtm[0]) * 0.5,
+              (wide.startUtm[1] + wide.endUtm[1]) * 0.5,
+            ];
+            const halfSpan = spanM * 0.5;
+            let flankBox: UtmRing = [
+              [
+                wMid[0] - uWide[0] * halfSpan - wide.inwardNormalUtm[0] * 10,
+                wMid[1] - uWide[1] * halfSpan - wide.inwardNormalUtm[1] * 10,
+              ],
+              [
+                wMid[0] + uWide[0] * halfSpan - wide.inwardNormalUtm[0] * 10,
+                wMid[1] + uWide[1] * halfSpan - wide.inwardNormalUtm[1] * 10,
+              ],
+              [
+                wMid[0] + uWide[0] * halfSpan + wide.inwardNormalUtm[0] * (flankLimitM + 20),
+                wMid[1] + uWide[1] * halfSpan + wide.inwardNormalUtm[1] * (flankLimitM + 20),
+              ],
+              [
+                wMid[0] - uWide[0] * halfSpan + wide.inwardNormalUtm[0] * (flankLimitM + 20),
+                wMid[1] - uWide[1] * halfSpan + wide.inwardNormalUtm[1] * (flankLimitM + 20),
+              ],
+            ];
+            if (signedAreaUtm(flankBox) < 0) flankBox = flankBox.reverse();
+            const reachCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, flankLimitM, 0.12);
+            const cappedFlank = intersectUtm([[flankBox]], reachCap);
+            if (cappedFlank.length > 0) {
+              list.push({ wideEdge: wide, baseZone: cappedFlank });
+            }
+          }
+        }
+      }
+    }
+    if (list.length > 0) {
+      result.set(edge.index, list);
+    }
+  }
+  return result;
+}
+
 export function applyHeightPlaneAtHeight(
   footprint: UtmPolygon[],
   edges: ResolvedEdgeInfo[],
   heightM: number,
-  pack: RulesPack
+  pack: RulesPack,
+  precomputedExemptions?: Map<number, PrecomputedHpExemptionSource[]>
 ): { polys: UtmPolygon[]; cornerClauseApplied: boolean } {
   if (footprint.length === 0) return { polys: [], cornerClauseApplied: false };
   const roadEdges = edges.filter((e) => e.role === 'road');
   if (roadEdges.length === 0) return { polys: footprint, cornerClauseApplied: false };
 
+  const exemptionsMap = precomputedExemptions ?? precomputeHpExemptions(edges, pack);
   const slope = pack.rules.heightPlaneSlopeFactor.value;
   const maxWidth = Math.max(...roadEdges.map((e) => e.roadWidthM));
-  const cornerLimitM = pack.rules.cornerUnequalRoadMaxNarrowLengthM.value; // 60 m
-  const flankLimitM = pack.rules.unequalFlankingMaxDistanceM.value; // 60 m
 
   let current = footprint;
+  let bbox = polyBbox(current);
   let cornerClauseApplied = false;
 
   for (const edge of roadEdges) {
     const depth = Math.max(0, heightM / slope - edge.roadWidthM);
     if (depth <= 0.01) continue;
+    if (footprintClearsEdgeDepth(bbox, edge, depth)) continue;
 
-    const capsule = makeEdgeCapsuleUtm(edge.startUtm, edge.endUtm, depth);
+    // Clauses 45/46 apply strictly relative to precomputed adjacent/flanking wider roads.
+    const sources = exemptionsMap.get(edge.index);
+    const exemptionZones: UtmPolygon[] = [];
+
+    if (sources && sources.length > 0) {
+      for (const src of sources) {
+        const wide = src.wideEdge;
+        const wideDepth = Math.max(0, heightM / slope - wide.roadWidthM);
+        let zone = src.baseZone;
+        if (wideDepth > 0.01) {
+          const wideStrip = makeInwardHalfSpaceStripUtm(
+            wide.startUtm,
+            wide.endUtm,
+            wide.inwardNormalUtm,
+            wideDepth,
+            1000
+          );
+          if (wideStrip) zone = differenceUtm(zone, [wideStrip]);
+          if (zone.length > 0) {
+            const wideCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, wideDepth, 0.05);
+            zone = differenceUtm(zone, wideCap);
+          }
+        }
+        if (zone.length > 0) {
+          exemptionZones.push(...zone);
+          cornerClauseApplied = true;
+        }
+      }
+    }
+
+    const capsule = makeEdgeCapsuleUtm(edge.startUtm, edge.endUtm, depth, 0.05);
     const strip = makeInwardHalfSpaceStripUtm(
       edge.startUtm,
       edge.endUtm,
@@ -174,141 +348,40 @@ export function applyHeightPlaneAtHeight(
       depth,
       1000
     );
-    const blockedZone = strip ? unionUtm([strip, ...capsule]) : capsule;
-    if (blockedZone.length === 0) continue;
 
-    // Clauses 45/46 apply strictly relative to genuinely adjacent or flanking wider roads.
-    const widerEdges = roadEdges.filter((w) => w.roadWidthM > edge.roadWidthM + 0.05);
-    if (widerEdges.length > 0) {
-      const exemptionZones: UtmPolygon[] = [];
-
-      for (const wide of widerEdges) {
-        // Clause 46 (Corner of two unequal roads): measure 60 m ALONG narrow edge from shared corner.
-        const shared = findSharedCornerVertex(edge, wide);
-        if (shared) {
-          const dx = shared.awayEnd[0] - shared.corner[0];
-          const dy = shared.awayEnd[1] - shared.corner[1];
-          const len = Math.hypot(dx, dy);
-          if (len > 1e-6) {
-            const boxAlongNarrow = makeCornerRunBoxUtm(
-              shared.corner,
-              [dx / len, dy / len],
-              edge.inwardNormalUtm,
-              cornerLimitM
-            );
-            // Only waive narrow edge's plane where wider road's own plane permits this elevation
-            const wideDepth = Math.max(0, heightM / slope - wide.roadWidthM);
-            let zone: UtmPolygon[] = [boxAlongNarrow];
-            if (wideDepth > 0.01) {
-              const wideCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, wideDepth);
-              const wideStrip = makeInwardHalfSpaceStripUtm(
-                wide.startUtm,
-                wide.endUtm,
-                wide.inwardNormalUtm,
-                wideDepth,
-                1000
-              );
-              const wideBlocked = wideStrip ? unionUtm([wideStrip, ...wideCap]) : wideCap;
-              zone = differenceUtm(zone, wideBlocked);
-            }
-            if (zone.length > 0) {
-              exemptionZones.push(...zone);
-              cornerClauseApplied = true;
-            }
-          }
-          continue;
-        }
-
-        // Clause 45 (Two unequal flanking roads): opposing normals + gap <= 60 m + span <= 60 m along wide edge
-        const normalDot =
-          edge.inwardNormalUtm[0] * wide.inwardNormalUtm[0] +
-          edge.inwardNormalUtm[1] * wide.inwardNormalUtm[1];
-        if (normalDot < -0.35) {
-          const segDist = Math.sqrt(
-            segmentDistanceSq(edge.startUtm, edge.endUtm, wide.startUtm, wide.endUtm)
-          );
-          if (segDist <= flankLimitM) {
-            const wDx = wide.endUtm[0] - wide.startUtm[0];
-            const wDy = wide.endUtm[1] - wide.startUtm[1];
-            const wLen = Math.hypot(wDx, wDy);
-            if (wLen > 1e-6) {
-              const spanM = Math.min(flankLimitM, wLen);
-              const uWide: [number, number] = [wDx / wLen, wDy / wLen];
-              const wMid: [number, number] = [
-                (wide.startUtm[0] + wide.endUtm[0]) * 0.5,
-                (wide.startUtm[1] + wide.endUtm[1]) * 0.5,
-              ];
-              const halfSpan = spanM * 0.5;
-              let flankBox: UtmRing = [
-                [
-                  wMid[0] - uWide[0] * halfSpan - wide.inwardNormalUtm[0] * 10,
-                  wMid[1] - uWide[1] * halfSpan - wide.inwardNormalUtm[1] * 10,
-                ],
-                [
-                  wMid[0] + uWide[0] * halfSpan - wide.inwardNormalUtm[0] * 10,
-                  wMid[1] + uWide[1] * halfSpan - wide.inwardNormalUtm[1] * 10,
-                ],
-                [
-                  wMid[0] + uWide[0] * halfSpan + wide.inwardNormalUtm[0] * (flankLimitM + 20),
-                  wMid[1] + uWide[1] * halfSpan + wide.inwardNormalUtm[1] * (flankLimitM + 20),
-                ],
-                [
-                  wMid[0] - uWide[0] * halfSpan + wide.inwardNormalUtm[0] * (flankLimitM + 20),
-                  wMid[1] - uWide[1] * halfSpan + wide.inwardNormalUtm[1] * (flankLimitM + 20),
-                ],
-              ];
-              if (signedAreaUtm(flankBox) < 0) flankBox = flankBox.reverse();
-              const reachCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, flankLimitM);
-              let cappedFlank = intersectUtm([[flankBox]], reachCap);
-              const wideDepth = Math.max(0, heightM / slope - wide.roadWidthM);
-              if (cappedFlank.length > 0 && wideDepth > 0.01) {
-                const wideCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, wideDepth);
-                const wideStrip = makeInwardHalfSpaceStripUtm(
-                  wide.startUtm,
-                  wide.endUtm,
-                  wide.inwardNormalUtm,
-                  wideDepth,
-                  1000
-                );
-                const wideBlocked = wideStrip ? unionUtm([wideStrip, ...wideCap]) : wideCap;
-                cappedFlank = differenceUtm(cappedFlank, wideBlocked);
-              }
-              if (cappedFlank.length > 0) {
-                exemptionZones.push(...cappedFlank);
-                cornerClauseApplied = true;
-              }
-            }
-          }
-        }
+    if (exemptionZones.length > 0) {
+      const blockedZone = strip ? unionUtm([strip, ...capsule]) : capsule;
+      const activeBlocked = differenceUtm(blockedZone, exemptionZones);
+      if (activeBlocked.length > 0) {
+        current = differenceUtm(current, activeBlocked);
       }
-
-      if (exemptionZones.length > 0) {
-        const activeBlocked = differenceUtm(blockedZone, exemptionZones);
-        if (activeBlocked.length > 0) {
-          current = differenceUtm(current, activeBlocked);
-        }
-        if (current.length === 0) return { polys: [], cornerClauseApplied };
-        continue;
-      }
+      if (current.length === 0) return { polys: [], cornerClauseApplied };
+      bbox = polyBbox(current);
+      continue;
     }
 
     if (edge.roadWidthM <= maxWidth) {
-      current = differenceUtm(current, blockedZone);
+      if (strip) current = differenceUtm(current, [strip]);
+      if (current.length > 0 && capsule.length > 0) {
+        current = differenceUtm(current, capsule);
+      }
       if (current.length === 0) return { polys: [], cornerClauseApplied };
+      bbox = polyBbox(current);
     }
   }
 
   return { polys: current, cornerClauseApplied };
 }
 
-function makeSlice(
+function makeSliceCached(
   floorNumber: number,
   minHeightM: number,
   heightM: number,
   polysUtm: UtmPolygon[],
+  polysLngLat: FloorSlice['polygonsLngLat'],
+  area: number,
   prevCumulative: number
 ): FloorSlice {
-  const area = Math.round(polygonsAreaUtm(polysUtm) * 100) / 100;
   return {
     floorNumber,
     minHeightM: Math.round(minHeightM * 100) / 100,
@@ -316,7 +389,7 @@ function makeSlice(
     footprintAreaSqm: area,
     cumulativeAreaSqm: Math.round((prevCumulative + area) * 100) / 100,
     polygonsUtm: polysUtm,
-    polygonsLngLat: polygonsUtmToLngLat(polysUtm),
+    polygonsLngLat: polysLngLat,
   };
 }
 
@@ -340,7 +413,8 @@ function evaluateRegimeEnvelope(
   ctx: ResolvedRegulationContext,
   pack: RulesPack,
   floorToFloorM: number,
-  regime: SetbackRegime
+  regime: SetbackRegime,
+  precomputedExemptions?: Map<number, PrecomputedHpExemptionSource[]>
 ): RegimeEvalResult {
   const maxHardFloors = 60;
   const r = pack.rules;
@@ -405,6 +479,11 @@ function evaluateRegimeEnvelope(
   );
   const referenceFloors = Math.min(maxHardFloors, Math.max(10, capFloors + 3));
 
+  const plotAreaCached = Math.round(polygonsAreaUtm(plotPoly) * 100) / 100;
+  const plotLngLatCached = polygonsUtmToLngLat(plotPoly);
+  const sbAreaCached = Math.round(polygonsAreaUtm(sbPolys) * 100) / 100;
+  const sbLngLatCached = polygonsUtmToLngLat(sbPolys);
+
   const plotSlices: FloorSlice[] = [];
   const setbackSlices: FloorSlice[] = [];
   const heightPlaneSlices: FloorSlice[] = [];
@@ -419,47 +498,77 @@ function evaluateRegimeEnvelope(
   let cumFar = 0;
   let curH = 0;
 
+  let curHpPolys: UtmPolygon[] = sbPolys;
+  let prevHpPolysRef: UtmPolygon[] | null = null;
+  let prevHpArea = sbAreaCached;
+  let prevHpLngLat = sbLngLatCached;
+
   for (let fl = 1; fl <= referenceFloors; fl++) {
     const [minH, h] = getFloorBounds(fl, curH);
     curH = h;
 
-    const pSlice = makeSlice(fl, minH, h, plotPoly, cumPlot);
+    const pSlice = makeSliceCached(fl, minH, h, plotPoly, plotLngLatCached, plotAreaCached, cumPlot);
     cumPlot = pSlice.cumulativeAreaSqm;
     plotSlices.push(pSlice);
 
-    const sSlice = makeSlice(fl, minH, h, sbPolys, cumSetback);
+    const sSlice = makeSliceCached(fl, minH, h, sbPolys, sbLngLatCached, sbAreaCached, cumSetback);
     cumSetback = sSlice.cumulativeAreaSqm;
     setbackSlices.push(sSlice);
 
-    const hpRes = applyHeightPlaneAtHeight(sbPolys, ctx.edges, h, pack);
+    const hpRes = applyHeightPlaneAtHeight(curHpPolys, ctx.edges, h, pack, precomputedExemptions);
     if (hpRes.cornerClauseApplied) cornerClauseUsed = true;
 
-    if (hpRes.polys.length > 0 && polygonsAreaUtm(hpRes.polys) >= 1) {
-      const hpSlice = makeSlice(fl, minH, h, hpRes.polys, cumHp);
-      cumHp = hpSlice.cumulativeAreaSqm;
-      heightPlaneSlices.push(hpSlice);
+    if (hpRes.polys.length === 0) break;
 
-      if (h <= regimeHeightCapM + 1e-4) {
-        const capSlice = makeSlice(fl, minH, h, hpRes.polys, cumCap);
-        cumCap = capSlice.cumulativeAreaSqm;
-        capSlices.push(capSlice);
+    let hpArea: number;
+    let hpLngLat: FloorSlice['polygonsLngLat'];
+    if (hpRes.polys === sbPolys) {
+      hpArea = sbAreaCached;
+      hpLngLat = sbLngLatCached;
+    } else if (hpRes.polys === prevHpPolysRef) {
+      hpArea = prevHpArea;
+      hpLngLat = prevHpLngLat;
+    } else {
+      hpArea = Math.round(polygonsAreaUtm(hpRes.polys) * 100) / 100;
+      if (hpArea < 1) break;
+      hpLngLat = polygonsUtmToLngLat(hpRes.polys);
+    }
 
-        const remaining = regimeGfaCapSqm - cumFar;
-        if (remaining >= 1.0) {
-          if (capSlice.footprintAreaSqm <= remaining + 0.25) {
-            const fSlice = makeSlice(fl, minH, h, hpRes.polys, cumFar);
+    curHpPolys = hpRes.polys;
+    prevHpPolysRef = hpRes.polys;
+    prevHpArea = hpArea;
+    prevHpLngLat = hpLngLat;
+
+    const hpSlice = makeSliceCached(fl, minH, h, hpRes.polys, hpLngLat, hpArea, cumHp);
+    cumHp = hpSlice.cumulativeAreaSqm;
+    heightPlaneSlices.push(hpSlice);
+
+    if (h <= regimeHeightCapM + 1e-4) {
+      const capSlice = makeSliceCached(fl, minH, h, hpRes.polys, hpLngLat, hpArea, cumCap);
+      cumCap = capSlice.cumulativeAreaSqm;
+      capSlices.push(capSlice);
+
+      const remaining = regimeGfaCapSqm - cumFar;
+      if (remaining >= 1.0) {
+        if (capSlice.footprintAreaSqm <= remaining + 0.25) {
+          const fSlice = makeSliceCached(fl, minH, h, hpRes.polys, hpLngLat, hpArea, cumFar);
+          cumFar = fSlice.cumulativeAreaSqm;
+          farSlices.push(fSlice);
+        } else {
+          const trimmed = trimPolygonsToTargetArea(hpRes.polys, remaining);
+          const trimmedArea = Math.round(polygonsAreaUtm(trimmed) * 100) / 100;
+          if (trimmed.length > 0 && trimmedArea >= 1.0) {
+            const trimmedLngLat = polygonsUtmToLngLat(trimmed);
+            const fSlice = makeSliceCached(fl, minH, h, trimmed, trimmedLngLat, trimmedArea, cumFar);
             cumFar = fSlice.cumulativeAreaSqm;
             farSlices.push(fSlice);
-          } else {
-            const trimmed = trimPolygonsToTargetArea(hpRes.polys, remaining);
-            if (trimmed.length > 0 && polygonsAreaUtm(trimmed) >= 1.0) {
-              const fSlice = makeSlice(fl, minH, h, trimmed, cumFar);
-              cumFar = fSlice.cumulativeAreaSqm;
-              farSlices.push(fSlice);
-            }
           }
         }
       }
+    }
+
+    if (cumFar >= regimeGfaCapSqm - 1.0 && fl >= farSlices.length + 4) {
+      break;
     }
   }
 
@@ -502,12 +611,52 @@ export function computeEnvelopeAndGhostLayers(
 ): EnvelopeComputation {
   const plotPoly: UtmPolygon[] = [[outerRingUtm]];
   const candidates: RegimeEvalResult[] = [];
+  const precomputedExemptions = precomputeHpExemptions(ctx.edges, pack);
+  const xlCap = pack.rules.extraLargeGfaThresholdSqm.value - 0.1;
+  const midTheoreticalMax = Math.min(ctx.maxAllowedGfaSqm, xlCap);
 
+  let highRes: RegimeEvalResult | null = null;
   if (ctx.highRiseAllowed) {
-    candidates.push(evaluateRegimeEnvelope(plotPoly, ctx, pack, floorToFloorM, 'high_rise_xl_6m'));
+    highRes = evaluateRegimeEnvelope(
+      plotPoly,
+      ctx,
+      pack,
+      floorToFloorM,
+      'high_rise_xl_6m',
+      precomputedExemptions
+    );
+    candidates.push(highRes);
   }
-  candidates.push(evaluateRegimeEnvelope(plotPoly, ctx, pack, floorToFloorM, 'mid_rise_23m'));
-  candidates.push(evaluateRegimeEnvelope(plotPoly, ctx, pack, floorToFloorM, 'low_rise_9m'));
+
+  // Only run mid-rise (<23m) if high-rise didn't already saturate mid-rise's GFA ceiling
+  if (!highRes || !highRes.valid || highRes.totalFarGfa < midTheoreticalMax - 0.5) {
+    candidates.push(
+      evaluateRegimeEnvelope(
+        plotPoly,
+        ctx,
+        pack,
+        floorToFloorM,
+        'mid_rise_23m',
+        precomputedExemptions
+      )
+    );
+  }
+
+  // Only run low-rise (<=9m, <=3F) if no valid regime already exceeds low-rise's theoretical max
+  const lowTheoreticalMax = Math.min(midTheoreticalMax, plotAreaSqm * 3.0);
+  const bestSoFar = candidates.reduce((m, c) => (c.valid && c.totalFarGfa > m ? c.totalFarGfa : m), 0);
+  if (bestSoFar < lowTheoreticalMax - 0.5) {
+    candidates.push(
+      evaluateRegimeEnvelope(
+        plotPoly,
+        ctx,
+        pack,
+        floorToFloorM,
+        'low_rise_9m',
+        precomputedExemptions
+      )
+    );
+  }
 
   const validCandidates = candidates.filter((c) => c.valid);
   // Choose legal regime achieving maximum feasible envelope GFA

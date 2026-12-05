@@ -716,4 +716,78 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(rfItem.pass).toBe(false);
     expect(rfItem.fixHint).toMatch(/Edge Editor/i);
   });
+
+  it('19. Phase 5: Adversarial inputs (duplicate/collinear vertices, <20 m² plot, huge straddling parcel)', () => {
+    // a) Near-duplicate and strictly collinear midpoint along bottom road edge
+    const dupCollinearRing = polyMeters([
+      [0, 0],
+      [0.05, 0], // near-duplicate (<0.2m) stripped cleanly
+      [20, 0], // strictly collinear midpoint
+      [40, 0],
+      [40, 40],
+      [0, 40],
+    ]);
+    const colRes = evaluateFeasibility({
+      plotRingLngLat: dupCollinearRing,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 18 },
+        { index: 1, role: 'road', roadWidthM: 18 },
+        { index: 2, role: 'road', roadWidthM: 18 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+        { index: 4, role: 'neighbour', roadWidthM: 0 },
+        { index: 5, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(colRes);
+
+    // b) Sub-20 m² plot rejected gracefully with valid=false
+    const tinyRes = evaluateFeasibility({
+      plotRingLngLat: rectMeters(4, 4),
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 10 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(tinyRes.valid).toBe(false);
+    expect(tinyRes.errorMessage).toMatch(/below minimum feasible parcel threshold/i);
+
+    // c) Huge plot straddling Sukhumvit Rd boundary between ย.10-5 East and ย.9-26 West under 4th Draft
+    const fs = require('node:fs') as typeof import('node:fs');
+    const path = require('node:path') as typeof import('node:path');
+    const zoneFC = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/data/zone.geojson'), 'utf-8')
+    ) as FeatureCollection<Polygon>;
+
+    const straddleRing: [number, number][] = [
+      [100.6042, 13.6945],
+      [100.6082, 13.6945],
+      [100.6082, 13.6968],
+      [100.6042, 13.6968],
+    ];
+    const straddleRes = evaluateFeasibility({
+      plotRingLngLat: straddleRing,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      rulesPackWest: plan4thDraftWest,
+      activeBonusIds: [],
+      zoneFeatures: zoneFC.features,
+    });
+    assertEngineInvariants(straddleRes);
+    expect(straddleRes.straddlingZone).toBe(true);
+    expect(straddleRes.validationWarnings.some((w) => /straddles/i.test(w))).toBe(true);
+  });
 });
