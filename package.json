@@ -1,0 +1,39 @@
+{
+  "name": "bangkok-plot-feasibility",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "prep-site": "tsx scripts/prep-site.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@turf/turf": "^7.2.0",
+    "clipper2-ts": "^3.0.0",
+    "comlink": "^4.4.2",
+    "maplibre-gl": "^5.3.0",
+    "proj4": "^2.15.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "terra-draw": "^1.3.0",
+    "terra-draw-maplibre-gl-adapter": "^1.1.0",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/proj4": "^2.5.7",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  }
+}
