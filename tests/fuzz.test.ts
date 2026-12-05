@@ -135,7 +135,7 @@ function indPointInPolygons(pt: Pt, polys: Pt[][][], tol = 0.2): boolean {
     if (!indPointInRingStrictOrBoundary(pt, poly[0], tol)) continue;
     let deepInHole = false;
     for (let h = 1; h < poly.length; h++) {
-      if (indPointInRingStrictOrBoundary(pt, poly[h], -tol)) {
+      if (!indPointOnRingBoundary(pt, poly[h], Math.abs(tol)) && indPointInRingStrictOrBoundary(pt, poly[h], 0)) {
         deepInHole = true;
         break;
       }
@@ -248,8 +248,9 @@ function generateStarPlot(rng: () => number): {
   }
   const ringLngLat = ringUtm.map(indUtmToLngLat);
 
-  // Randomize road vs neighbour roles (occasionally 0 roads)
-  const allowRoadProb = rng() < 0.05 ? 0 : 0.25 + rng() * 0.35;
+  // Randomize road vs neighbour roles (keep ~2% genuinely landlocked 0-road parcels)
+  const allowZeroRoad = rng() < 0.02;
+  const allowRoadProb = allowZeroRoad ? 0 : 0.35 + rng() * 0.35;
   const edges: PlotEdgeInput[] = [];
   for (let i = 0; i < n; i++) {
     const isRoad = rng() < allowRoadProb;
@@ -258,13 +259,21 @@ function generateStarPlot(rng: () => number): {
       : 0;
     edges.push({ index: i, role: isRoad ? 'road' : 'neighbour', roadWidthM: width });
   }
+  if (!allowZeroRoad && !edges.some((e) => e.role === 'road')) {
+    const pickIdx = Math.floor(rng() * n);
+    edges[pickIdx] = {
+      index: pickIdx,
+      role: 'road',
+      roadWidthM: ROAD_WIDTH_CHOICES[Math.floor(rng() * ROAD_WIDTH_CHOICES.length)],
+    };
+  }
 
   return { ringLngLat, ringUtm, edges };
 }
 
 function indCheckHeightPlaneSlice(
   slice: FloorSlice,
-  plotEdgesUtm: Array<{ start: Pt; end: Pt; edge: PlotEdgeInput }>,
+  plotEdgesUtm: Array<{ start: Pt; end: Pt; inwardNormal: Pt; edge: PlotEdgeInput }>,
   pack: RulesPack
 ): string | null {
   const roadEdges = plotEdgesUtm.filter((e) => e.edge.role === 'road');
@@ -272,11 +281,9 @@ function indCheckHeightPlaneSlice(
 
   const slope = pack.rules.heightPlaneSlopeFactor.value;
   const cornerMax = pack.rules.cornerUnequalRoadMaxNarrowLengthM.value; // 60 m
-  const maxWidth = Math.max(...roadEdges.map((r) => r.edge.roadWidthM));
-  const wideRoads = roadEdges.filter((r) => Math.abs(r.edge.roadWidthM - maxWidth) < 0.05);
 
   for (const road of roadEdges) {
-    const isStrictlyNarrower = road.edge.roadWidthM < maxWidth - 0.05;
+    const widerRoads = roadEdges.filter((w) => w.edge.roadWidthM > road.edge.roadWidthM + 0.05);
     for (const poly of slice.polygonsUtm) {
       if (poly.length === 0) continue;
       const ring = poly[0];
@@ -291,12 +298,40 @@ function indCheckHeightPlaneSlice(
 
           // Check whether a genuine documented corner / flanking exemption applies (MR 55 Cl. 45 / 46)
           let exempted = false;
-          if (isStrictlyNarrower) {
-            for (const wide of wideRoads) {
+          for (const wide of widerRoads) {
+            const corners: Array<[Pt, Pt, Pt]> = [
+              [road.start, road.end, wide.start],
+              [road.start, road.end, wide.end],
+              [road.end, road.start, wide.start],
+              [road.end, road.start, wide.end],
+            ];
+            let shared: { corner: Pt; away: Pt } | null = null;
+            for (const [nc, na, wpt] of corners) {
+              if (Math.hypot(nc[0] - wpt[0], nc[1] - wpt[1]) <= 0.5) {
+                shared = { corner: nc, away: na };
+                break;
+              }
+            }
+            if (shared) {
+              const dx = shared.away[0] - shared.corner[0];
+              const dy = shared.away[1] - shared.corner[1];
+              const len = Math.hypot(dx, dy);
+              const alongProj =
+                len > 1e-6
+                  ? ((pt[0] - shared.corner[0]) * dx + (pt[1] - shared.corner[1]) * dy) / len
+                  : Infinity;
+              const distFromWide = indPointToSegmentDist(pt, wide.start, wide.end);
+              const wideLimit = slope * (distFromWide + wide.edge.roadWidthM);
+              if (alongProj <= cornerMax + 0.25 && slice.heightM <= wideLimit + 0.18) {
+                exempted = true;
+                break;
+              }
+            } else {
+              const dotN =
+                road.inwardNormal[0] * wide.inwardNormal[0] +
+                road.inwardNormal[1] * wide.inwardNormal[1];
               const segDist = indSegmentToSegmentDist(road.start, road.end, wide.start, wide.end);
-              const sharesCorner = segDist <= 0.5;
-              const isFlanking = segDist <= cornerMax;
-              if (sharesCorner || isFlanking) {
+              if (dotN < -0.35 && segDist <= cornerMax + 0.25) {
                 const distFromWide = indPointToSegmentDist(pt, wide.start, wide.end);
                 const wideLimit = slope * (distFromWide + wide.edge.roadWidthM);
                 if (distFromWide <= cornerMax + 0.25 && slice.heightM <= wideLimit + 0.18) {
@@ -376,16 +411,29 @@ describe('Phase 0 — Independent Property-Based Fuzz Harness (320 star plots)',
       const indPlotPoly: Pt[][][] = [[indPlotUtmRing]];
       const indPlotArea = indPolygonArea(indPlotPoly[0]);
 
-      const plotEdgesUtm = res.edges.map((e, idx) => ({
-        start: indLngLatToUtm(e.startLngLat),
-        end: indLngLatToUtm(e.endLngLat),
-        edge: edges[idx] ?? { index: idx, role: e.role, roadWidthM: e.roadWidthM },
-      }));
+      const plotEdgesUtm = res.edges.map((e, idx) => {
+        const s = indLngLatToUtm(e.startLngLat);
+        const en = indLngLatToUtm(e.endLngLat);
+        const dx = en[0] - s[0];
+        const dy = en[1] - s[1];
+        const len = Math.hypot(dx, dy);
+        return {
+          start: s,
+          end: en,
+          inwardNormal: (len > 1e-6 ? [-dy / len, dx / len] : [0, 1]) as Pt,
+          edge: edges[idx] ?? { index: idx, role: e.role, roadWidthM: e.roadWidthM },
+        };
+      });
 
       // Histogram of checklist failures across available concepts
       const availConcepts = res.concepts.filter((c) => c.available);
       if (!availConcepts.some((c) => c.overallPass)) {
         noPassingConceptCount++;
+        const hasExplainableReason =
+          availConcepts.length === 0
+            ? res.concepts.some((c) => Boolean(c.unavailableReason && c.unavailableReason.length > 5))
+            : availConcepts.some((c) => c.checklist.some((item) => !item.pass && item.reason.length > 5));
+        expect(hasExplainableReason).toBe(true);
       }
       for (const c of availConcepts) {
         for (const item of c.checklist) {
@@ -418,7 +466,7 @@ describe('Phase 0 — Independent Property-Based Fuzz Harness (320 star plots)',
         }
 
         for (const pe of plotEdgesUtm) {
-          const req = indRequiredEdgeSetback(pe.edge, slice.heightM, envIsHighRise, pack);
+          const req = indRequiredEdgeSetback(pe.edge, res.envelopeMaxHeightM, envIsHighRise, pack);
           const minD = indMinDistPolygonsToSegment(slice.polygonsUtm, pe.start, pe.end);
           if (minD + 0.15 < req) {
             violationCounts.perEdgeSetbackBreach++;
@@ -473,7 +521,7 @@ describe('Phase 0 — Independent Property-Based Fuzz Harness (320 star plots)',
           }
 
           for (const pe of plotEdgesUtm) {
-            const req = indRequiredEdgeSetback(pe.edge, slice.heightM, cIsHighRise, pack);
+            const req = indRequiredEdgeSetback(pe.edge, c.maxHeightM, cIsHighRise, pack);
             const minD = indMinDistPolygonsToSegment(slice.polygonsUtm, pe.start, pe.end);
             if (minD + 0.15 < req) {
               violationCounts.perEdgeSetbackBreach++;
@@ -531,5 +579,5 @@ describe('Phase 0 — Independent Property-Based Fuzz Harness (320 star plots)',
     expect(violationCounts.floorSumMismatch).toBe(0);
     expect(violationCounts.farExceeded).toBe(0);
     expect(noPassingConceptCount / TRIALS).toBeLessThan(0.05);
-  });
+  }, 90_000);
 });

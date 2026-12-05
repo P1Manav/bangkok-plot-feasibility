@@ -14,6 +14,7 @@ export * from './types';
 export { toUtm, toLngLat, ringToUtm, polygonsUtmToLngLat } from './projection';
 export { validateAndRepairPlot, hasSelfIntersection } from './polygonOps';
 export { resolveRegulationContext } from './rulesResolver';
+export { computeProjectedFootprintUnionArea } from './concepts';
 
 function makeEmptyGhostLayers(): Record<GhostStage, GhostLayerData> {
   return {
@@ -52,6 +53,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       heightCapReason: 'Invalid plot',
       highRiseAllowed: false,
       over10000Allowed: false,
+      setbackRegimeUsed: 'low_rise_9m',
       ghostLayers: makeEmptyGhostLayers(),
       allowedEnvelopeSlices: [],
       envelopeMaxHeightM: 0,
@@ -92,7 +94,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     env.allowedEnvelopeSlices,
     ctx,
     input.rulesPack,
-    floorToFloorM
+    floorToFloorM,
+    input.parkingStrategy ?? 'basement'
   );
 
   const warnings = [...validated.warnings];
@@ -104,7 +107,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     warnings.push(`Plot straddles the ${input.rulesPack.zone.code} boundary.`);
   }
   if (ctx.roadEdges.length === 0) {
-    warnings.push('No road-facing edge selected; height is capped <23 m and height plane is inactive.');
+    warnings.push('No road frontage selected - height capped below 23 m');
   }
 
   const plotPolygonLngLat = polygonsUtmToLngLat([[validated.outerRingUtm]])[0];
@@ -130,6 +133,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     heightCapReason: ctx.heightCapReason,
     highRiseAllowed: ctx.highRiseAllowed,
     over10000Allowed: ctx.over10000Allowed,
+    setbackRegimeUsed: env.setbackRegimeUsed,
     ghostLayers: env.ghostLayers,
     allowedEnvelopeSlices: env.allowedEnvelopeSlices,
     envelopeMaxHeightM: env.envelopeMaxHeightM,

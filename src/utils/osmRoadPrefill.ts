@@ -61,7 +61,6 @@ export function prefillEdgesFromOsm(
   }
 
   const edges: PlotEdgeInput[] = [];
-  let anyRoadDetected = false;
 
   for (let i = 0; i < n; i++) {
     const p1 = ring[i];
@@ -95,7 +94,6 @@ export function prefillEdgesFromOsm(
     }
 
     if (bestRoad) {
-      anyRoadDetected = true;
       const widthM = Number(bestRoad.properties?.['width'] ?? 8);
       const roadName = (bestRoad.properties?.['name'] as string | null) ?? undefined;
       const osmEstimated = Boolean(bestRoad.properties?.['widthEstimated']);
@@ -113,11 +111,6 @@ export function prefillEdgesFromOsm(
         roadWidthM: 0,
       });
     }
-  }
-
-  // Ensure at least one edge defaults to road if plot drawn away from mapped OSM centerline
-  if (!anyRoadDetected && edges.length > 0) {
-    edges[0] = { index: 0, role: 'road', roadWidthM: 8, osmEstimated: true };
   }
 
   return edges;

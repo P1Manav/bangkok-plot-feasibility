@@ -3,6 +3,8 @@ import type { Feature, Polygon } from 'geojson';
 export type VerificationStatus = 'verified' | 'unverified';
 export type EdgeRole = 'road' | 'neighbour';
 export type GhostStage = 'plot' | 'setbacks' | 'height_plane' | 'caps' | 'far_mass';
+export type ParkingStrategy = 'basement' | 'podium';
+export type SetbackRegime = 'low_rise_9m' | 'mid_rise_23m' | 'high_rise_xl_6m';
 
 export interface RuleSource {
   document: string;
@@ -87,6 +89,9 @@ export interface RulesPack {
     parkingUnitThresholdSqm: RuleEntry<number>;
     parkingLargeBuildingRatioSqm: RuleEntry<number>;
     enclosedParkingCountsTowardFar: RuleEntry<boolean>;
+    basementParkingCountsTowardFar: RuleEntry<boolean>;
+    parkingSpaceAreaAllowanceSqm: RuleEntry<number>;
+    setbackBandGovernsByWholeBuilding: RuleEntry<boolean>;
     assumedAvgCondoUnitSizeSqm?: RuleEntry<number>;
     [key: string]: RuleEntry | undefined;
   };
@@ -120,6 +125,7 @@ export interface FeasibilityInput {
   buildingTypeId: string;
   rulesPack: RulesPack;
   activeBonusIds: string[];
+  parkingStrategy?: ParkingStrategy;
   stationsLngLat?: [number, number][];
   zoneFeatures?: Feature<Polygon>[];
 }
@@ -175,8 +181,13 @@ export interface ConceptDesign {
   openSpaceSqm: number;
   osrActualPercent: number;
   openSpacePlotPercent: number;
+  parkingStrategy: ParkingStrategy;
   parkingSpacesRequired: number;
+  parkingSpacesProvided: number;
+  parkingFloorsCount: number;
+  basementLevelsCount: number;
   minEdgeClearanceM: number;
+  worstSetbackEdgeIndex: number | null;
   checklist: ChecklistItem[];
   overallPass: boolean;
 }
@@ -210,6 +221,7 @@ export interface FeasibilityResult {
   heightCapReason: string;
   highRiseAllowed: boolean;
   over10000Allowed: boolean;
+  setbackRegimeUsed: SetbackRegime;
   ghostLayers: Record<GhostStage, GhostLayerData>;
   allowedEnvelopeSlices: FloorSlice[];
   envelopeMaxHeightM: number;

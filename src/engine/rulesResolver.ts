@@ -54,8 +54,8 @@ export function resolveEdges(
     const ny = len > 1e-6 ? dx / len : 1;
 
     const custom = inputByIdx.get(i);
-    // Default edge 0 to road (8m) if caller provided no edge metadata
-    const role = custom ? custom.role : i === 0 ? 'road' : 'neighbour';
+    // 1.7: Never invent a silent road on edge 0; leave unspecified edges as neighbour
+    const role = custom ? custom.role : 'neighbour';
     const roadWidthM =
       role === 'road' ? Math.max(1, custom?.roadWidthM ?? 8) : 0;
 
@@ -283,7 +283,7 @@ export function resolveRegulationContext(
   const heightCapReason = highRiseAllowed
     ? `No fixed zone height ceiling in ${pack.zone.code}; governed by 2x road height plane & FAR`
     : roadEdges.length === 0
-      ? 'No road frontage marked — capped strictly below 23.0 m (MR33 Clause 2)'
+      ? 'No road frontage selected - height capped below 23 m'
       : maxRoadWidthM < r.highRiseUnder30000MinRoadWidthM.value
         ? `Road width ${maxRoadWidthM.toFixed(1)} m < 10.0 m — capped strictly below 23.0 m (MR33 Clause 2)`
         : `Plot road frontage ${maxRoadFrontageM.toFixed(1)} m < 12.0 m — high-rise (<23 m cap) requires 12 m frontage (MR33 Clause 2)`;

@@ -99,7 +99,10 @@
         "bonusCombinedTotalCapPercent",
         "parkingUnitThresholdSqm",
         "parkingLargeBuildingRatioSqm",
-        "enclosedParkingCountsTowardFar"
+        "enclosedParkingCountsTowardFar",
+        "basementParkingCountsTowardFar",
+        "parkingSpaceAreaAllowanceSqm",
+        "setbackBandGovernsByWholeBuilding"
       ],
       "additionalProperties": { "$ref": "#/$defs/ruleEntry" },
       "properties": {
@@ -134,7 +137,11 @@
         "bonusCombinedTotalCapPercent": { "$ref": "#/$defs/ruleEntry" },
         "parkingUnitThresholdSqm": { "$ref": "#/$defs/ruleEntry" },
         "parkingLargeBuildingRatioSqm": { "$ref": "#/$defs/ruleEntry" },
-        "enclosedParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" }
+        "enclosedParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" },
+        "basementParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" },
+        "parkingSpaceAreaAllowanceSqm": { "$ref": "#/$defs/ruleEntry" },
+        "setbackBandGovernsByWholeBuilding": { "$ref": "#/$defs/ruleEntry" },
+        "assumedAvgCondoUnitSizeSqm": { "$ref": "#/$defs/ruleEntry" }
       }
     },
     "bonuses": {

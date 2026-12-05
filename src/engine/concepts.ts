@@ -2,6 +2,7 @@ import type {
   ChecklistItem,
   ConceptDesign,
   FloorSlice,
+  ParkingStrategy,
   ResolvedEdgeInfo,
   RulesPack,
   UtmPolygon,
@@ -12,6 +13,7 @@ import {
   intersectUtm,
   offsetPolygonsUtm,
   trimPolygonsToTargetArea,
+  unionUtm,
 } from './polygonOps';
 import { polygonAreaUtm, polygonsAreaUtm, polygonsUtmToLngLat } from './projection';
 import {
@@ -99,7 +101,6 @@ function findLargestOrientedRectangle(
       heights[c] = pointInUtmPolygons([cx, cy], rotPolys) ? heights[c] + 1 : 0;
     }
 
-    // Largest rectangle in histogram
     const stack: number[] = [];
     for (let c = 0; c <= cols; c++) {
       const curH = c === cols ? 0 : heights[c];
@@ -122,7 +123,6 @@ function findLargestOrientedRectangle(
     return polys;
   }
 
-  // Slight inset (0.15m) so grid-sampled rectangle stays cleanly interior
   const x0 = minX + bestRect.c0 * dx + 0.15;
   const x1 = minX + (bestRect.c1 + 1) * dx - 0.15;
   const y0 = minY + bestRect.r0 * dy + 0.15;
@@ -154,76 +154,332 @@ function pointToSegmentDist(
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
-function computeMinClearanceToEdges(
-  slices: FloorSlice[],
-  edges: ResolvedEdgeInfo[]
-): number {
-  let minD = Infinity;
-  for (const s of slices) {
-    for (const poly of s.polygonsUtm) {
-      for (const pt of poly[0]) {
-        for (const e of edges) {
-          const d = pointToSegmentDist(pt, e.startUtm, e.endUtm);
-          if (d < minD) minD = d;
-        }
-      }
-    }
-  }
-  return Number.isFinite(minD) ? Math.round(minD * 100) / 100 : 0;
+function orient2D(a: [number, number], b: [number, number], c: [number, number]): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
 
-function computeRequiredMinSetback(
+function segmentsIntersect(
+  a1: [number, number],
+  a2: [number, number],
+  b1: [number, number],
+  b2: [number, number]
+): boolean {
+  const o1 = orient2D(a1, a2, b1);
+  const o2 = orient2D(a1, a2, b2);
+  const o3 = orient2D(b1, b2, a1);
+  const o4 = orient2D(b1, b2, a2);
+  return (
+    ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6)) &&
+    ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6))
+  );
+}
+
+function segmentToSegmentDist(
+  a1: [number, number],
+  a2: [number, number],
+  b1: [number, number],
+  b2: [number, number]
+): number {
+  if (segmentsIntersect(a1, a2, b1, b2)) return 0;
+  return Math.min(
+    pointToSegmentDist(a1, b1, b2),
+    pointToSegmentDist(a2, b1, b2),
+    pointToSegmentDist(b1, a1, a2),
+    pointToSegmentDist(b2, a1, a2)
+  );
+}
+
+/**
+ * 1.4 Independent shoelace area directly from polygon coordinates (not precomputed floor properties).
+ */
+function shoelaceSignedArea(ring: UtmRing): number {
+  if (ring.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x1, y1] = ring[i];
+    const [x2, y2] = ring[(i + 1) % ring.length];
+    sum += x1 * y2 - x2 * y1;
+  }
+  return 0.5 * sum;
+}
+
+function independentPolygonsArea(polys: UtmPolygon[]): number {
+  let total = 0;
+  for (const poly of polys) {
+    if (poly.length === 0) continue;
+    let pArea = Math.abs(shoelaceSignedArea(poly[0]));
+    for (let h = 1; h < poly.length; h++) {
+      pArea -= Math.abs(shoelaceSignedArea(poly[h]));
+    }
+    total += Math.max(0, pArea);
+  }
+  return total;
+}
+
+/**
+ * 1.2 Exact per-edge setback audit across all floor slices & edges.
+ */
+function verifyPerEdgeSetbacks(
+  slices: FloorSlice[],
   edges: ResolvedEdgeInfo[],
   maxHeightM: number,
   totalGfaSqm: number,
   pack: RulesPack
-): number {
-  const isHighRiseOrXL =
-    maxHeightM >= pack.rules.highRiseHeightThresholdM.value ||
-    totalGfaSqm >= pack.rules.extraLargeGfaThresholdSqm.value;
-  if (isHighRiseOrXL) {
-    return pack.rules.highRiseAllSidesSetbackM.value;
+): {
+  pass: boolean;
+  minClearanceM: number;
+  worstEdgeIndex: number | null;
+  worstActualM: number;
+  worstRequiredM: number;
+  summary: string;
+} {
+  if (slices.length === 0 || edges.length === 0) {
+    return {
+      pass: false,
+      minClearanceM: 0,
+      worstEdgeIndex: null,
+      worstActualM: 0,
+      worstRequiredM: 0,
+      summary: 'No floor plates generated',
+    };
   }
-  const reqs = edges.map((e) =>
-    e.role === 'road'
-      ? computeRoadSetbackForWidth(e.roadWidthM, maxHeightM, pack)
-      : computeNeighbourSetback(maxHeightM, pack)
-  );
-  return reqs.length > 0 ? Math.min(...reqs) : 0;
+
+  const r = pack.rules;
+  const isHighRiseOrXL =
+    maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4 ||
+    totalGfaSqm >= r.extraLargeGfaThresholdSqm.value - 1e-4;
+  // Whole-building conservative height band (1.1)
+  const governingBandH = isHighRiseOrXL
+    ? r.highRiseHeightThresholdM.value
+    : maxHeightM <= 9.0
+      ? 6.4
+      : 16.0;
+
+  let globalMinDist = Infinity;
+  let worstMargin = Infinity;
+  let worstEdgeIndex = 0;
+  let worstActualM = 0;
+  let worstRequiredM = 0;
+
+  for (const edge of edges) {
+    const reqSetback = isHighRiseOrXL
+      ? r.highRiseAllSidesSetbackM.value
+      : edge.role === 'road'
+        ? computeRoadSetbackForWidth(edge.roadWidthM, governingBandH, pack)
+        : computeNeighbourSetback(governingBandH, pack);
+
+    let edgeMinDist = Infinity;
+    for (const slice of slices) {
+      for (const poly of slice.polygonsUtm) {
+        if (poly.length === 0) continue;
+        const ring = poly[0];
+        for (let i = 0; i < ring.length; i++) {
+          const d = segmentToSegmentDist(
+            ring[i],
+            ring[(i + 1) % ring.length],
+            edge.startUtm,
+            edge.endUtm
+          );
+          if (d < edgeMinDist) edgeMinDist = d;
+        }
+      }
+    }
+
+    if (edgeMinDist < globalMinDist) globalMinDist = edgeMinDist;
+    const margin = edgeMinDist - reqSetback;
+    if (margin < worstMargin) {
+      worstMargin = margin;
+      worstEdgeIndex = edge.index;
+      worstActualM = edgeMinDist;
+      worstRequiredM = reqSetback;
+    }
+  }
+
+  const pass = worstMargin + 0.08 >= 0;
+  const worstRole = edges[worstEdgeIndex]?.role === 'road' ? 'road' : 'neighbour';
+  return {
+    pass,
+    minClearanceM: Number.isFinite(globalMinDist) ? Math.round(globalMinDist * 100) / 100 : 0,
+    worstEdgeIndex,
+    worstActualM: Math.round(worstActualM * 100) / 100,
+    worstRequiredM: Math.round(worstRequiredM * 100) / 100,
+    summary: `Edge #${worstEdgeIndex + 1} (${worstRole}): ${worstActualM.toFixed(2)} m vs >= ${worstRequiredM.toFixed(2)} m`,
+  };
 }
 
-function buildChecklist(
+/**
+ * 1.3 Independent height-plane verifier over vertices and edge midpoints against every road edge,
+ * honouring strictly documented MR 55 Cl. 45/46 corner or flanking exemptions.
+ */
+function verifyHeightPlaneIndependently(
+  slices: FloorSlice[],
+  edges: ResolvedEdgeInfo[],
+  pack: RulesPack
+): { pass: boolean; worstMarginM: number; detail: string } {
+  const roadEdges = edges.filter((e) => e.role === 'road');
+  if (slices.length === 0 || roadEdges.length === 0) {
+    return {
+      pass: true,
+      worstMarginM: 0,
+      detail: roadEdges.length === 0 ? 'No road edges (capped <23 m)' : 'No floors',
+    };
+  }
+
+  const slope = pack.rules.heightPlaneSlopeFactor.value;
+  const cornerMax = pack.rules.cornerUnequalRoadMaxNarrowLengthM.value; // 60 m
+  const flankMax = pack.rules.unequalFlankingMaxDistanceM.value; // 60 m
+
+  let worstMargin = Infinity;
+  let worstDetail = 'All floor vertices & edge samples within 2x road plane';
+
+  for (const road of roadEdges) {
+    const widerEdges = roadEdges.filter((w) => w.roadWidthM > road.roadWidthM + 0.05);
+
+    for (const slice of slices) {
+      for (const poly of slice.polygonsUtm) {
+        if (poly.length === 0) continue;
+        const ring = poly[0];
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i];
+          const b = ring[(i + 1) % ring.length];
+          for (const t of [0, 0.5]) {
+            const pt: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            const d = pointToSegmentDist(pt, road.startUtm, road.endUtm);
+            const limitH = slope * (d + road.roadWidthM);
+            const margin = limitH - slice.heightM;
+
+            if (margin + 0.15 >= 0) {
+              if (margin < worstMargin) worstMargin = margin;
+              continue;
+            }
+
+            // Test documented MR 55 Cl. 45 / 46 exemption against genuinely wider adjacent or flanking road
+            let exempted = false;
+            for (const wide of widerEdges) {
+              const corners: Array<[[number, number], [number, number], [number, number]]> = [
+                [road.startUtm, road.endUtm, wide.startUtm],
+                [road.startUtm, road.endUtm, wide.endUtm],
+                [road.endUtm, road.startUtm, wide.startUtm],
+                [road.endUtm, road.startUtm, wide.endUtm],
+              ];
+              let sharedCorner: { corner: [number, number]; away: [number, number] } | null = null;
+              for (const [nc, na, wpt] of corners) {
+                if (Math.hypot(nc[0] - wpt[0], nc[1] - wpt[1]) <= 0.5) {
+                  sharedCorner = { corner: nc, away: na };
+                  break;
+                }
+              }
+
+              if (sharedCorner) {
+                const dx = sharedCorner.away[0] - sharedCorner.corner[0];
+                const dy = sharedCorner.away[1] - sharedCorner.corner[1];
+                const len = Math.hypot(dx, dy);
+                const alongProj =
+                  len > 1e-6
+                    ? ((pt[0] - sharedCorner.corner[0]) * dx +
+                        (pt[1] - sharedCorner.corner[1]) * dy) /
+                      len
+                    : Infinity;
+                const dWide = pointToSegmentDist(pt, wide.startUtm, wide.endUtm);
+                const wideLimitH = slope * (dWide + wide.roadWidthM);
+                if (alongProj <= cornerMax + 0.25 && slice.heightM <= wideLimitH + 0.15) {
+                  exempted = true;
+                  break;
+                }
+              } else {
+                const dotN =
+                  road.inwardNormalUtm[0] * wide.inwardNormalUtm[0] +
+                  road.inwardNormalUtm[1] * wide.inwardNormalUtm[1];
+                const sep = segmentToSegmentDist(road.startUtm, road.endUtm, wide.startUtm, wide.endUtm);
+                if (dotN < -0.35 && sep <= flankMax + 0.25) {
+                  const dWide = pointToSegmentDist(pt, wide.startUtm, wide.endUtm);
+                  const wideLimitH = slope * (dWide + wide.roadWidthM);
+                  if (dWide <= flankMax + 0.25 && slice.heightM <= wideLimitH + 0.15) {
+                    exempted = true;
+                    break;
+                  }
+                }
+              }
+            }
+
+            if (!exempted && margin < worstMargin) {
+              worstMargin = margin;
+              worstDetail = `${slice.floorNumber}F (${slice.heightM.toFixed(1)}m) exceeds ${limitH.toFixed(1)}m limit on Edge #${road.index + 1} (${road.roadWidthM}m road)`;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    pass: worstMargin + 0.15 >= 0,
+    worstMarginM: Number.isFinite(worstMargin) ? Math.round(worstMargin * 100) / 100 : 0,
+    detail: worstDetail,
+  };
+}
+
+/**
+ * 1.5 Compute ground coverage as union of ALL floor footprints projected to ground (captures overhangs/cantilevers).
+ */
+export function computeProjectedFootprintUnionArea(slices: FloorSlice[]): number {
+  if (slices.length === 0) return 0;
+  const allPolys: UtmPolygon[] = [];
+  for (const s of slices) {
+    for (const p of s.polygonsUtm) {
+      allPolys.push(p);
+    }
+  }
+  const groundUnion = unionUtm(allPolys);
+  return Math.round(polygonsAreaUtm(groundUnion) * 100) / 100;
+}
+
+/**
+ * Exported helper for Concept checklist evaluation (also testable directly on synthetic cantilevered slices).
+ */
+export function buildChecklist(
   slices: FloorSlice[],
   totalGfaSqm: number,
-  groundFootprintAreaSqm: number,
   maxHeightM: number,
   plotAreaSqm: number,
   ctx: ResolvedRegulationContext,
-  pack: RulesPack
+  pack: RulesPack,
+  parkingStrategy: ParkingStrategy,
+  parkingSpacesProvided: number,
+  parkingSpacesRequired: number
 ): {
   checklist: ChecklistItem[];
   overallPass: boolean;
   openSpaceSqm: number;
   osrActualPercent: number;
   openSpacePlotPercent: number;
-  parkingSpacesRequired: number;
+  groundFootprintAreaSqm: number;
   minEdgeClearanceM: number;
+  worstSetbackEdgeIndex: number | null;
 } {
   const r = pack.rules;
   const farUsed = plotAreaSqm > 0 ? totalGfaSqm / plotAreaSqm : 0;
+
+  // 1.5 True footprint union across ALL floors projected onto ground
+  const groundFootprintAreaSqm = computeProjectedFootprintUnionArea(slices);
   const openSpaceSqm = Math.max(0, plotAreaSqm - groundFootprintAreaSqm);
   const osrActualPercent = totalGfaSqm > 0 ? (openSpaceSqm / totalGfaSqm) * 100 : 100;
   const openSpacePlotPercent = plotAreaSqm > 0 ? (openSpaceSqm / plotAreaSqm) * 100 : 0;
 
-  const isHighRise = maxHeightM >= r.highRiseHeightThresholdM.value;
-  const isExtraLarge = totalGfaSqm >= r.extraLargeGfaThresholdSqm.value;
+  const isHighRise = maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4;
+  const isExtraLarge = totalGfaSqm >= r.extraLargeGfaThresholdSqm.value - 1e-4;
 
   const minOsrRequiredSqm = (r.osrMinPercent.value / 100) * totalGfaSqm;
-  const minBcaOpenSqm = 0.30 * plotAreaSqm; // BMA 2544 Clause 52(1) / MR33 Clause 6(1)
+  const minBcaOpenSqm = (r.bcaOpenSpaceMinPercentHighRise.value / 100) * plotAreaSqm;
   const osrPass = openSpaceSqm + 0.5 >= Math.max(minOsrRequiredSqm, minBcaOpenSqm);
 
-  const farPass = totalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5 && farUsed <= ctx.effectiveFarCap + 0.005;
-  const heightPass = maxHeightM <= ctx.effectiveHeightCapM + 0.05;
+  const farPass =
+    totalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5 && farUsed <= ctx.effectiveFarCap + 0.005;
+
+  // 1.3 Separate independent Height Plane check AND separate 23m/10m Road Cap check
+  const hpAudit = verifyHeightPlaneIndependently(slices, ctx.edges, pack);
+  const roadCapPass = maxHeightM <= ctx.effectiveHeightCapM + 0.05;
+  const hasRoadFrontage = ctx.roadEdges.length > 0;
 
   const highRiseGatePass =
     !isHighRise && !isExtraLarge
@@ -237,20 +493,39 @@ function buildChecklist(
     ctx.maxRoadWidthM >= r.condoOver10000MinRoadWidthM.value ||
     ctx.withinTransitRadius;
 
-  const minEdgeClearanceM = computeMinClearanceToEdges(slices, ctx.edges);
-  const reqMinSetback = computeRequiredMinSetback(ctx.edges, maxHeightM, totalGfaSqm, pack);
-  const setbackPass = minEdgeClearanceM + 0.05 >= reqMinSetback;
+  // 1.2 Exact per-edge setback audit
+  const sbAudit = verifyPerEdgeSetbacks(slices, ctx.edges, maxHeightM, totalGfaSqm, pack);
 
-  const floorSum = slices.reduce((acc, s) => acc + s.footprintAreaSqm, 0);
-  const reconciliationPass = Math.abs(floorSum - totalGfaSqm) < 0.1;
+  // 1.4 Independent polygon shoelace sum vs reported GFA & table sum
+  const indPolySum = Math.round(
+    slices.reduce((acc, s) => acc + independentPolygonsArea(s.polygonsUtm), 0) * 100
+  ) / 100;
+  const reportedTableSum =
+    Math.round(slices.reduce((acc, s) => acc + s.footprintAreaSqm, 0) * 100) / 100;
+  const reconciliationPass =
+    Math.abs(indPolySum - totalGfaSqm) < Math.max(0.5, slices.length * 0.05) &&
+    Math.abs(indPolySum - reportedTableSum) < Math.max(0.5, slices.length * 0.05);
 
-  // Parking estimate: BMA 2544 Clause 84(16) 1 car per 120 m2 GFA for Large Buildings (>2,000 m2 or >=15m & >1,000 m2)
-  const isLargeBuilding = totalGfaSqm > 2000 || (maxHeightM >= 15 && totalGfaSqm > 1000);
-  const parkingSpacesRequired = isLargeBuilding
-    ? Math.ceil(totalGfaSqm / r.parkingLargeBuildingRatioSqm.value)
-    : 0;
+  // 1.8 Parking pass/fail check
+  const parkingPass = parkingSpacesProvided >= parkingSpacesRequired;
+  const avgUnitSize = r.assumedAvgCondoUnitSizeSqm?.value ?? 35;
 
   const checklist: ChecklistItem[] = [
+    {
+      id: 'road_frontage',
+      label: 'Public Road Frontage',
+      pass: hasRoadFrontage,
+      actual: hasRoadFrontage
+        ? `${ctx.roadEdges.length} road edge(s), max ${ctx.maxRoadWidthM.toFixed(1)} m`
+        : '0 road edges selected',
+      limit: '>= 1 public road edge',
+      reason: hasRoadFrontage
+        ? 'Site connects to public road frontage'
+        : 'No road frontage selected - height capped below 23 m',
+      ruleId: 'highRiseUnder30000MinRoadWidthM',
+      clause: 'MR33 Cl. 2 / MR55 Cl. 41',
+      status: 'verified',
+    },
     {
       id: 'far',
       label: 'Floor Area Ratio (FAR)',
@@ -264,46 +539,66 @@ function buildChecklist(
     },
     {
       id: 'osr',
-      label: 'Open Space Ratio (OSR + 30% BMA Floor)',
+      label: 'Open Space Ratio (Footprint Union OSR)',
       pass: osrPass,
-      actual: `${osrActualPercent.toFixed(1)}% GFA (${openSpacePlotPercent.toFixed(1)}% plot, ${Math.round(openSpaceSqm)} m²)`,
+      actual: `${osrActualPercent.toFixed(1)}% GFA (${openSpacePlotPercent.toFixed(1)}% plot, ${Math.round(openSpaceSqm)} m² free)`,
       limit: `>= ${r.osrMinPercent.value}% GFA & >= 30% plot (${Math.round(Math.max(minOsrRequiredSqm, minBcaOpenSqm))} m²)`,
       reason: osrPass
-        ? 'Uncovered ground satisfies both OSR% of total GFA and 30% plot floor'
-        : 'Ground footprint too large to leave required uncovered open space',
+        ? `Union footprint ${Math.round(groundFootprintAreaSqm)} m² leaves required uncovered open space`
+        : `Projected union footprint ${Math.round(groundFootprintAreaSqm)} m² leaves insufficient uncovered open space`,
       ruleId: 'osrMinPercent',
       clause: `${r.osrMinPercent.source.clause} & BMA 2544 Cl. 52(1)`,
       status: r.osrMinPercent.status,
     },
     {
+      id: 'height_plane',
+      label: '2x Road Height Plane',
+      pass: hpAudit.pass,
+      actual: `${maxHeightM.toFixed(1)} m (min margin ${hpAudit.worstMarginM.toFixed(1)} m)`,
+      limit: 'h <= 2*(d + w) per road edge',
+      reason: hpAudit.pass ? hpAudit.detail : hpAudit.detail,
+      ruleId: 'heightPlaneSlopeFactor',
+      clause: 'MR55 Cl. 44–46',
+      status: r.heightPlaneSlopeFactor.status,
+    },
+    {
       id: 'height_cap',
-      label: 'Height & 2x Road Plane Cap',
-      pass: heightPass,
+      label: '23 m / 10 m Road Height Cap',
+      pass: roadCapPass,
       actual: `${maxHeightM.toFixed(1)} m (${slices.length}F)`,
-      limit: ctx.highRiseAllowed ? '2x road height plane' : `< ${r.highRiseHeightThresholdM.value.toFixed(1)} m`,
-      reason: heightPass ? 'Within statutory height plane & road height cap' : ctx.heightCapReason,
-      ruleId: 'highRiseHeightThresholdM',
-      clause: 'MR55 Cl. 44 & MR33 Cl. 2',
+      limit: ctx.highRiseAllowed ? 'High-rise unlocked (>=10 m road)' : `< ${r.highRiseHeightThresholdM.value.toFixed(1)} m`,
+      reason: roadCapPass ? 'Complies with road-width height cap' : ctx.heightCapReason,
+      ruleId: 'highRiseUnder30000MinRoadWidthM',
+      clause: 'MR33 Cl. 2',
       status: 'verified',
     },
     {
       id: 'setbacks',
-      label: 'Edge Setback Clearance',
-      pass: setbackPass,
-      actual: `${minEdgeClearanceM.toFixed(2)} m min clearance`,
-      limit: `>= ${reqMinSetback.toFixed(2)} m (${isHighRise || isExtraLarge ? 'High-Rise 6 m' : '<23 m band'})`,
-      reason: setbackPass ? 'All floor plates clear required edge setbacks' : 'Setback violation detected',
-      ruleId: isHighRise || isExtraLarge ? 'highRiseAllSidesSetbackM' : 'neighbourSetback9to23mM',
-      clause: isHighRise || isExtraLarge ? 'MR33 Cl. 4' : 'MR55 Cl. 41 & 50',
-      status: 'verified',
+      label: 'Per-Edge Setback Clearance',
+      pass: sbAudit.pass,
+      actual: sbAudit.summary,
+      limit: isHighRise || isExtraLarge ? 'High-Rise / XL 6.0 m all sides' : 'Whole-building <23 m band',
+      reason: sbAudit.pass
+        ? 'Every floor plate & edge clears its specific road/neighbour setback'
+        : `Worst breach on ${sbAudit.summary}`,
+      ruleId: isHighRise || isExtraLarge ? 'highRiseAllSidesSetbackM' : 'setbackBandGovernsByWholeBuilding',
+      clause: isHighRise || isExtraLarge ? 'MR33 Cl. 4' : 'MR55 Cl. 41 & 50 / BMA 2544 Cl. 54',
+      status: isHighRise || isExtraLarge ? 'verified' : r.setbackBandGovernsByWholeBuilding.status,
     },
     {
       id: 'high_rise_road_gate',
-      label: 'MR33 Access & Road-Width Gate',
+      label: 'MR33 Access & Frontage Gate',
       pass: highRiseGatePass,
       actual: `${ctx.maxRoadWidthM.toFixed(1)} m road (${ctx.maxRoadFrontageM.toFixed(1)} m frontage)`,
-      limit: isHighRise || isExtraLarge ? (totalGfaSqm > 30000 ? '>= 18 m road, >= 12 m frontage' : '>= 10 m road, >= 12 m frontage') : 'N/A (<23 m & <=10,000 m²)',
-      reason: highRiseGatePass ? 'Road width & frontage satisfy MR33 access gate' : 'Insufficient road width or < 12 m frontage for high-rise/XL',
+      limit:
+        isHighRise || isExtraLarge
+          ? totalGfaSqm > 30000
+            ? '>= 18 m road, >= 12 m frontage'
+            : '>= 10 m road, >= 12 m frontage'
+          : 'N/A (<23 m & <=10,000 m²)',
+      reason: highRiseGatePass
+        ? 'Road width & frontage satisfy MR33 access gate'
+        : 'Insufficient road width or < 12 m frontage for high-rise/XL',
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2',
       status: 'verified',
@@ -314,29 +609,38 @@ function buildChecklist(
       pass: condo10kPass,
       actual: `${Math.round(totalGfaSqm).toLocaleString()} m² (${ctx.withinTransitRadius ? `${ctx.nearestStationM} m to BTS` : `${ctx.maxRoadWidthM.toFixed(1)} m road`})`,
       limit: `<= 10,000 m² unless road >= 30 m or <= ${r.condoOver10000TransitRadiusM.value} m BTS`,
-      reason: condo10kPass ? 'Condo scale permitted under zone rules' : 'Exceeds 10,000 m² without >=30 m road or 500 m BTS proximity',
+      reason: condo10kPass
+        ? 'Condo scale permitted under zone rules'
+        : 'Exceeds 10,000 m² without >=30 m road or 500 m BTS proximity',
       ruleId: 'condoOver10000MinRoadWidthM',
       clause: r.condoOver10000MinRoadWidthM.source.clause,
       status: r.condoOver10000MinRoadWidthM.status,
     },
     {
       id: 'floor_reconcile',
-      label: 'Floor Area Sum Reconciliation',
+      label: 'Polygon-Verified Floor Reconciliation',
       pass: reconciliationPass,
-      actual: `${floorSum.toFixed(1)} m² sum = ${totalGfaSqm.toFixed(1)} m² GFA`,
-      limit: 'Exact match',
-      reason: 'Per-floor polygons sum exactly to reported total GFA',
+      actual: `${indPolySum.toFixed(1)} m² polygon sum = ${totalGfaSqm.toFixed(1)} m² GFA`,
+      limit: 'Exact shoelace match',
+      reason: reconciliationPass
+        ? 'Independent UTM shoelace sum matches table & GFA'
+        : `Shoelace mismatch (${indPolySum.toFixed(1)} vs ${totalGfaSqm.toFixed(1)})`,
       ruleId: 'farBase',
       clause: 'Arithmetic Invariant',
       status: 'verified',
     },
     {
-      id: 'parking_est',
-      label: 'Statutory Condo Parking Estimate',
-      pass: true,
-      actual: `${parkingSpacesRequired} spaces (1 / 120 m² GFA)`,
-      limit: isLargeBuilding ? `>= ${parkingSpacesRequired} spaces (Large Bldg)` : 'Exempt (<1,000–2,000 m² threshold)',
-      reason: 'Assumes units < 60 m² (unverified design param); enclosed parking counts toward FAR',
+      id: 'parking',
+      label: 'Parking Spaces (Provided vs Required)',
+      pass: parkingPass,
+      actual: `${parkingSpacesProvided} provided (${parkingStrategy}) vs ${parkingSpacesRequired} req`,
+      limit:
+        parkingSpacesRequired > 0
+          ? `>= ${parkingSpacesRequired} spaces (1/120 m² Large Bldg; assumes ${avgUnitSize} m² unit <60 m²)`
+          : 'Exempt (<1,000–2,000 m² threshold)',
+      reason: parkingPass
+        ? `${parkingStrategy === 'basement' ? 'Basement bays (non-FAR assumption)' : 'Podium floors (counted in FAR)'} satisfy requirement`
+        : `${parkingStrategy === 'basement' ? 'Footprint too small/narrow for ramp & stalls' : 'Podium floors insufficient for required parking'} (${parkingSpacesProvided} < ${parkingSpacesRequired})`,
       ruleId: 'parkingLargeBuildingRatioSqm',
       clause: r.parkingLargeBuildingRatioSqm.source.clause,
       status: 'unverified',
@@ -350,8 +654,9 @@ function buildChecklist(
     openSpaceSqm: Math.round(openSpaceSqm * 100) / 100,
     osrActualPercent: Math.round(osrActualPercent * 100) / 100,
     openSpacePlotPercent: Math.round(openSpacePlotPercent * 100) / 100,
-    parkingSpacesRequired,
-    minEdgeClearanceM,
+    groundFootprintAreaSqm,
+    minEdgeClearanceM: sbAudit.minClearanceM,
+    worstSetbackEdgeIndex: sbAudit.worstEdgeIndex,
   };
 }
 
@@ -365,14 +670,12 @@ function extrudeDesignWithinEnvelope(
 ): FloorSlice[] {
   if (envelopeSlices.length === 0) return [];
 
-  // First pass: check ground footprint against max allowable coverage for OSR + 30% BMA open space
   const envGround = envelopeSlices[0].polygonsUtm;
   const rawGround = footprintByFloor(1, envGround);
   const rawGroundArea = polygonsAreaUtm(rawGround);
   if (rawGroundArea < 10) return [];
 
   const maxAllowedGroundByBca = plotAreaSqm * 0.70;
-  // Iterative cap so ground coverage satisfies OSR against resulting GFA
   let groundCap = Math.min(rawGroundArea, maxAllowedGroundByBca);
   const maxGroundByOsr =
     plotAreaSqm - (osrMinPercent / 100) * Math.min(maxTotalGfaSqm, rawGroundArea * maxFloorsLimit);
@@ -420,60 +723,116 @@ function extrudeDesignWithinEnvelope(
   return slices;
 }
 
+function evaluateConceptParking(
+  slices: FloorSlice[],
+  groundEnvelopeAreaSqm: number,
+  totalGfaSqm: number,
+  maxHeightM: number,
+  parkingStrategy: ParkingStrategy,
+  pack: RulesPack
+): { required: number; provided: number; podiumFloors: number; basementLevels: number } {
+  if (slices.length === 0) {
+    return { required: 0, provided: 0, podiumFloors: 0, basementLevels: 0 };
+  }
+  const r = pack.rules;
+  const stallArea = r.parkingSpaceAreaAllowanceSqm?.value ?? 28;
+  const avgUnitSize = r.assumedAvgCondoUnitSizeSqm?.value ?? 35;
+  const unitThreshold = r.parkingUnitThresholdSqm?.value ?? 60;
+  const largeRatio = r.parkingLargeBuildingRatioSqm.value;
+
+  const isLargeBuilding = totalGfaSqm > 2000 || (maxHeightM >= 15 && totalGfaSqm > 1000);
+  const byLargeRule = isLargeBuilding ? Math.ceil(totalGfaSqm / largeRatio) : 0;
+
+  // Estimate maximum bays per typical plate (require >= 140 m2 net for internal ramp + aisle)
+  const bayCapacityForArea = (areaSqm: number) =>
+    areaSqm >= 140 ? Math.floor((areaSqm * 0.80) / stallArea) : Math.floor((areaSqm * 0.55) / stallArea);
+
+  if (parkingStrategy === 'basement') {
+    const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(totalGfaSqm / avgUnitSize) : 0;
+    const required = Math.max(byLargeRule, unitSpaces);
+    if (required === 0) {
+      return { required: 0, provided: 0, podiumFloors: 0, basementLevels: 0 };
+    }
+    // Underground basements may extend across the entire setback-clear ground envelope (MR 33 Cl. 4)
+    const baysPerBasement = bayCapacityForArea(groundEnvelopeAreaSqm);
+    if (baysPerBasement <= 0) {
+      return { required, provided: 0, podiumFloors: 0, basementLevels: 0 };
+    }
+    const basementLevels = Math.min(4, Math.ceil(required / baysPerBasement));
+    return {
+      required,
+      provided: basementLevels * baysPerBasement,
+      podiumFloors: 0,
+      basementLevels,
+    };
+  }
+
+  // Podium parking floors count toward FAR under conservative reading (MR 56 Cl. 4)
+  const maxPodiumCandidate = Math.max(1, Math.min(4, Math.floor(slices.length / 2)));
+  let podiumFloors = 0;
+  let provided = 0;
+  let parkingGfa = 0;
+
+  for (let i = 0; i < maxPodiumCandidate; i++) {
+    const sArea = independentPolygonsArea(slices[i].polygonsUtm);
+    podiumFloors++;
+    parkingGfa += sArea;
+    provided += bayCapacityForArea(sArea);
+    const resGfa = Math.max(0, totalGfaSqm - parkingGfa);
+    const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(resGfa / avgUnitSize) : 0;
+    const reqNow = Math.max(byLargeRule, unitSpaces);
+    if (provided >= reqNow) {
+      return { required: reqNow, provided, podiumFloors, basementLevels: 0 };
+    }
+  }
+
+  const resGfa = Math.max(0, totalGfaSqm - parkingGfa);
+  const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(resGfa / avgUnitSize) : 0;
+  const required = Math.max(byLargeRule, unitSpaces);
+  return { required, provided, podiumFloors, basementLevels: 0 };
+}
+
 export function generateConceptDesigns(
   outerRingUtm: UtmRing,
   plotAreaSqm: number,
   envelopeSlices: FloorSlice[],
   ctx: ResolvedRegulationContext,
   pack: RulesPack,
-  floorToFloorM: number
+  floorToFloorM: number,
+  parkingStrategy: ParkingStrategy = 'basement'
 ): ConceptDesign[] {
   if (envelopeSlices.length === 0) {
+    const emptyBase = {
+      available: false,
+      unavailableReason:
+        ctx.roadEdges.length === 0
+          ? 'No road frontage selected & remaining footprint < 25 m².'
+          : 'Plot too narrow for required setbacks.',
+      slices: [] as FloorSlice[],
+      totalGfaSqm: 0,
+      groundFootprintAreaSqm: 0,
+      maxHeightM: 0,
+      floorCount: 0,
+      farUsed: 0,
+      openSpaceSqm: plotAreaSqm,
+      osrActualPercent: 100,
+      openSpacePlotPercent: 100,
+      parkingStrategy,
+      parkingSpacesRequired: 0,
+      parkingSpacesProvided: 0,
+      parkingFloorsCount: 0,
+      basementLevelsCount: 0,
+      minEdgeClearanceM: 0,
+      worstSetbackEdgeIndex: null,
+      checklist: [] as ChecklistItem[],
+      overallPass: false,
+    };
     return [
-      {
-        id: 'A',
-        name: 'Concept A — Slab / Bar',
-        subtitle: 'No buildable footprint remains after setbacks',
-        available: false,
-        unavailableReason: 'Plot too narrow for required setbacks.',
-        slices: [],
-        totalGfaSqm: 0,
-        groundFootprintAreaSqm: 0,
-        maxHeightM: 0,
-        floorCount: 0,
-        farUsed: 0,
-        openSpaceSqm: plotAreaSqm,
-        osrActualPercent: 100,
-        openSpacePlotPercent: 100,
-        parkingSpacesRequired: 0,
-        minEdgeClearanceM: 0,
-        checklist: [],
-        overallPass: false,
-      },
-      {
-        id: 'B',
-        name: 'Concept B — Podium + Tower',
-        subtitle: 'No buildable footprint remains after setbacks',
-        available: false,
-        unavailableReason: 'Plot too narrow for required setbacks.',
-        slices: [],
-        totalGfaSqm: 0,
-        groundFootprintAreaSqm: 0,
-        maxHeightM: 0,
-        floorCount: 0,
-        farUsed: 0,
-        openSpaceSqm: plotAreaSqm,
-        osrActualPercent: 100,
-        openSpacePlotPercent: 100,
-        parkingSpacesRequired: 0,
-        minEdgeClearanceM: 0,
-        checklist: [],
-        overallPass: false,
-      },
+      { id: 'A', name: 'Concept A — Slab / Bar', subtitle: 'No buildable footprint after setbacks', ...emptyBase },
+      { id: 'B', name: 'Concept B — Podium + Tower', subtitle: 'No buildable footprint after setbacks', ...emptyBase },
     ];
   }
 
-  // Orientation aligned to longest plot edge (or longest road edge if available)
   const refEdges = ctx.roadEdges.length > 0 ? ctx.roadEdges : ctx.edges;
   const longestEdge = [...refEdges].sort((a, b) => b.lengthM - a.lengthM)[0];
   const alignAngleRad = Math.atan2(
@@ -482,16 +841,63 @@ export function generateConceptDesigns(
   );
 
   const groundEnv = envelopeSlices[0].polygonsUtm;
+  const groundEnvelopeAreaSqm = independentPolygonsArea(groundEnv);
   const osrPct = pack.rules.osrMinPercent.value;
 
-  // --- CONCEPT A: Slab / Bar (Largest Oriented Rectangle aligned to longest edge) ---
+  const finalizeConcept = (
+    id: 'A' | 'B' | 'C',
+    name: string,
+    subtitle: string,
+    slices: FloorSlice[],
+    unavailableReason?: string
+  ): ConceptDesign => {
+    const totalGfaSqm = slices.length > 0 ? slices[slices.length - 1].cumulativeAreaSqm : 0;
+    const maxHeightM = slices.length > 0 ? slices[slices.length - 1].heightM : 0;
+    const pkg = evaluateConceptParking(
+      slices,
+      groundEnvelopeAreaSqm,
+      totalGfaSqm,
+      maxHeightM,
+      parkingStrategy,
+      pack
+    );
+    const check = buildChecklist(
+      slices,
+      totalGfaSqm,
+      maxHeightM,
+      plotAreaSqm,
+      ctx,
+      pack,
+      parkingStrategy,
+      pkg.provided,
+      pkg.required
+    );
+    return {
+      id,
+      name,
+      subtitle,
+      available: slices.length > 0,
+      unavailableReason,
+      slices,
+      totalGfaSqm,
+      maxHeightM,
+      floorCount: slices.length,
+      farUsed: plotAreaSqm > 0 ? Math.round((totalGfaSqm / plotAreaSqm) * 100) / 100 : 0,
+      parkingStrategy,
+      parkingSpacesRequired: pkg.required,
+      parkingSpacesProvided: pkg.provided,
+      parkingFloorsCount: pkg.podiumFloors,
+      basementLevelsCount: pkg.basementLevels,
+      ...check,
+    };
+  };
+
+  // --- CONCEPT A: Slab / Bar ---
   const barFootprint = findLargestOrientedRectangle(groundEnv, alignAngleRad);
   const midRiseMaxFloors = Math.max(
     1,
     Math.floor((pack.rules.highRiseHeightThresholdM.value - 0.1) / floorToFloorM)
   );
-  // If envelope goes tall, Concept A can be a clean 8-to-max-floor slender bar OR mid-rise;
-  // keep Concept A as a uniform Slab/Bar (capped at 7F when road < 10m, or up to envelope height using a compact 75% bar width so it uses FAR cleanly)
   const slabTargetFootprint = trimPolygonsToTargetArea(
     barFootprint,
     Math.min(polygonsAreaUtm(barFootprint), plotAreaSqm * 0.55)
@@ -504,39 +910,29 @@ export function generateConceptDesigns(
     plotAreaSqm,
     osrPct
   );
+  const conceptA = finalizeConcept(
+    'A',
+    'Concept A — Oriented Slab / Bar',
+    'Uniform rectangular bar aligned to longest frontage edge',
+    slicesA,
+    slicesA.length === 0 ? 'Buildable slab too narrow after setbacks.' : undefined
+  );
 
-  const totalGfaA = slicesA.length > 0 ? slicesA[slicesA.length - 1].cumulativeAreaSqm : 0;
-  const groundA = slicesA.length > 0 ? slicesA[0].footprintAreaSqm : 0;
-  const maxHA = slicesA.length > 0 ? slicesA[slicesA.length - 1].heightM : 0;
-  const checkA = buildChecklist(slicesA, totalGfaA, groundA, maxHA, plotAreaSqm, ctx, pack);
-
-  const conceptA: ConceptDesign = {
-    id: 'A',
-    name: 'Concept A — Oriented Slab / Bar',
-    subtitle: 'Uniform rectangular bar aligned to longest frontage edge',
-    available: slicesA.length > 0,
-    slices: slicesA,
-    totalGfaSqm: totalGfaA,
-    groundFootprintAreaSqm: groundA,
-    maxHeightM: maxHA,
-    floorCount: slicesA.length,
-    farUsed: Math.round((totalGfaA / plotAreaSqm) * 100) / 100,
-    ...checkA,
-  };
-
-  // --- CONCEPT B: Podium + Tower (3F wider podium + slender upper tower) ---
+  // --- CONCEPT B: Podium + Tower ---
   const podiumFloors = Math.min(3, Math.max(1, envelopeSlices.length - 1));
   const podiumTarget = trimPolygonsToTargetArea(
     groundEnv,
     Math.min(polygonsAreaUtm(groundEnv), plotAreaSqm * 0.66)
   );
-  // Tower uses inset core (~52% of ground envelope or largest oriented rectangle inside upper slice)
   const upperRefIdx = Math.min(podiumFloors, envelopeSlices.length - 1);
   const upperEnv = envelopeSlices[upperRefIdx].polygonsUtm;
   const upperRect = findLargestOrientedRectangle(upperEnv, alignAngleRad);
   const upperArea = polygonsAreaUtm(upperRect);
   const towerInset = offsetPolygonsUtm(upperRect, -Math.max(1.5, Math.sqrt(upperArea) * 0.12));
-  const towerBase = towerInset.length > 0 && polygonsAreaUtm(towerInset) >= 60 ? towerInset : trimPolygonsToTargetArea(upperRect, upperArea * 0.62);
+  const towerBase =
+    towerInset.length > 0 && polygonsAreaUtm(towerInset) >= 60
+      ? towerInset
+      : trimPolygonsToTargetArea(upperRect, upperArea * 0.62);
 
   const slicesB = extrudeDesignWithinEnvelope(
     envelopeSlices,
@@ -546,30 +942,16 @@ export function generateConceptDesigns(
     plotAreaSqm,
     osrPct
   );
-
-  const totalGfaB = slicesB.length > 0 ? slicesB[slicesB.length - 1].cumulativeAreaSqm : 0;
-  const groundB = slicesB.length > 0 ? slicesB[0].footprintAreaSqm : 0;
-  const maxHB = slicesB.length > 0 ? slicesB[slicesB.length - 1].heightM : 0;
-  const checkB = buildChecklist(slicesB, totalGfaB, groundB, maxHB, plotAreaSqm, ctx, pack);
-
-  const conceptB: ConceptDesign = {
-    id: 'B',
-    name: ctx.highRiseAllowed ? 'Concept B — Podium + Tower' : 'Concept B — Stepped Podium',
-    subtitle: `${podiumFloors}F podium base + slender upper residential tower`,
-    available: slicesB.length > 0,
-    slices: slicesB,
-    totalGfaSqm: totalGfaB,
-    groundFootprintAreaSqm: groundB,
-    maxHeightM: maxHB,
-    floorCount: slicesB.length,
-    farUsed: Math.round((totalGfaB / plotAreaSqm) * 100) / 100,
-    ...checkB,
-  };
+  const conceptB = finalizeConcept(
+    'B',
+    ctx.highRiseAllowed ? 'Concept B — Podium + Tower' : 'Concept B — Stepped Podium',
+    `${podiumFloors}F podium base + slender upper residential tower`,
+    slicesB,
+    slicesB.length === 0 ? 'Podium/tower footprint infeasible after setbacks.' : undefined
+  );
 
   // --- CONCEPT C: Concave / Courtyard Perimeter Block ---
-  // Compute convex hull area ratio (solidity) in UTM
   const hullPolys = (() => {
-    // Andrew's monotone chain convex hull
     const pts = [...outerRingUtm].sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]));
     const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
       (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -594,7 +976,6 @@ export function generateConceptDesigns(
 
   let conceptC: ConceptDesign | null = null;
   if (courtyardEligible) {
-    // Carve an interior courtyard hole from the oriented center of groundEnv
     const coreRect = findLargestOrientedRectangle(groundEnv, alignAngleRad);
     const coreArea = polygonsAreaUtm(coreRect);
     const courtyardVoid = offsetPolygonsUtm(coreRect, -Math.max(3.5, Math.sqrt(coreArea) * 0.25));
@@ -613,26 +994,14 @@ export function generateConceptDesigns(
     );
 
     if (slicesC.length > 0) {
-      const totalGfaC = slicesC[slicesC.length - 1].cumulativeAreaSqm;
-      const groundC = slicesC[0].footprintAreaSqm;
-      const maxHC = slicesC[slicesC.length - 1].heightM;
-      const checkC = buildChecklist(slicesC, totalGfaC, groundC, maxHC, plotAreaSqm, ctx, pack);
-      conceptC = {
-        id: 'C',
-        name: 'Concept C — Courtyard / L-Wing',
-        subtitle:
-          solidity < 0.9
-            ? 'Follows concave plot wings with landscaped court'
-            : 'Perimeter block with central landscaped courtyard',
-        available: true,
-        slices: slicesC,
-        totalGfaSqm: totalGfaC,
-        groundFootprintAreaSqm: groundC,
-        maxHeightM: maxHC,
-        floorCount: slicesC.length,
-        farUsed: Math.round((totalGfaC / plotAreaSqm) * 100) / 100,
-        ...checkC,
-      };
+      conceptC = finalizeConcept(
+        'C',
+        'Concept C — Courtyard / L-Wing',
+        solidity < 0.9
+          ? 'Follows concave plot wings with landscaped court'
+          : 'Perimeter block with central landscaped courtyard',
+        slicesC
+      );
     }
   }
 

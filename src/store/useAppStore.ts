@@ -5,6 +5,7 @@ import type {
   FeasibilityResult,
   GhostStage,
   LngLatRing,
+  ParkingStrategy,
   PlotEdgeInput,
   RulesPack,
 } from '../engine';
@@ -56,6 +57,7 @@ interface AppState {
   buildingTypeId: string;
   packId: RulesPack['packId'];
   activeBonusIds: string[];
+  parkingStrategy: ParkingStrategy;
   selectedConceptId: SelectedConceptId;
   inspectorTab: InspectorTab;
   ghostVisibility: GhostVisibility;
@@ -75,6 +77,7 @@ interface AppState {
   setPackId: (packId: RulesPack['packId']) => void;
   setBuildingTypeId: (id: string) => void;
   toggleBonus: (bonusId: string) => void;
+  setParkingStrategy: (strategy: ParkingStrategy) => void;
   setSelectedConceptId: (id: SelectedConceptId) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
@@ -98,6 +101,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   buildingTypeId: 'condo',
   packId: 'plan2013',
   activeBonusIds: [],
+  parkingStrategy: 'basement',
   selectedConceptId: 'B',
   inspectorTab: 'checklist',
   ghostVisibility: {
@@ -246,6 +250,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().runEvaluate();
   },
 
+  setParkingStrategy: (parkingStrategy) => {
+    set({ parkingStrategy });
+    get().runEvaluate();
+  },
+
   setSelectedConceptId: (selectedConceptId) => set({ selectedConceptId }),
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
 
@@ -279,6 +288,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         buildingTypeId: state.buildingTypeId,
         rulesPack: RULES_PACKS[state.packId],
         activeBonusIds: state.activeBonusIds,
+        parkingStrategy: state.parkingStrategy,
         stationsLngLat,
         zoneFeatures,
       },

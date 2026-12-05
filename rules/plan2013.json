@@ -429,6 +429,45 @@
       },
       "status": "unverified",
       "notes": "Because 35 m2 < 60 m2, statutory minimum follows 1 space per 120 m2 GFA (Large Building rule)."
+    },
+    "basementParkingCountsTowardFar": {
+      "id": "basementParkingCountsTowardFar",
+      "label": "Basement Parking Exempted from FAR Budget (Design Strategy Choice)",
+      "value": false,
+      "unit": "boolean",
+      "source": {
+        "document": "Industry practice / MR 56 ข้อ ๔ ambiguity on underground non-habitable parking",
+        "clause": "ข้อ ๔ (compare MR 33 ข้อ 4 underground wall setbacks)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified",
+      "notes": "Modeled as non-FAR when user chooses Basement Parking; above-ground podium parking still counts toward FAR."
+    },
+    "parkingSpaceAreaAllowanceSqm": {
+      "id": "parkingSpaceAreaAllowanceSqm",
+      "label": "Gross Floor Area per Car Space (Stall + Drive Aisle & Ramp)",
+      "value": 28,
+      "unit": "m2 per space",
+      "source": {
+        "document": "Pre-architectural design allowance (2.4 x 5.0 m stall under BMA 2544 ข้อ 86 + aisles)",
+        "clause": "BMA 2544 ข้อ 86 + ramp efficiency assumption",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
+    "setbackBandGovernsByWholeBuilding": {
+      "id": "setbackBandGovernsByWholeBuilding",
+      "label": "Neighbour Setback Band Set by Whole-Building Height (MR 55 Cl. 50 vs BMA 2544 Cl. 54)",
+      "value": true,
+      "unit": "boolean",
+      "source": {
+        "document": "MR 55 Clause 50 vs BMA Building Control Ordinance B.E. 2544 Clause 54",
+        "clause": "MR55 ข้อ 50 / BMA 2544 ข้อ 54",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified",
+      "thaiExcerpt": "MR55 ข้อ 50: 'อาคารที่มีความสูงเกิน 9 เมตร...'; BMA 2544 ข้อ 54: 'ชั้น 2 ลงมาหรือสูงไม่เกิน 9 ม. / ชั้น 3 ขึ้นไปหรือสูงเกิน 9 ม.'",
+      "notes": "Adopted the legally conservative whole-building height reading uniformly across all floors so envelope and checklist match."
     }
   },
   "bonuses": [

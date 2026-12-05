@@ -5,16 +5,19 @@ import type {
   GhostStage,
   ResolvedEdgeInfo,
   RulesPack,
+  SetbackRegime,
   UtmPolygon,
   UtmRing,
 } from './types';
 import {
   differenceUtm,
+  intersectUtm,
   makeEdgeCapsuleUtm,
   makeInwardHalfSpaceStripUtm,
   trimPolygonsToTargetArea,
+  unionUtm,
 } from './polygonOps';
-import { polygonsAreaUtm, polygonsUtmToLngLat } from './projection';
+import { polygonsAreaUtm, polygonsUtmToLngLat, signedAreaUtm } from './projection';
 import {
   computeNeighbourSetback,
   computeRoadSetbackForWidth,
@@ -23,6 +26,7 @@ import {
 
 export interface EnvelopeComputation {
   highRiseRegimeActive: boolean;
+  setbackRegimeUsed: SetbackRegime;
   ghostLayers: Record<GhostStage, GhostLayerData>;
   allowedEnvelopeSlices: FloorSlice[];
   envelopeMaxHeightM: number;
@@ -46,20 +50,72 @@ function segmentDistanceSq(
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const lenSq = dx * dx + dy * dy;
-    const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq)) : 0;
+    const t =
+      lenSq > 1e-9
+        ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq))
+        : 0;
     const d = (p[0] - (a[0] + t * dx)) ** 2 + (p[1] - (a[1] + t * dy)) ** 2;
     if (d < best) best = d;
   }
   return best;
 }
 
+function makeCornerRunBoxUtm(
+  cornerPt: [number, number],
+  alongUnit: [number, number],
+  inwardNormal: [number, number],
+  runLimitM: number
+): UtmPolygon {
+  const backAlong = -4;
+  const fwdAlong = runLimitM;
+  const outNormal = -250;
+  const inNormal = 1200;
+
+  const pt = (s: number, n: number): [number, number] => [
+    cornerPt[0] + alongUnit[0] * s + inwardNormal[0] * n,
+    cornerPt[1] + alongUnit[1] * s + inwardNormal[1] * n,
+  ];
+
+  let ring: UtmRing = [
+    pt(backAlong, outNormal),
+    pt(fwdAlong, outNormal),
+    pt(fwdAlong, inNormal),
+    pt(backAlong, inNormal),
+  ];
+  if (signedAreaUtm(ring) < 0) ring = ring.reverse();
+  return [ring];
+}
+
+function findSharedCornerVertex(
+  narrow: ResolvedEdgeInfo,
+  wide: ResolvedEdgeInfo
+): { corner: [number, number]; awayEnd: [number, number] } | null {
+  const corners: Array<[[number, number], [number, number], [number, number]]> = [
+    [narrow.startUtm, narrow.endUtm, wide.startUtm],
+    [narrow.startUtm, narrow.endUtm, wide.endUtm],
+    [narrow.endUtm, narrow.startUtm, wide.startUtm],
+    [narrow.endUtm, narrow.startUtm, wide.endUtm],
+  ];
+  let bestDist = Infinity;
+  let best: { corner: [number, number]; awayEnd: [number, number] } | null = null;
+  for (const [nCorner, nAway, wPt] of corners) {
+    const d = Math.hypot(nCorner[0] - wPt[0], nCorner[1] - wPt[1]);
+    if (d <= 0.5 && d < bestDist) {
+      bestDist = d;
+      best = { corner: nCorner, awayEnd: nAway };
+    }
+  }
+  return best;
+}
+
 /**
- * Computes per-height setback footprint inside `plotPoly`.
+ * Computes perimeter setback footprint inside `plotPoly` using the governing whole-building height band
+ * (1.1: unified across envelope & checklist under conservative MR 55 Cl. 50 / MR 33 Cl. 4 reading).
  */
 export function applySetbacksAtHeight(
   plotPoly: UtmPolygon[],
   edges: ResolvedEdgeInfo[],
-  heightM: number,
+  regimeBandHeightM: number,
   useHighRiseAllSides: boolean,
   pack: RulesPack
 ): UtmPolygon[] {
@@ -70,9 +126,9 @@ export function applySetbacksAtHeight(
     if (useHighRiseAllSides) {
       setback = r.highRiseAllSidesSetbackM.value;
     } else if (edge.role === 'road') {
-      setback = computeRoadSetbackForWidth(edge.roadWidthM, heightM, pack);
+      setback = computeRoadSetbackForWidth(edge.roadWidthM, regimeBandHeightM, pack);
     } else {
-      setback = computeNeighbourSetback(heightM, pack);
+      setback = computeNeighbourSetback(regimeBandHeightM, pack);
     }
     if (setback > 0.01) {
       const capsule = makeEdgeCapsuleUtm(edge.startUtm, edge.endUtm, setback);
@@ -85,7 +141,8 @@ export function applySetbacksAtHeight(
 
 /**
  * Applies MR 55 Clause 44 height plane (and Clauses 45/46 unequal corner/flanking rules)
- * at slice elevation `heightM`.
+ * at slice elevation `heightM`. Uses Euclidean segment capsule union half-space strip so concave
+ * star bays behind an edge's extended line cannot breach `h <= 2*(d + w)`.
  */
 export function applyHeightPlaneAtHeight(
   footprint: UtmPolygon[],
@@ -99,8 +156,8 @@ export function applyHeightPlaneAtHeight(
 
   const slope = pack.rules.heightPlaneSlopeFactor.value;
   const maxWidth = Math.max(...roadEdges.map((e) => e.roadWidthM));
-  const widestEdges = roadEdges.filter((e) => Math.abs(e.roadWidthM - maxWidth) < 0.05);
   const cornerLimitM = pack.rules.cornerUnequalRoadMaxNarrowLengthM.value; // 60 m
+  const flankLimitM = pack.rules.unequalFlankingMaxDistanceM.value; // 60 m
 
   let current = footprint;
   let cornerClauseApplied = false;
@@ -109,6 +166,7 @@ export function applyHeightPlaneAtHeight(
     const depth = Math.max(0, heightM / slope - edge.roadWidthM);
     if (depth <= 0.01) continue;
 
+    const capsule = makeEdgeCapsuleUtm(edge.startUtm, edge.endUtm, depth);
     const strip = makeInwardHalfSpaceStripUtm(
       edge.startUtm,
       edge.endUtm,
@@ -116,36 +174,128 @@ export function applyHeightPlaneAtHeight(
       depth,
       1000
     );
-    if (!strip) continue;
+    const blockedZone = strip ? unionUtm([strip, ...capsule]) : capsule;
+    if (blockedZone.length === 0) continue;
 
-    // Clauses 45/46: if this is a narrower road edge connected to or within 60 m of a wider road,
-    // the wider road's opposite-boundary plane governs within 60 m along the narrower road.
-    const isNarrower = edge.roadWidthM < maxWidth - 0.05;
-    if (isNarrower && widestEdges.length > 0) {
-      let within60mOfWider = false;
+    // Clauses 45/46 apply strictly relative to genuinely adjacent or flanking wider roads.
+    const widerEdges = roadEdges.filter((w) => w.roadWidthM > edge.roadWidthM + 0.05);
+    if (widerEdges.length > 0) {
       const exemptionZones: UtmPolygon[] = [];
-      for (const wide of widestEdges) {
-        const dist = Math.sqrt(
-          segmentDistanceSq(edge.startUtm, edge.endUtm, wide.startUtm, wide.endUtm)
-        );
-        if (dist <= cornerLimitM) {
-          within60mOfWider = true;
-          const cap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, cornerLimitM);
-          exemptionZones.push(...cap);
+
+      for (const wide of widerEdges) {
+        // Clause 46 (Corner of two unequal roads): measure 60 m ALONG narrow edge from shared corner.
+        const shared = findSharedCornerVertex(edge, wide);
+        if (shared) {
+          const dx = shared.awayEnd[0] - shared.corner[0];
+          const dy = shared.awayEnd[1] - shared.corner[1];
+          const len = Math.hypot(dx, dy);
+          if (len > 1e-6) {
+            const boxAlongNarrow = makeCornerRunBoxUtm(
+              shared.corner,
+              [dx / len, dy / len],
+              edge.inwardNormalUtm,
+              cornerLimitM
+            );
+            // Only waive narrow edge's plane where wider road's own plane permits this elevation
+            const wideDepth = Math.max(0, heightM / slope - wide.roadWidthM);
+            let zone: UtmPolygon[] = [boxAlongNarrow];
+            if (wideDepth > 0.01) {
+              const wideCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, wideDepth);
+              const wideStrip = makeInwardHalfSpaceStripUtm(
+                wide.startUtm,
+                wide.endUtm,
+                wide.inwardNormalUtm,
+                wideDepth,
+                1000
+              );
+              const wideBlocked = wideStrip ? unionUtm([wideStrip, ...wideCap]) : wideCap;
+              zone = differenceUtm(zone, wideBlocked);
+            }
+            if (zone.length > 0) {
+              exemptionZones.push(...zone);
+              cornerClauseApplied = true;
+            }
+          }
+          continue;
+        }
+
+        // Clause 45 (Two unequal flanking roads): opposing normals + gap <= 60 m + span <= 60 m along wide edge
+        const normalDot =
+          edge.inwardNormalUtm[0] * wide.inwardNormalUtm[0] +
+          edge.inwardNormalUtm[1] * wide.inwardNormalUtm[1];
+        if (normalDot < -0.35) {
+          const segDist = Math.sqrt(
+            segmentDistanceSq(edge.startUtm, edge.endUtm, wide.startUtm, wide.endUtm)
+          );
+          if (segDist <= flankLimitM) {
+            const wDx = wide.endUtm[0] - wide.startUtm[0];
+            const wDy = wide.endUtm[1] - wide.startUtm[1];
+            const wLen = Math.hypot(wDx, wDy);
+            if (wLen > 1e-6) {
+              const spanM = Math.min(flankLimitM, wLen);
+              const uWide: [number, number] = [wDx / wLen, wDy / wLen];
+              const wMid: [number, number] = [
+                (wide.startUtm[0] + wide.endUtm[0]) * 0.5,
+                (wide.startUtm[1] + wide.endUtm[1]) * 0.5,
+              ];
+              const halfSpan = spanM * 0.5;
+              let flankBox: UtmRing = [
+                [
+                  wMid[0] - uWide[0] * halfSpan - wide.inwardNormalUtm[0] * 10,
+                  wMid[1] - uWide[1] * halfSpan - wide.inwardNormalUtm[1] * 10,
+                ],
+                [
+                  wMid[0] + uWide[0] * halfSpan - wide.inwardNormalUtm[0] * 10,
+                  wMid[1] + uWide[1] * halfSpan - wide.inwardNormalUtm[1] * 10,
+                ],
+                [
+                  wMid[0] + uWide[0] * halfSpan + wide.inwardNormalUtm[0] * (flankLimitM + 20),
+                  wMid[1] + uWide[1] * halfSpan + wide.inwardNormalUtm[1] * (flankLimitM + 20),
+                ],
+                [
+                  wMid[0] - uWide[0] * halfSpan + wide.inwardNormalUtm[0] * (flankLimitM + 20),
+                  wMid[1] - uWide[1] * halfSpan + wide.inwardNormalUtm[1] * (flankLimitM + 20),
+                ],
+              ];
+              if (signedAreaUtm(flankBox) < 0) flankBox = flankBox.reverse();
+              const reachCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, flankLimitM);
+              let cappedFlank = intersectUtm([[flankBox]], reachCap);
+              const wideDepth = Math.max(0, heightM / slope - wide.roadWidthM);
+              if (cappedFlank.length > 0 && wideDepth > 0.01) {
+                const wideCap = makeEdgeCapsuleUtm(wide.startUtm, wide.endUtm, wideDepth);
+                const wideStrip = makeInwardHalfSpaceStripUtm(
+                  wide.startUtm,
+                  wide.endUtm,
+                  wide.inwardNormalUtm,
+                  wideDepth,
+                  1000
+                );
+                const wideBlocked = wideStrip ? unionUtm([wideStrip, ...wideCap]) : wideCap;
+                cappedFlank = differenceUtm(cappedFlank, wideBlocked);
+              }
+              if (cappedFlank.length > 0) {
+                exemptionZones.push(...cappedFlank);
+                cornerClauseApplied = true;
+              }
+            }
+          }
         }
       }
-      if (within60mOfWider && exemptionZones.length > 0) {
-        cornerClauseApplied = true;
-        const activeStrip = differenceUtm([strip], exemptionZones);
-        if (activeStrip.length > 0) {
-          current = differenceUtm(current, activeStrip);
+
+      if (exemptionZones.length > 0) {
+        const activeBlocked = differenceUtm(blockedZone, exemptionZones);
+        if (activeBlocked.length > 0) {
+          current = differenceUtm(current, activeBlocked);
         }
+        if (current.length === 0) return { polys: [], cornerClauseApplied };
         continue;
       }
     }
 
-    current = differenceUtm(current, [strip]);
-    if (current.length === 0) return { polys: [], cornerClauseApplied };
+    if (edge.roadWidthM <= maxWidth) {
+      current = differenceUtm(current, blockedZone);
+      if (current.length === 0) return { polys: [], cornerClauseApplied };
+    }
   }
 
   return { polys: current, cornerClauseApplied };
@@ -170,40 +320,76 @@ function makeSlice(
   };
 }
 
-export function computeEnvelopeAndGhostLayers(
-  outerRingUtm: UtmRing,
-  plotAreaSqm: number,
+interface RegimeEvalResult {
+  regime: SetbackRegime;
+  highRiseRegimeActive: boolean;
+  valid: boolean;
+  setbackBandHeightM: number;
+  plotSlices: FloorSlice[];
+  setbackSlices: FloorSlice[];
+  heightPlaneSlices: FloorSlice[];
+  capSlices: FloorSlice[];
+  farSlices: FloorSlice[];
+  totalFarGfa: number;
+  maxHeightM: number;
+  cornerClauseUsed: boolean;
+}
+
+function evaluateRegimeEnvelope(
+  plotPoly: UtmPolygon[],
   ctx: ResolvedRegulationContext,
   pack: RulesPack,
-  floorToFloorM: number
-): EnvelopeComputation {
-  const plotPoly: UtmPolygon[] = [[outerRingUtm]];
+  floorToFloorM: number,
+  regime: SetbackRegime
+): RegimeEvalResult {
   const maxHardFloors = 60;
+  const r = pack.rules;
+  const useHighRiseAllSides = regime === 'high_rise_xl_6m';
+  const setbackBandHeightM =
+    regime === 'high_rise_xl_6m' ? r.highRiseHeightThresholdM.value : regime === 'mid_rise_23m' ? 16.0 : 6.4;
 
-  // Test if 6.0m high-rise setback leaves a viable tower plate (>= 80 m2) and FAR can reach >= 23m
-  let highRiseRegimeActive = false;
-  if (ctx.highRiseAllowed) {
-    const hrBase = applySetbacksAtHeight(plotPoly, ctx.edges, 23.0, true, pack);
-    const hrBaseArea = polygonsAreaUtm(hrBase);
-    const minFloorsFor23m = Math.ceil(pack.rules.highRiseHeightThresholdM.value / floorToFloorM);
-    if (hrBaseArea >= 80 && ctx.maxAllowedGfaSqm >= hrBaseArea * (minFloorsFor23m - 1)) {
-      highRiseRegimeActive = true;
-    }
+  const regimeHeightCapM =
+    regime === 'high_rise_xl_6m'
+      ? ctx.effectiveHeightCapM
+      : regime === 'mid_rise_23m'
+        ? Math.min(ctx.effectiveHeightCapM, r.highRiseHeightThresholdM.value - 0.01)
+        : Math.min(ctx.effectiveHeightCapM, 9.0);
+
+  const regimeGfaCapSqm =
+    regime === 'high_rise_xl_6m'
+      ? ctx.maxAllowedGfaSqm
+      : Math.min(ctx.maxAllowedGfaSqm, r.extraLargeGfaThresholdSqm.value - 0.1);
+
+  const sbPolys = applySetbacksAtHeight(
+    plotPoly,
+    ctx.edges,
+    setbackBandHeightM,
+    useHighRiseAllSides,
+    pack
+  );
+
+  if (sbPolys.length === 0 || polygonsAreaUtm(sbPolys) < 10) {
+    return {
+      regime,
+      highRiseRegimeActive: useHighRiseAllSides,
+      valid: false,
+      setbackBandHeightM,
+      plotSlices: [],
+      setbackSlices: [],
+      heightPlaneSlices: [],
+      capSlices: [],
+      farSlices: [],
+      totalFarGfa: 0,
+      maxHeightM: 0,
+      cornerClauseUsed: false,
+    };
   }
 
-  const setbackModeNotes = highRiseRegimeActive
-    ? 'MR33 Clause 4: 6.0 m all-sides setback for >=23 m / >=10,000 m² building'
-    : 'MR55 Clauses 41 & 50: road width setbacks + 2 m (<=9 m) / 3 m (9–23 m) neighbour setbacks';
-
-  // Compute stage 2, 3, 4 floor stacks up to uncapped visual reference (at least 10 floors / 32m)
   const capFloors = Math.min(
     maxHardFloors,
-    Math.max(1, Math.floor(ctx.effectiveHeightCapM / floorToFloorM))
+    Math.max(1, Math.floor(regimeHeightCapM / floorToFloorM))
   );
-  const referenceFloors = Math.min(
-    maxHardFloors,
-    Math.max(10, capFloors + 3)
-  );
+  const referenceFloors = Math.min(maxHardFloors, Math.max(10, capFloors + 3));
 
   const plotSlices: FloorSlice[] = [];
   const setbackSlices: FloorSlice[] = [];
@@ -226,45 +412,35 @@ export function computeEnvelopeAndGhostLayers(
     cumPlot = pSlice.cumulativeAreaSqm;
     plotSlices.push(pSlice);
 
-    const sbPolys = applySetbacksAtHeight(
-      plotPoly,
-      ctx.edges,
-      h,
-      highRiseRegimeActive,
-      pack
-    );
-    if (sbPolys.length > 0) {
-      const sSlice = makeSlice(fl, minH, h, sbPolys, cumSetback);
-      cumSetback = sSlice.cumulativeAreaSqm;
-      setbackSlices.push(sSlice);
+    const sSlice = makeSlice(fl, minH, h, sbPolys, cumSetback);
+    cumSetback = sSlice.cumulativeAreaSqm;
+    setbackSlices.push(sSlice);
 
-      const hpRes = applyHeightPlaneAtHeight(sbPolys, ctx.edges, h, pack);
-      if (hpRes.cornerClauseApplied) cornerClauseUsed = true;
+    const hpRes = applyHeightPlaneAtHeight(sbPolys, ctx.edges, h, pack);
+    if (hpRes.cornerClauseApplied) cornerClauseUsed = true;
 
-      if (hpRes.polys.length > 0) {
-        const hpSlice = makeSlice(fl, minH, h, hpRes.polys, cumHp);
-        cumHp = hpSlice.cumulativeAreaSqm;
-        heightPlaneSlices.push(hpSlice);
+    if (hpRes.polys.length > 0 && polygonsAreaUtm(hpRes.polys) >= 1) {
+      const hpSlice = makeSlice(fl, minH, h, hpRes.polys, cumHp);
+      cumHp = hpSlice.cumulativeAreaSqm;
+      heightPlaneSlices.push(hpSlice);
 
-        if (h <= ctx.effectiveHeightCapM + 1e-4) {
-          const capSlice = makeSlice(fl, minH, h, hpRes.polys, cumCap);
-          cumCap = capSlice.cumulativeAreaSqm;
-          capSlices.push(capSlice);
+      if (h <= regimeHeightCapM + 1e-4) {
+        const capSlice = makeSlice(fl, minH, h, hpRes.polys, cumCap);
+        cumCap = capSlice.cumulativeAreaSqm;
+        capSlices.push(capSlice);
 
-          // FAR budget fill from ground up
-          const remaining = ctx.maxAllowedGfaSqm - cumFar;
-          if (remaining >= 1.0) {
-            if (capSlice.footprintAreaSqm <= remaining + 0.25) {
-              const fSlice = makeSlice(fl, minH, h, hpRes.polys, cumFar);
+        const remaining = regimeGfaCapSqm - cumFar;
+        if (remaining >= 1.0) {
+          if (capSlice.footprintAreaSqm <= remaining + 0.25) {
+            const fSlice = makeSlice(fl, minH, h, hpRes.polys, cumFar);
+            cumFar = fSlice.cumulativeAreaSqm;
+            farSlices.push(fSlice);
+          } else {
+            const trimmed = trimPolygonsToTargetArea(hpRes.polys, remaining);
+            if (trimmed.length > 0 && polygonsAreaUtm(trimmed) >= 1.0) {
+              const fSlice = makeSlice(fl, minH, h, trimmed, cumFar);
               cumFar = fSlice.cumulativeAreaSqm;
               farSlices.push(fSlice);
-            } else {
-              const trimmed = trimPolygonsToTargetArea(hpRes.polys, remaining);
-              if (trimmed.length > 0 && polygonsAreaUtm(trimmed) >= 1.0) {
-                const fSlice = makeSlice(fl, minH, h, trimmed, cumFar);
-                cumFar = fSlice.cumulativeAreaSqm;
-                farSlices.push(fSlice);
-              }
             }
           }
         }
@@ -272,9 +448,76 @@ export function computeEnvelopeAndGhostLayers(
     }
   }
 
-  // Re-check OSR minimum: note envelope shows max spatial envelope; concept designs enforce OSR ground coverage
-  const envelopeMaxHeightM =
-    farSlices.length > 0 ? farSlices[farSlices.length - 1].heightM : 0;
+  const totalFarGfa = Math.round(cumFar * 100) / 100;
+  const maxHeightM = farSlices.length > 0 ? farSlices[farSlices.length - 1].heightM : 0;
+
+  let regimeValid = farSlices.length > 0;
+  if (regime === 'high_rise_xl_6m') {
+    const reachesThreshold =
+      maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4 ||
+      totalFarGfa >= r.extraLargeGfaThresholdSqm.value - 1e-4;
+    const gatePermits =
+      (maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4 ? ctx.highRiseAllowed : true) &&
+      (totalFarGfa >= r.extraLargeGfaThresholdSqm.value - 1e-4 ? ctx.over10000Allowed : true);
+    regimeValid = regimeValid && reachesThreshold && gatePermits && polygonsAreaUtm(sbPolys) >= 60;
+  }
+
+  return {
+    regime,
+    highRiseRegimeActive: useHighRiseAllSides && regimeValid,
+    valid: regimeValid,
+    setbackBandHeightM,
+    plotSlices,
+    setbackSlices,
+    heightPlaneSlices,
+    capSlices,
+    farSlices,
+    totalFarGfa,
+    maxHeightM,
+    cornerClauseUsed,
+  };
+}
+
+export function computeEnvelopeAndGhostLayers(
+  outerRingUtm: UtmRing,
+  plotAreaSqm: number,
+  ctx: ResolvedRegulationContext,
+  pack: RulesPack,
+  floorToFloorM: number
+): EnvelopeComputation {
+  const plotPoly: UtmPolygon[] = [[outerRingUtm]];
+  const candidates: RegimeEvalResult[] = [];
+
+  if (ctx.highRiseAllowed) {
+    candidates.push(evaluateRegimeEnvelope(plotPoly, ctx, pack, floorToFloorM, 'high_rise_xl_6m'));
+  }
+  candidates.push(evaluateRegimeEnvelope(plotPoly, ctx, pack, floorToFloorM, 'mid_rise_23m'));
+  candidates.push(evaluateRegimeEnvelope(plotPoly, ctx, pack, floorToFloorM, 'low_rise_9m'));
+
+  const validCandidates = candidates.filter((c) => c.valid);
+  // Choose legal regime achieving maximum feasible envelope GFA
+  let chosen =
+    validCandidates.sort((a, b) => b.totalFarGfa - a.totalFarGfa)[0] ?? candidates[candidates.length - 1];
+
+  const {
+    regime,
+    highRiseRegimeActive,
+    plotSlices,
+    setbackSlices,
+    heightPlaneSlices,
+    capSlices,
+    farSlices,
+    totalFarGfa,
+    maxHeightM,
+    cornerClauseUsed,
+  } = chosen;
+
+  const setbackModeNotes =
+    regime === 'high_rise_xl_6m'
+      ? 'MR33 Clause 4: 6.0 m all-sides setback for >=23 m / >=10,000 m² building'
+      : regime === 'mid_rise_23m'
+        ? 'MR55 Clauses 41 & 50 (whole-building conservative band): 3.0 m neighbour / road setbacks (<23 m)'
+        : 'MR55 Clauses 41 & 50 (<=9 m low-rise band): 2.0 m neighbour / low-rise road setbacks';
 
   const plotConstraint: ConstraintAttribution = {
     ruleId: 'plotBoundary',
@@ -285,11 +528,15 @@ export function computeEnvelopeAndGhostLayers(
     effectSummary: `Plot area ${plotAreaSqm.toFixed(1)} m²`,
   };
   const setbackConstraint: ConstraintAttribution = {
-    ruleId: highRiseRegimeActive ? 'highRiseAllSidesSetbackM' : 'neighbourSetback9to23mM',
+    ruleId:
+      regime === 'high_rise_xl_6m' ? 'highRiseAllSidesSetbackM' : 'setbackBandGovernsByWholeBuilding',
     label: 'Perimeter Setbacks',
-    clause: highRiseRegimeActive ? 'MR33 Clause 4' : 'MR55 Clauses 41 & 50',
+    clause: regime === 'high_rise_xl_6m' ? 'MR33 Clause 4' : 'MR55 Cl. 41 & 50 / BMA 2544 Cl. 54',
     document: 'Building Control Act B.E. 2522',
-    status: 'verified',
+    status:
+      regime === 'high_rise_xl_6m'
+        ? 'verified'
+        : pack.rules.setbackBandGovernsByWholeBuilding.status,
     effectSummary: setbackModeNotes,
   };
   const hpConstraint: ConstraintAttribution = {
@@ -319,23 +566,24 @@ export function computeEnvelopeAndGhostLayers(
     effectSummary: `Effective FAR ${ctx.effectiveFarCap.toFixed(2)}:1 (max ${ctx.maxAllowedGfaSqm.toFixed(0)} m²)`,
   };
 
+  const visualCapLen = Math.max(1, farSlices.length + 2);
   const ghostLayers: Record<GhostStage, GhostLayerData> = {
     plot: {
       stage: 'plot',
       label: '1. Plot Outline',
-      slices: plotSlices.slice(0, Math.max(1, Math.min(plotSlices.length, farSlices.length + 2))),
+      slices: plotSlices.slice(0, Math.min(plotSlices.length, visualCapLen)),
       constraints: [plotConstraint],
     },
     setbacks: {
       stage: 'setbacks',
       label: '2. + Setbacks',
-      slices: setbackSlices.slice(0, Math.max(1, Math.min(setbackSlices.length, farSlices.length + 2))),
+      slices: setbackSlices.slice(0, Math.min(setbackSlices.length, visualCapLen)),
       constraints: [plotConstraint, setbackConstraint],
     },
     height_plane: {
       stage: 'height_plane',
       label: '3. + Height Plane',
-      slices: heightPlaneSlices.slice(0, Math.max(1, Math.min(heightPlaneSlices.length, farSlices.length + 2))),
+      slices: heightPlaneSlices.slice(0, Math.min(heightPlaneSlices.length, visualCapLen)),
       constraints: [plotConstraint, setbackConstraint, hpConstraint],
     },
     caps: {
@@ -354,9 +602,10 @@ export function computeEnvelopeAndGhostLayers(
 
   return {
     highRiseRegimeActive,
+    setbackRegimeUsed: regime,
     ghostLayers,
     allowedEnvelopeSlices: farSlices,
-    envelopeMaxHeightM,
-    envelopeCappedGfaSqm: Math.round(cumFar * 100) / 100,
+    envelopeMaxHeightM: maxHeightM,
+    envelopeCappedGfaSqm: totalFarGfa,
   };
 }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeProjectedFootprintUnionArea,
   evaluateFeasibility,
+  type FloorSlice,
   type PlotEdgeInput,
   type RulesPack,
   type UtmPolygon,
 } from '../src/engine';
+import { prefillEdgesFromOsm } from '../src/utils/osmRoadPrefill';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import plan2013Raw from '../rules/plan2013.json';
@@ -342,5 +345,147 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(rDraft4.baseFar).toBe(5.5);
     expect(rDraft4.bonusFarPercent).toBe(25); // capped by Clause 95 at 25%
     expect(rDraft4.maxAllowedGfaSqm).toBeGreaterThan(r2013.maxAllowedGfaSqm);
+  });
+
+  it('12. No silent road invention: unmarked edges stay neighbours with explicit banner & <23m cap', () => {
+    const plot = rectMeters(40, 35);
+    const inferred = prefillEdgesFromOsm(plot, null);
+    expect(inferred.every((e) => e.role === 'neighbour' && e.roadWidthM === 0)).toBe(true);
+
+    const res = evaluateFeasibility({
+      plotRingLngLat: plot,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.edges.every((e) => e.role === 'neighbour')).toBe(true);
+    expect(res.highRiseAllowed).toBe(false);
+    expect(res.envelopeMaxHeightM).toBeLessThan(23);
+    expect(res.validationWarnings.some((w) => /No road frontage selected - height capped below 23 m/i.test(w))).toBe(true);
+    expect(res.concepts[0].checklist.find((c) => c.id === 'road_frontage')?.pass).toBe(false);
+  });
+
+  it('13. Through-lot Clause 45: < 60 m depth exempts narrow opposite road, > 60 m depth does not', () => {
+    // 45 m deep through-lot (30 m front, 6 m back opposite) -> Clause 45 applies
+    const shallowThrough = rectMeters(45, 45);
+    const shallowRes = evaluateFeasibility({
+      plotRingLngLat: shallowThrough,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'road', roadWidthM: 6 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(shallowRes);
+    expect(shallowRes.ghostLayers.height_plane.constraints.some((c) => c.clause.includes('45/46'))).toBe(true);
+    expect(shallowRes.envelopeMaxHeightM).toBeGreaterThan(23);
+
+    // 75 m deep through-lot (> 60 m apart) -> Clause 45 does NOT exempt the 6 m back road
+    const deepThrough = rectMeters(45, 75);
+    const deepRes = evaluateFeasibility({
+      plotRingLngLat: deepThrough,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'road', roadWidthM: 6 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(deepRes);
+    expect(deepRes.ghostLayers.height_plane.constraints.some((c) => c.clause.includes('45/46'))).toBe(false);
+  });
+
+  it('14. L-shaped plot with two unequal corner roads honours 60 m along narrower road', () => {
+    const lCorner = polyMeters([
+      [0, 0],
+      [75, 0],
+      [75, 30],
+      [35, 30],
+      [35, 60],
+      [0, 60],
+    ]);
+    const res = evaluateFeasibility({
+      plotRingLngLat: lCorner,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 6 },  // 75 m long along bottom
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+        { index: 4, role: 'neighbour', roadWidthM: 0 },
+        { index: 5, role: 'road', roadWidthM: 30 }, // meets edge 0 at corner (0,0)
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(res);
+    expect(res.ghostLayers.height_plane.constraints.some((c) => c.clause.includes('45/46'))).toBe(true);
+    expect(res.concepts[0].checklist.find((c) => c.id === 'height_plane')?.pass).toBe(true);
+  });
+
+  it('15. OSR footprint union captures upper-floor cantilevers beyond floor 1', () => {
+    const floor1Poly: UtmPolygon = [[[0, 0], [10, 0], [10, 10], [0, 10]]]; // 100 m2
+    const floor2OverhangPoly: UtmPolygon = [[[0, 0], [20, 0], [20, 10], [0, 10]]]; // 200 m2 cantilever east
+    const synthSlices: FloorSlice[] = [
+      {
+        floorNumber: 1,
+        minHeightM: 0,
+        heightM: 3.2,
+        footprintAreaSqm: 100,
+        cumulativeAreaSqm: 100,
+        polygonsUtm: [floor1Poly],
+        polygonsLngLat: [],
+      },
+      {
+        floorNumber: 2,
+        minHeightM: 3.2,
+        heightM: 6.4,
+        footprintAreaSqm: 200,
+        cumulativeAreaSqm: 300,
+        polygonsUtm: [floor2OverhangPoly],
+        polygonsLngLat: [],
+      },
+    ];
+    expect(computeProjectedFootprintUnionArea(synthSlices)).toBeCloseTo(200, 1);
+  });
+
+  it('16. Parking strategy toggle: basement vs podium (counted in FAR) & parking checklist', () => {
+    const plot = rectMeters(50, 45);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const rBase = evaluateFeasibility({
+      plotRingLngLat: plot,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      parkingStrategy: 'basement',
+    });
+    const rPodium = evaluateFeasibility({
+      plotRingLngLat: plot,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      parkingStrategy: 'podium',
+    });
+    assertEngineInvariants(rBase);
+    assertEngineInvariants(rPodium);
+    expect(rBase.concepts[1].basementLevelsCount).toBeGreaterThan(0);
+    expect(rPodium.concepts[1].parkingFloorsCount).toBeGreaterThan(0);
+    expect(rBase.concepts[1].checklist.find((c) => c.id === 'parking')?.pass).toBe(true);
+    expect(rPodium.concepts[1].checklist.find((c) => c.id === 'parking')?.pass).toBe(true);
   });
 });

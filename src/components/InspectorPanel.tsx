@@ -5,6 +5,8 @@ export function InspectorPanel() {
   const packId = useAppStore((s) => s.packId);
   const activeBonusIds = useAppStore((s) => s.activeBonusIds);
   const toggleBonus = useAppStore((s) => s.toggleBonus);
+  const parkingStrategy = useAppStore((s) => s.parkingStrategy);
+  const setParkingStrategy = useAppStore((s) => s.setParkingStrategy);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const setSelectedConceptId = useAppStore((s) => s.setSelectedConceptId);
   const inspectorTab = useAppStore((s) => s.inspectorTab);
@@ -231,9 +233,43 @@ export function InspectorPanel() {
                     <span>FAR: {selectedConcept.farUsed.toFixed(2)}</span>
                     <span>Ht: {selectedConcept.maxHeightM.toFixed(1)} m ({selectedConcept.floorCount}F)</span>
                     <span>OSR: {selectedConcept.osrActualPercent.toFixed(1)}%</span>
+                    <span>
+                      Pkg: {selectedConcept.parkingSpacesProvided}/{selectedConcept.parkingSpacesRequired}{' '}
+                      ({selectedConcept.parkingStrategy === 'basement'
+                        ? `${selectedConcept.basementLevelsCount}B`
+                        : `${selectedConcept.parkingFloorsCount}F podium`})
+                    </span>
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Parking Strategy (Explicit Basement vs Podium FAR toggle) */}
+            <div>
+              <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span>Parking Strategy</span>
+                <span className="badge unverified">unverified</span>
+              </div>
+              <div className="seg-group" style={{ width: '100%' }} role="radiogroup" aria-label="Parking strategy">
+                <button
+                  type="button"
+                  className={`seg-btn ${parkingStrategy === 'basement' ? 'active' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setParkingStrategy('basement')}
+                  data-testid="parking-basement"
+                >
+                  Basement (Non-FAR)
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${parkingStrategy === 'podium' ? 'active' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setParkingStrategy('podium')}
+                  data-testid="parking-podium"
+                >
+                  Podium Floors (Counted in FAR)
+                </button>
+              </div>
             </div>
 
             {/* FAR Bonus Toggles */}
