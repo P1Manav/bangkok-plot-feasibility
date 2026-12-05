@@ -371,6 +371,16 @@ describe('Phase 0 — Independent Property-Based Fuzz Harness (320 star plots)',
     const sampleViolations: string[] = [];
     let noPassingConceptCount = 0;
 
+    // Warm up JIT / proj4 / clipper2 before timing 320 trials
+    evaluateFeasibility({
+      plotRingLngLat: generateStarPlot(createRng(1)).ringLngLat,
+      edges: [{ index: 0, role: 'road', roadWidthM: 30 }],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: [BANG_CHAK_STATION],
+    });
+
     for (let trial = 0; trial < TRIALS; trial++) {
       const { ringLngLat, edges } = generateStarPlot(rng);
       const pack = trial % 2 === 0 ? plan2013 : plan4thDraft;
@@ -579,5 +589,8 @@ describe('Phase 0 — Independent Property-Based Fuzz Harness (320 star plots)',
     expect(violationCounts.floorSumMismatch).toBe(0);
     expect(violationCounts.farExceeded).toBe(0);
     expect(noPassingConceptCount / TRIALS).toBeLessThan(0.05);
+    // CI performance budget gate: p95 < 50 ms, max < 120 ms across 320 star plots
+    expect(p95).toBeLessThan(50);
+    expect(maxTime).toBeLessThan(120);
   }, 90_000);
 });

@@ -837,10 +837,10 @@ function evaluateConceptParking(
 
   const computeRequiredForGfa = (activeGfaSqm: number, parkingFloorGfa: number): number => {
     const netActiveGfa = Math.max(0, activeGfaSqm - parkingFloorGfa);
-    if (bt.id === 'office') {
-      const officeRatio = bt.parkingSqmPerSpace.value || 60;
-      const byOffice = netActiveGfa >= 300 ? Math.ceil(netActiveGfa / officeRatio) : 0;
-      return Math.max(byOffice, byLargeRule);
+    if (bt.id === 'office' || (!bt.avgUnitOrKeySizeSqm && !bt.parkingPerRoomsThreshold && bt.id !== 'mixed_use' && bt.parkingSqmPerSpace?.value)) {
+      const ratio = bt.parkingSqmPerSpace.value || 60;
+      const byRatio = netActiveGfa >= 300 ? Math.ceil(netActiveGfa / ratio) : 0;
+      return Math.max(byRatio, byLargeRule);
     }
     if (bt.id === 'hotel') {
       const avgKeySqm = bt.avgUnitOrKeySizeSqm?.value ?? 36;

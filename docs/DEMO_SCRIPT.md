@@ -1,0 +1,48 @@
+# Bangkok Plot Feasibility — 5-Minute Live Demo & Curveball Guide
+
+Live App: https://bangkok-plot-feasibility-seven.vercel.app
+
+---
+
+## 1. Timed 5-Minute Walkthrough
+
+### 0:00 – 0:45 · Context & Problem Statement
+- **Preset active at load:** `L-Shape (Sukhumvit 30m)` near BTS Bang Chak (~2,400 m²), Enacted **2013 (`ย.7-21`)** pack.
+- Highlight the 3D MapLibre context: `8,336` surrounding Phra Khanong footprints (`97.8%` measured via Google Open Buildings 2.5D Temporal + OSM tags), Click **`Data Quality`** in the Inspector header to show live height & road-width provenance percentages.
+- Point out the amber banner: **`Result depends on estimated road width (Edge #6)`** — explain how no road width is ever invented silently.
+
+### 0:45 – 1:45 · Interactive Road Widths & Sensitivity Matrix
+- Switch preset to **`6 m Soi Plot`** — immediately observe `< 23.0 m` height cap (`MR 33 Cl. 2`), narrow interior envelope, and binding constraint attribution card.
+- Open **`Edges`** tab (or click the orange `6m` badge on the map) to open the Edge Editor + **`What if Edge #1 road width is X m?`** matrix (`6 -> 8 -> 10 -> 12 -> 18 -> 30 m`).
+- Click row **`10m`** (unlocks high-rise `>= 23 m`!) and click row **`30m`** (unlocks `> 10,000 m²` GFA!), showing real-time geometry recomputation (`~10–30 ms` in Web Worker) and clearing the estimated-width amber warning once user-confirmed.
+
+### 1:45 – 2:45 · Enacted 2013 vs. 4th Revision Draft & East/West Zoning Split
+- Switch preset back to **`L-Shape (Sukhumvit 30m)`** and click **`4th Draft (ย.10-5)`** in the top bar:
+  - FAR base steps from `5.00:1` (`12,000 m²`) -> `5.50:1` (`13,200 m²`) with OSR `7.5%`, and dated committee milestone note (`Approved 9 April 2026`).
+- Enable **`Stormwater Retention`** + **`TOD <= 500 m`** bonuses (`+25%` max combined FAR -> `6.88:1`), watching the allowed mass & Concept B podium+tower grow cleanly inside the 2x road height plane.
+- Click **`Draw Plot`** and draw across Sukhumvit West (`ย.9-26`, FAR `5.0:1`), vs. outside mapped zone bounds (strictly disabled — no extrapolation).
+
+### 2:45 – 3:45 · Multi-Type & Ghost Stage Layer Dissection
+- Toggle **`Type`** dropdown across `Condominium`, `Office`, `Hotel`, and `Mixed-Use`: point out how FAR/BCA open-space floors (`30%` residential vs `10%` commercial), parking thresholds, and podium floor-to-floor (`4.2 m` commercial + `3.2 m` tower) adapt per type.
+- Click **`+ Setbacks`**, **`+ Height Plane`**, and **`Allowed Mass`** chips in the bottom 3D Layers strip + scrub the **Sun** azimuth slider.
+- Inspect **`Checklist`**, **`Floor GFA`** (polygon-reconciled Net/Core/Units sum), **`Rules Applied`** drawer (`verified` vs `unverified` badges + provenance footer), and switch **`Parking Strategy`** (`Basement` vs `Podium`).
+
+### 3:45 – 5:00 · Reliability & Defensive Engineering Close
+- Mention `320` randomized star-plot fuzz checks (`0` breaches, `p95 < 50 ms`), verbatim Thai quote checker (`verify-quotes` against saved PDF text extracts), and CI gates.
+
+---
+
+## 2. Live Curveball Playbook
+
+1. **"Change Base FAR (e.g., 5.5 -> 6.5) live":**
+   - Edit `rules/plan4thDraft.json` -> `rules.farBase.value = 6.5`, flip `status` to `"unverified"` if testing a hypothetical cap, save — Vite HMR updates UI immediately.
+2. **"Flip whole-building vs per-wall setback band interpretation":**
+   - Edit `rules/plan2013.json` -> `rules.setbackBandGovernsByWholeBuilding.value = false`. Both `src/engine/envelope.ts` and `verifyPerEdgeSetbacks()` read that same rule flag in lockstep.
+3. **"Add a new FAR bonus":**
+   - Append an entry to `bonuses[]` in `rules/plan2013.json` (with `id`, `value`, `category`, `applicableToCondo`, `status: "unverified"`). Checkboxes render automatically from the JSON pack.
+4. **"Draw L-shaped / concave U-shaped courtyard parcel":**
+   - Click `Draw Plot`, trace 6–8 vertices around a recessed bay, double-click to finish — Concept C (`Courtyard / L-Wing`) preserves the concave wing geometry, while `applyHeightPlaneAtHeight()` cuts 2x road height-plane capsules only from qualifying road edges (including MR55 Cl. 46 `60 m` unequal-road corner exemption).
+5. **"What happens on no road / 2x80m sliver / >50k m² parcel?":**
+   - Toggle all edges to Neighbour -> amber `No road frontage - not buildable as drawn` banner + muted illustrative geometry + one-click `Mark nearest edge as road`. Draw `2x80 m` sliver -> explicit `infeasibleReason` naming setback consumption instead of empty blank cards.
+6. **"Add a new building type or setback rule in under 10 minutes":**
+   - Follow [docs/EXTENDING.md](./EXTENDING.md) and run `npx vitest run tests/drills.test.ts` (all 3 live extension drills run in `< 15 ms` end-to-end).

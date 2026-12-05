@@ -21,10 +21,10 @@ This guide gives worked `< 10-minute` examples for adding a new Bangkok zoning s
 All geometric boundary cuts live purely inside [envelope.ts](../src/engine/envelope.ts):
 
 1. **Add the role & distance rule** to `PlotEdgeInput` (`src/engine/types.ts`) and `RulesPack['rules']` (`rules/schema.json`, `rules/*.json`).
-2. **Subtract its capsule** inside `applySetbacksAtHeight()` (`src/engine/envelope.ts`):
+2. **Subtract its capsule** inside `applyUniformSetbacks()` (`src/engine/envelope.ts`):
    ```ts
    if (edge.role === 'canal') {
-     const canalSetback = edge.waterwayWidthM >= 10 ? 6.0 : 3.0; // MR 55 Cl. 42
+     const canalSetback = 6.0; // MR 55 Cl. 42
      current = differenceUtm(current, makeEdgeCapsuleUtm(edge.startUtm, edge.endUtm, canalSetback));
    }
    ```
@@ -38,5 +38,5 @@ The engine is already data-driven across `condo`, `office`, `hotel`, and `mixed_
 
 1. **Append a `BuildingTypeConfig` block** to `buildingTypes` in [plan2013.json](../rules/plan2013.json) and [plan4thDraft.json](../rules/plan4thDraft.json):
    - Set `bcaMinOpenSpacePlotPercent` (`10%` under `MR 33 Clause 6(2)`), `parkingSqmPerSpace` (`60 m²` or `20 m²` for department store under `BMA 2544 ข้อ 84(5)`), `floorToFloorMeters` (`4.2 m`), `eligibleBonusIds`, and `osrApplies: true`.
-2. **Wire type zoning gate** in `resolveBuildingTypeGate()` inside [rulesResolver.ts](../src/engine/rulesResolver.ts) (encoding the zone's max commercial area / road width requirement).
-3. **Add per-floor use & test:** Tag `'Retail / Podium'` in `enrichConceptSlicesWithUses()` (`src/engine/concepts.ts`) and add an assertion in [engine.test.ts](../tests/engine.test.ts) — [HeaderBar.tsx](../src/components/HeaderBar.tsx) reads `buildingTypes` dynamically with zero extra UI wiring!
+2. **Wire type zoning gate** inside `resolveRegulationContext()` (`src/engine/rulesResolver.ts`) if the new type carries bespoke FAR/road scale thresholds.
+3. **Add per-floor use & test:** Tag `'Retail / Podium'` (or inherit fallback efficiency & floor-use mapping automatically) in `enrichConceptSlicesWithUses()` (`src/engine/concepts.ts`) and add an assertion in [engine.test.ts](../tests/engine.test.ts) or [drills.test.ts](../tests/drills.test.ts) — [HeaderBar.tsx](../src/components/HeaderBar.tsx) reads `buildingTypes` dynamically with zero extra UI wiring!

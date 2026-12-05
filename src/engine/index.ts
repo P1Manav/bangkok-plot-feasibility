@@ -4,6 +4,7 @@ import type {
   GhostLayerData,
   GhostStage,
   RoadWidthSensitivityRow,
+  RulesPack,
 } from './types';
 import { validateAndRepairPlot } from './polygonOps';
 import { polygonsUtmToLngLat, ringPerimeterUtm } from './projection';
@@ -23,6 +24,17 @@ export { computeProjectedFootprintUnionArea } from './concepts';
 const FEASIBILITY_CACHE = new Map<string, FeasibilityResult>();
 const FEASIBILITY_CACHE_MAX = 64;
 
+function buildPackFingerprint(pack: RulesPack): string {
+  const ruleVals = Object.values(pack.rules)
+    .map((r) => (typeof r === 'object' && r !== null && 'value' in r ? String(r.value) : ''))
+    .join(',');
+  const bt = pack.buildingTypes
+    .map((b) => `${b.id}:${b.floorToFloorMeters.value}:${b.parkingSqmPerSpace.value}:${b.bcaMinOpenSpacePlotPercent.value}`)
+    .join(';');
+  const bon = pack.bonuses.map((b) => `${b.id}:${b.value}`).join(',');
+  return `${pack.packId}|${ruleVals}|${bt}|${bon}`;
+}
+
 function buildInputCacheKey(input: FeasibilityInput): string {
   const ringKey = input.plotRingLngLat
     .map(([x, y]) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`)
@@ -32,8 +44,8 @@ function buildInputCacheKey(input: FeasibilityInput): string {
     .join('|');
   const bonusesKey = [...input.activeBonusIds].sort().join(',');
   return [
-    input.rulesPack.packId,
-    input.rulesPackWest?.packId ?? '',
+    buildPackFingerprint(input.rulesPack),
+    input.rulesPackWest ? buildPackFingerprint(input.rulesPackWest) : '',
     input.buildingTypeId,
     input.parkingStrategy ?? 'basement',
     bonusesKey,
