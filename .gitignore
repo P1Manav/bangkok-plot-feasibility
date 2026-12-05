@@ -8,3 +8,5 @@ playwright/.cache
 *.local
 *.tsbuildinfo
 .DS_Store
+
+.vercel
