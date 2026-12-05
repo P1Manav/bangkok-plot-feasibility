@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "prep-site": "tsx scripts/prep-site.ts",
+    "enrich:site": "tsx scripts/enrich-site.ts",
     "verify:quotes": "tsx scripts/verify-quotes.ts",
+    "smoke:live": "node scripts/smoke-live.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"

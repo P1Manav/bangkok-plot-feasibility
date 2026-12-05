@@ -130,9 +130,14 @@ select:focus-visible {
 .header-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: nowrap;
-  overflow-x: auto;
+  min-width: 0;
+}
+
+.header-controls .select-ctrl {
+  max-width: 195px;
+  text-overflow: ellipsis;
 }
 
 .seg-group {
@@ -508,6 +513,32 @@ select:focus-visible {
   background: var(--accent-soft);
 }
 
+@media (max-width: 1400px) {
+  .brand-sub {
+    display: none;
+  }
+  .header-controls .select-ctrl {
+    max-width: 155px;
+  }
+  .header-bar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .header-bar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .header-controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 1024px) {
   .workspace {
     grid-template-columns: 1fr;
@@ -516,9 +547,6 @@ select:focus-visible {
   .inspector {
     border-left: none;
     border-top: 1px solid var(--border);
-  }
-  .brand-sub {
-    display: none;
   }
 }
 
@@ -532,9 +560,29 @@ select:focus-visible {
   .header-controls {
     width: 100%;
     max-width: 100%;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .header-controls .select-ctrl {
+    max-width: 148px;
   }
   .map-overlay-tl {
     max-width: calc(100% - 58px);
     font-size: 11px;
+  }
+  .map-overlay-bl {
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+  }
+  .ghost-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .ghost-chip {
+    flex-shrink: 0;
   }
 }
