@@ -3,6 +3,7 @@ import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAp
 
 export function InspectorPanel() {
   const packId = useAppStore((s) => s.packId);
+  const buildingTypeId = useAppStore((s) => s.buildingTypeId);
   const activeBonusIds = useAppStore((s) => s.activeBonusIds);
   const toggleBonus = useAppStore((s) => s.toggleBonus);
   const parkingStrategy = useAppStore((s) => s.parkingStrategy);
@@ -38,9 +39,22 @@ export function InspectorPanel() {
 
   const allRulesEntries = useMemo(() => {
     const entries = Object.values(pack.rules).filter((r): r is NonNullable<typeof r> => Boolean(r));
-    const btEntries = pack.buildingTypes.map((bt) => bt.floorToFloorMeters);
+    const activeBt =
+      pack.buildingTypes.find((b) => b.id === buildingTypeId) ?? pack.buildingTypes[0];
+    const btEntries = activeBt
+      ? [
+          activeBt.floorToFloorMeters,
+          activeBt.podiumFloorToFloorMeters,
+          activeBt.bcaMinOpenSpacePlotPercent,
+          activeBt.parkingSqmPerSpace,
+          activeBt.efficiencyRatio,
+          activeBt.coreAreaRatio,
+          ...(activeBt.parkingPerRoomsThreshold ? [activeBt.parkingPerRoomsThreshold] : []),
+          ...(activeBt.avgUnitOrKeySizeSqm ? [activeBt.avgUnitOrKeySizeSqm] : []),
+        ]
+      : [];
     return [...entries, ...btEntries];
-  }, [pack]);
+  }, [pack, buildingTypeId]);
 
   if (siteLoading) {
     return (
@@ -280,11 +294,16 @@ export function InspectorPanel() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 {pack.bonuses.map((b) => {
                   const checked = activeBonusIds.includes(b.id);
+                  const activeBt =
+                    pack.buildingTypes.find((x) => x.id === buildingTypeId) ?? pack.buildingTypes[0];
+                  const eligibleForType = activeBt?.eligibleBonusIds
+                    ? activeBt.eligibleBonusIds.includes(b.id)
+                    : b.applicableToCondo;
                   const transitBlocked =
                     b.requiresTransitProximityM !== null &&
                     (result.nearestStationM === null ||
                       result.nearestStationM > b.requiresTransitProximityM);
-                  const disabled = !b.applicableToCondo || transitBlocked;
+                  const disabled = !eligibleForType || transitBlocked;
                   return (
                     <label
                       key={b.id}

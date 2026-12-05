@@ -385,9 +385,23 @@ function evaluateRegimeEnvelope(
     };
   }
 
+  const upperFloorH = floorToFloorM;
+  const podiumFloorH = ctx.buildingCfg?.podiumFloorToFloorMeters?.value ?? upperFloorH;
+  const podiumCapFloors =
+    ctx.buildingCfg?.id === 'mixed_use'
+      ? 3
+      : ctx.buildingCfg?.id === 'office' || ctx.buildingCfg?.id === 'hotel'
+        ? 1
+        : 0;
+
+  const getFloorBounds = (fl: number, prevH: number): [number, number] => {
+    const step = fl <= podiumCapFloors ? podiumFloorH : upperFloorH;
+    return [prevH, prevH + step];
+  };
+
   const capFloors = Math.min(
     maxHardFloors,
-    Math.max(1, Math.floor(regimeHeightCapM / floorToFloorM))
+    Math.max(1, Math.floor(regimeHeightCapM / Math.min(upperFloorH, podiumFloorH)))
   );
   const referenceFloors = Math.min(maxHardFloors, Math.max(10, capFloors + 3));
 
@@ -403,10 +417,11 @@ function evaluateRegimeEnvelope(
   let cumHp = 0;
   let cumCap = 0;
   let cumFar = 0;
+  let curH = 0;
 
   for (let fl = 1; fl <= referenceFloors; fl++) {
-    const minH = (fl - 1) * floorToFloorM;
-    const h = fl * floorToFloorM;
+    const [minH, h] = getFloorBounds(fl, curH);
+    curH = h;
 
     const pSlice = makeSlice(fl, minH, h, plotPoly, cumPlot);
     cumPlot = pSlice.cumulativeAreaSqm;

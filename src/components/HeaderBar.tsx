@@ -1,4 +1,4 @@
-import { useAppStore } from '../store/useAppStore';
+import { RULES_PACKS, useAppStore } from '../store/useAppStore';
 import { PLOT_PRESETS } from '../utils/presets';
 
 export function HeaderBar() {
@@ -85,8 +85,13 @@ export function HeaderBar() {
             aria-label="Building type"
             value={buildingTypeId}
             onChange={(e) => setBuildingTypeId(e.target.value)}
+            data-testid="building-type-select"
           >
-            <option value="condo">Condo (อาคารชุด)</option>
+            {RULES_PACKS[packId].buildingTypes.map((bt) => (
+              <option key={bt.id} value={bt.id}>
+                {bt.label}
+              </option>
+            ))}
           </select>
         </label>
 

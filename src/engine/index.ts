@@ -77,7 +77,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     input.activeBonusIds,
     input.edges,
     input.stationsLngLat,
-    input.zoneFeatures
+    input.zoneFeatures,
+    buildingCfg?.id ?? 'condo'
   );
 
   const env = computeEnvelopeAndGhostLayers(

@@ -488,4 +488,105 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(rBase.concepts[1].checklist.find((c) => c.id === 'parking')?.pass).toBe(true);
     expect(rPodium.concepts[1].checklist.find((c) => c.id === 'parking')?.pass).toBe(true);
   });
+
+  it('17. Phase 2 Multi-Type: Condo vs Office vs Hotel vs Mixed-Use obey type-specific rules, heights, and parking', () => {
+    // 2,500 m2 parcel on 12 m road OUTSIDE 500 m BTS radius:
+    // - Condo: <= 9,999.9 m2, 3.2 m/F, 1/120 m2 parking
+    // - Office (2013): capped <= 1,000 m2 because road < 16 m & outside 500 m BTS (MR56 Cl. 14(13))!
+    // - Hotel (2013): capped <= 50 keys (~2,500 m2) because road < 16 m & outside 500 m BTS!
+    const plot12m = rectMeters(50, 50);
+    const edges12m: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 12 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const farStation = [toLngLat([ORIGIN_UTM[0] + 1500, ORIGIN_UTM[1] + 1500])];
+
+    const rCondo12 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges12m,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: farStation,
+    });
+    const rOffice12 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges12m,
+      buildingTypeId: 'office',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: farStation,
+    });
+    const rHotel12 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges12m,
+      buildingTypeId: 'hotel',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: farStation,
+    });
+    assertEngineInvariants(rCondo12);
+    assertEngineInvariants(rOffice12);
+    assertEngineInvariants(rHotel12);
+
+    expect(rOffice12.maxAllowedGfaSqm).toBeLessThanOrEqual(1000);
+    expect(rCondo12.maxAllowedGfaSqm).toBeGreaterThan(rOffice12.maxAllowedGfaSqm);
+    expect(rHotel12.maxAllowedGfaSqm).toBeLessThan(rCondo12.maxAllowedGfaSqm);
+
+    // On 30 m road near BTS: compare 2013 Office (strict <= 10,000 m2) vs 4th Draft Office (>10,000 unlocked) & Mixed-Use
+    const edges30m: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30 },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const nearStation = [toLngLat([ORIGIN_UTM[0] + 100, ORIGIN_UTM[1] + 100])];
+    const rOffice2013 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges30m,
+      buildingTypeId: 'office',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearStation,
+    });
+    const rOfficeDraft4 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges30m,
+      buildingTypeId: 'office',
+      rulesPack: plan4thDraft,
+      activeBonusIds: [],
+      stationsLngLat: nearStation,
+    });
+    const rMixed2013 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges30m,
+      buildingTypeId: 'mixed_use',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearStation,
+    });
+    const rCondo2013 = evaluateFeasibility({
+      plotRingLngLat: plot12m,
+      edges: edges30m,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearStation,
+    });
+
+    assertEngineInvariants(rOffice2013);
+    assertEngineInvariants(rOfficeDraft4);
+    assertEngineInvariants(rMixed2013);
+    expect(rOffice2013.maxAllowedGfaSqm).toBe(10000);
+    expect(rOfficeDraft4.maxAllowedGfaSqm).toBeGreaterThan(10000);
+    // Office requires 1/60 m2 parking vs Condo 1/120 m2
+    expect(rOffice2013.concepts[1].parkingSpacesRequired).toBeGreaterThan(
+      rCondo2013.concepts[1].parkingSpacesRequired
+    );
+    // Mixed-use podium floor height (3.8m) makes 3F podium height 11.4m vs Condo 9.6m
+    expect(rMixed2013.allowedEnvelopeSlices[2].heightM).toBeCloseTo(11.4, 1);
+    expect(rCondo2013.allowedEnvelopeSlices[2].heightM).toBeCloseTo(9.6, 1);
+  });
 });

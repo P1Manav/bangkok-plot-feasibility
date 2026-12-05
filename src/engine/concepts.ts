@@ -458,6 +458,7 @@ export function buildChecklist(
   worstSetbackEdgeIndex: number | null;
 } {
   const r = pack.rules;
+  const bt = ctx.buildingCfg;
   const farUsed = plotAreaSqm > 0 ? totalGfaSqm / plotAreaSqm : 0;
 
   // 1.5 True footprint union across ALL floors projected onto ground
@@ -469,8 +470,9 @@ export function buildChecklist(
   const isHighRise = maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4;
   const isExtraLarge = totalGfaSqm >= r.extraLargeGfaThresholdSqm.value - 1e-4;
 
-  const minOsrRequiredSqm = (r.osrMinPercent.value / 100) * totalGfaSqm;
-  const minBcaOpenSqm = (r.bcaOpenSpaceMinPercentHighRise.value / 100) * plotAreaSqm;
+  const minOsrRequiredSqm = bt.osrApplies ? (r.osrMinPercent.value / 100) * totalGfaSqm : 0;
+  const minPlotOpenPct = bt.bcaMinOpenSpacePlotPercent?.value ?? r.bcaOpenSpaceMinPercentHighRise.value;
+  const minBcaOpenSqm = (minPlotOpenPct / 100) * plotAreaSqm;
   const osrPass = openSpaceSqm + 0.5 >= Math.max(minOsrRequiredSqm, minBcaOpenSqm);
 
   const farPass =
@@ -488,10 +490,8 @@ export function buildChecklist(
         ? ctx.maxQualifiedFrontageRoadWidthM >= r.highRiseOver30000MinRoadWidthM.value
         : ctx.maxQualifiedFrontageRoadWidthM >= r.highRiseUnder30000MinRoadWidthM.value;
 
-  const condo10kPass =
-    totalGfaSqm <= r.extraLargeGfaThresholdSqm.value ||
-    ctx.maxRoadWidthM >= r.condoOver10000MinRoadWidthM.value ||
-    ctx.withinTransitRadius;
+  const typeZoningGatePass =
+    ctx.typeGateAllowedGfaCapSqm === null || totalGfaSqm <= ctx.typeGateAllowedGfaCapSqm + 0.5;
 
   // 1.2 Exact per-edge setback audit
   const sbAudit = verifyPerEdgeSetbacks(slices, ctx.edges, maxHeightM, totalGfaSqm, pack);
@@ -539,15 +539,15 @@ export function buildChecklist(
     },
     {
       id: 'osr',
-      label: 'Open Space Ratio (Footprint Union OSR)',
+      label: `Open Space Ratio (OSR + ${minPlotOpenPct}% BCA Floor)`,
       pass: osrPass,
       actual: `${osrActualPercent.toFixed(1)}% GFA (${openSpacePlotPercent.toFixed(1)}% plot, ${Math.round(openSpaceSqm)} m² free)`,
-      limit: `>= ${r.osrMinPercent.value}% GFA & >= 30% plot (${Math.round(Math.max(minOsrRequiredSqm, minBcaOpenSqm))} m²)`,
+      limit: `>= ${r.osrMinPercent.value}% GFA & >= ${minPlotOpenPct}% plot (${Math.round(Math.max(minOsrRequiredSqm, minBcaOpenSqm))} m²)`,
       reason: osrPass
         ? `Union footprint ${Math.round(groundFootprintAreaSqm)} m² leaves required uncovered open space`
         : `Projected union footprint ${Math.round(groundFootprintAreaSqm)} m² leaves insufficient uncovered open space`,
       ruleId: 'osrMinPercent',
-      clause: `${r.osrMinPercent.source.clause} & BMA 2544 Cl. 52(1)`,
+      clause: `${r.osrMinPercent.source.clause} & ${bt.bcaMinOpenSpacePlotPercent.source.clause}`,
       status: r.osrMinPercent.status,
     },
     {
@@ -604,17 +604,18 @@ export function buildChecklist(
       status: 'verified',
     },
     {
-      id: 'condo_10k_gate',
-      label: 'Zoning 10,000 m² Condo Gate',
-      pass: condo10kPass,
+      id: 'type_zoning_gate',
+      label: ctx.typeGateLabel,
+      pass: typeZoningGatePass,
       actual: `${Math.round(totalGfaSqm).toLocaleString()} m² (${ctx.withinTransitRadius ? `${ctx.nearestStationM} m to BTS` : `${ctx.maxRoadWidthM.toFixed(1)} m road`})`,
-      limit: `<= 10,000 m² unless road >= 30 m or <= ${r.condoOver10000TransitRadiusM.value} m BTS`,
-      reason: condo10kPass
-        ? 'Condo scale permitted under zone rules'
-        : 'Exceeds 10,000 m² without >=30 m road or 500 m BTS proximity',
-      ruleId: 'condoOver10000MinRoadWidthM',
-      clause: r.condoOver10000MinRoadWidthM.source.clause,
-      status: r.condoOver10000MinRoadWidthM.status,
+      limit:
+        ctx.typeGateAllowedGfaCapSqm !== null
+          ? `<= ${Math.round(ctx.typeGateAllowedGfaCapSqm).toLocaleString()} m² under current road/BTS`
+          : `Permitted up to FAR ceiling (${ctx.maxAllowedGfaSqm.toFixed(0)} m²)`,
+      reason: ctx.typeGateReason,
+      ruleId: 'typeZoningGate',
+      clause: ctx.typeGateClause,
+      status: ctx.typeGateStatus,
     },
     {
       id: 'floor_reconcile',
@@ -631,19 +632,19 @@ export function buildChecklist(
     },
     {
       id: 'parking',
-      label: 'Parking Spaces (Provided vs Required)',
+      label: `${bt.label.split(' ')[0]} Parking (Provided vs Required)`,
       pass: parkingPass,
       actual: `${parkingSpacesProvided} provided (${parkingStrategy}) vs ${parkingSpacesRequired} req`,
       limit:
         parkingSpacesRequired > 0
-          ? `>= ${parkingSpacesRequired} spaces (1/120 m² Large Bldg; assumes ${avgUnitSize} m² unit <60 m²)`
+          ? `>= ${parkingSpacesRequired} spaces (${bt.id === 'office' ? '1/60 m² Office' : bt.id === 'hotel' ? 'max(1/10 keys, 1/120 m²)' : bt.id === 'mixed_use' ? '1/60 retail + 1/120 resi' : `1/120 m²; assumes ${avgUnitSize} m² unit`})`
           : 'Exempt (<1,000–2,000 m² threshold)',
       reason: parkingPass
         ? `${parkingStrategy === 'basement' ? 'Basement bays (non-FAR assumption)' : 'Podium floors (counted in FAR)'} satisfy requirement`
         : `${parkingStrategy === 'basement' ? 'Footprint too small/narrow for ramp & stalls' : 'Podium floors insufficient for required parking'} (${parkingSpacesProvided} < ${parkingSpacesRequired})`,
-      ruleId: 'parkingLargeBuildingRatioSqm',
-      clause: r.parkingLargeBuildingRatioSqm.source.clause,
-      status: 'unverified',
+      ruleId: bt.parkingSqmPerSpace.id,
+      clause: bt.parkingSqmPerSpace.source.clause,
+      status: bt.id === 'office' ? 'verified' : 'unverified',
     },
   ];
 
@@ -666,7 +667,8 @@ function extrudeDesignWithinEnvelope(
   maxTotalGfaSqm: number,
   maxFloorsLimit: number,
   plotAreaSqm: number,
-  osrMinPercent: number
+  osrMinPercent: number,
+  bcaMinOpenPlotPct = 30
 ): FloorSlice[] {
   if (envelopeSlices.length === 0) return [];
 
@@ -675,7 +677,7 @@ function extrudeDesignWithinEnvelope(
   const rawGroundArea = polygonsAreaUtm(rawGround);
   if (rawGroundArea < 10) return [];
 
-  const maxAllowedGroundByBca = plotAreaSqm * 0.70;
+  const maxAllowedGroundByBca = plotAreaSqm * Math.max(0.1, 1 - bcaMinOpenPlotPct / 100);
   let groundCap = Math.min(rawGroundArea, maxAllowedGroundByBca);
   const maxGroundByOsr =
     plotAreaSqm - (osrMinPercent / 100) * Math.min(maxTotalGfaSqm, rawGroundArea * maxFloorsLimit);
@@ -729,27 +731,60 @@ function evaluateConceptParking(
   totalGfaSqm: number,
   maxHeightM: number,
   parkingStrategy: ParkingStrategy,
+  ctx: ResolvedRegulationContext,
   pack: RulesPack
 ): { required: number; provided: number; podiumFloors: number; basementLevels: number } {
   if (slices.length === 0) {
     return { required: 0, provided: 0, podiumFloors: 0, basementLevels: 0 };
   }
   const r = pack.rules;
+  const bt = ctx.buildingCfg;
   const stallArea = r.parkingSpaceAreaAllowanceSqm?.value ?? 28;
-  const avgUnitSize = r.assumedAvgCondoUnitSizeSqm?.value ?? 35;
   const unitThreshold = r.parkingUnitThresholdSqm?.value ?? 60;
   const largeRatio = r.parkingLargeBuildingRatioSqm.value;
 
   const isLargeBuilding = totalGfaSqm > 2000 || (maxHeightM >= 15 && totalGfaSqm > 1000);
   const byLargeRule = isLargeBuilding ? Math.ceil(totalGfaSqm / largeRatio) : 0;
 
+  const computeRequiredForGfa = (activeGfaSqm: number, parkingFloorGfa: number): number => {
+    const netActiveGfa = Math.max(0, activeGfaSqm - parkingFloorGfa);
+    if (bt.id === 'office') {
+      const officeRatio = bt.parkingSqmPerSpace.value || 60;
+      const byOffice = netActiveGfa >= 300 ? Math.ceil(netActiveGfa / officeRatio) : 0;
+      return Math.max(byOffice, byLargeRule);
+    }
+    if (bt.id === 'hotel') {
+      const avgKeySqm = bt.avgUnitOrKeySizeSqm?.value ?? 36;
+      const roomsPerSpace = bt.parkingPerRoomsThreshold?.value ?? 10;
+      const keys = Math.floor((netActiveGfa * bt.efficiencyRatio.value) / avgKeySqm);
+      return Math.max(Math.ceil(keys / roomsPerSpace), byLargeRule);
+    }
+    if (bt.id === 'mixed_use') {
+      // First 3 podium floors (minus podium parking if podium strategy) count at commercial 1/60 m2
+      const podiumSliceLimit = Math.min(3, slices.length);
+      let podiumTotal = 0;
+      for (let idx = 0; idx < podiumSliceLimit; idx++) {
+        podiumTotal += independentPolygonsArea(slices[idx].polygonsUtm);
+      }
+      const commercialGfa = Math.max(0, podiumTotal - parkingFloorGfa);
+      const resiGfa = Math.max(0, netActiveGfa - commercialGfa);
+      const avgUnit = bt.avgUnitOrKeySizeSqm?.value ?? 35;
+      const unitSpaces = avgUnit >= unitThreshold ? Math.ceil(resiGfa / avgUnit) : 0;
+      const byUseSum = Math.ceil(commercialGfa / 60) + Math.max(unitSpaces, Math.ceil(resiGfa / 120));
+      return Math.max(byUseSum, byLargeRule);
+    }
+    // Condo default
+    const avgUnitSize = bt.avgUnitOrKeySizeSqm?.value ?? r.assumedAvgCondoUnitSizeSqm?.value ?? 35;
+    const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(netActiveGfa / avgUnitSize) : 0;
+    return Math.max(byLargeRule, unitSpaces);
+  };
+
   // Estimate maximum bays per typical plate (require >= 140 m2 net for internal ramp + aisle)
   const bayCapacityForArea = (areaSqm: number) =>
     areaSqm >= 140 ? Math.floor((areaSqm * 0.80) / stallArea) : Math.floor((areaSqm * 0.55) / stallArea);
 
   if (parkingStrategy === 'basement') {
-    const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(totalGfaSqm / avgUnitSize) : 0;
-    const required = Math.max(byLargeRule, unitSpaces);
+    const required = computeRequiredForGfa(totalGfaSqm, 0);
     if (required === 0) {
       return { required: 0, provided: 0, podiumFloors: 0, basementLevels: 0 };
     }
@@ -758,7 +793,7 @@ function evaluateConceptParking(
     if (baysPerBasement <= 0) {
       return { required, provided: 0, podiumFloors: 0, basementLevels: 0 };
     }
-    const basementLevels = Math.min(4, Math.ceil(required / baysPerBasement));
+    const basementLevels = Math.min(5, Math.ceil(required / baysPerBasement));
     return {
       required,
       provided: basementLevels * baysPerBasement,
@@ -768,7 +803,7 @@ function evaluateConceptParking(
   }
 
   // Podium parking floors count toward FAR under conservative reading (MR 56 Cl. 4)
-  const maxPodiumCandidate = Math.max(1, Math.min(4, Math.floor(slices.length / 2)));
+  const maxPodiumCandidate = Math.max(1, Math.min(5, Math.floor(slices.length / 2)));
   let podiumFloors = 0;
   let provided = 0;
   let parkingGfa = 0;
@@ -778,17 +813,13 @@ function evaluateConceptParking(
     podiumFloors++;
     parkingGfa += sArea;
     provided += bayCapacityForArea(sArea);
-    const resGfa = Math.max(0, totalGfaSqm - parkingGfa);
-    const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(resGfa / avgUnitSize) : 0;
-    const reqNow = Math.max(byLargeRule, unitSpaces);
+    const reqNow = computeRequiredForGfa(totalGfaSqm, parkingGfa);
     if (provided >= reqNow) {
       return { required: reqNow, provided, podiumFloors, basementLevels: 0 };
     }
   }
 
-  const resGfa = Math.max(0, totalGfaSqm - parkingGfa);
-  const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(resGfa / avgUnitSize) : 0;
-  const required = Math.max(byLargeRule, unitSpaces);
+  const required = computeRequiredForGfa(totalGfaSqm, parkingGfa);
   return { required, provided, podiumFloors, basementLevels: 0 };
 }
 
@@ -842,7 +873,18 @@ export function generateConceptDesigns(
 
   const groundEnv = envelopeSlices[0].polygonsUtm;
   const groundEnvelopeAreaSqm = independentPolygonsArea(groundEnv);
-  const osrPct = pack.rules.osrMinPercent.value;
+  const osrPct = ctx.buildingCfg.osrApplies ? pack.rules.osrMinPercent.value : 0;
+  const bcaMinOpenPct = ctx.buildingCfg.bcaMinOpenSpacePlotPercent.value;
+
+  const bt = ctx.buildingCfg;
+  const slabCoverRatio =
+    bt.id === 'office' ? 0.68 : bt.id === 'hotel' ? 0.48 : bt.id === 'mixed_use' ? 0.58 : 0.55;
+  const podiumFloorsCfg =
+    bt.id === 'office' ? 1 : bt.id === 'hotel' ? 2 : 3;
+  const podiumCoverRatio =
+    bt.id === 'office' ? 0.78 : bt.id === 'hotel' ? 0.65 : bt.id === 'mixed_use' ? 0.70 : 0.66;
+  const towerInsetFactor =
+    bt.id === 'office' ? 0.08 : bt.id === 'hotel' ? 0.16 : bt.id === 'mixed_use' ? 0.14 : 0.12;
 
   const finalizeConcept = (
     id: 'A' | 'B' | 'C',
@@ -859,6 +901,7 @@ export function generateConceptDesigns(
       totalGfaSqm,
       maxHeightM,
       parkingStrategy,
+      ctx,
       pack
     );
     const check = buildChecklist(
@@ -900,7 +943,7 @@ export function generateConceptDesigns(
   );
   const slabTargetFootprint = trimPolygonsToTargetArea(
     barFootprint,
-    Math.min(polygonsAreaUtm(barFootprint), plotAreaSqm * 0.55)
+    Math.min(polygonsAreaUtm(barFootprint), plotAreaSqm * slabCoverRatio)
   );
   const slicesA = extrudeDesignWithinEnvelope(
     envelopeSlices,
@@ -908,44 +951,68 @@ export function generateConceptDesigns(
     ctx.maxAllowedGfaSqm,
     ctx.highRiseAllowed ? envelopeSlices.length : midRiseMaxFloors,
     plotAreaSqm,
-    osrPct
+    osrPct,
+    bcaMinOpenPct
   );
+  const conceptAName =
+    bt.id === 'office'
+      ? 'Concept A — Deep-Plate Office Block'
+      : bt.id === 'hotel'
+        ? 'Concept A — Daylight Guestroom Wing'
+        : bt.id === 'mixed_use'
+          ? 'Concept A — Compact Mixed Bar'
+          : 'Concept A — Oriented Slab / Bar';
   const conceptA = finalizeConcept(
     'A',
-    'Concept A — Oriented Slab / Bar',
-    'Uniform rectangular bar aligned to longest frontage edge',
+    conceptAName,
+    `${bt.label} slab aligned to longest frontage (${bt.floorToFloorMeters.value.toFixed(1)} m/F)`,
     slicesA,
     slicesA.length === 0 ? 'Buildable slab too narrow after setbacks.' : undefined
   );
 
   // --- CONCEPT B: Podium + Tower ---
-  const podiumFloors = Math.min(3, Math.max(1, envelopeSlices.length - 1));
+  const podiumFloors = Math.min(podiumFloorsCfg, Math.max(1, envelopeSlices.length - 1));
   const podiumTarget = trimPolygonsToTargetArea(
     groundEnv,
-    Math.min(polygonsAreaUtm(groundEnv), plotAreaSqm * 0.66)
+    Math.min(polygonsAreaUtm(groundEnv), plotAreaSqm * podiumCoverRatio)
   );
   const upperRefIdx = Math.min(podiumFloors, envelopeSlices.length - 1);
   const upperEnv = envelopeSlices[upperRefIdx].polygonsUtm;
   const upperRect = findLargestOrientedRectangle(upperEnv, alignAngleRad);
   const upperArea = polygonsAreaUtm(upperRect);
-  const towerInset = offsetPolygonsUtm(upperRect, -Math.max(1.5, Math.sqrt(upperArea) * 0.12));
+  const towerInset = offsetPolygonsUtm(
+    upperRect,
+    -Math.max(1.2, Math.sqrt(upperArea) * towerInsetFactor)
+  );
   const towerBase =
     towerInset.length > 0 && polygonsAreaUtm(towerInset) >= 60
       ? towerInset
-      : trimPolygonsToTargetArea(upperRect, upperArea * 0.62);
+      : trimPolygonsToTargetArea(upperRect, upperArea * 0.64);
 
   const slicesB = extrudeDesignWithinEnvelope(
     envelopeSlices,
-    (fl, envPolys) => (fl <= podiumFloors ? intersectUtm(podiumTarget, envPolys) : intersectUtm(towerBase, envPolys)),
+    (fl, envPolys) =>
+      fl <= podiumFloors ? intersectUtm(podiumTarget, envPolys) : intersectUtm(towerBase, envPolys),
     ctx.maxAllowedGfaSqm,
     envelopeSlices.length,
     plotAreaSqm,
-    osrPct
+    osrPct,
+    bcaMinOpenPct
   );
+  const conceptBName =
+    bt.id === 'mixed_use'
+      ? 'Concept B — Retail Podium + Residential Tower'
+      : bt.id === 'office'
+        ? 'Concept B — Lobby Podium + Office Tower'
+        : bt.id === 'hotel'
+          ? 'Concept B — F&B Podium + Hotel Tower'
+          : ctx.highRiseAllowed
+            ? 'Concept B — Podium + Tower'
+            : 'Concept B — Stepped Podium';
   const conceptB = finalizeConcept(
     'B',
-    ctx.highRiseAllowed ? 'Concept B — Podium + Tower' : 'Concept B — Stepped Podium',
-    `${podiumFloors}F podium base + slender upper residential tower`,
+    conceptBName,
+    `${podiumFloors}F podium (${bt.podiumFloorToFloorMeters.value.toFixed(1)} m/F) + upper tower (${bt.floorToFloorMeters.value.toFixed(1)} m/F)`,
     slicesB,
     slicesB.length === 0 ? 'Podium/tower footprint infeasible after setbacks.' : undefined
   );
@@ -990,7 +1057,8 @@ export function generateConceptDesigns(
       ctx.maxAllowedGfaSqm,
       envelopeSlices.length,
       plotAreaSqm,
-      osrPct
+      osrPct,
+      bcaMinOpenPct
     );
 
     if (slicesC.length > 0) {

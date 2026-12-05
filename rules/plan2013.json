@@ -21,23 +21,304 @@
   "buildingTypes": [
     {
       "id": "condo",
-      "label": "Condominium / Multi-Family Residential",
+      "label": "Condominium (อาคารชุด)",
       "thaiLegalTerm": "อาคารอยู่อาศัยรวม / อาคารชุด",
+      "allowedInZone": true,
+      "farApplies": true,
+      "enclosedParkingCountsTowardFar": true,
+      "osrApplies": true,
+      "bcaMinOpenSpacePlotPercent": {
+        "id": "condoBcaOpenSpace",
+        "label": "Residential Open Space Minimum (30% plot)",
+        "value": 30,
+        "unit": "% of plot area",
+        "source": { "document": "MR 33 & BMA 2544", "clause": "MR33 ข้อ 6(1) & BMA 2544 ข้อ 52(1)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "status": "verified"
+      },
       "floorToFloorMeters": {
-        "id": "floorToFloorMeters",
+        "id": "condoFloorToFloorMeters",
         "label": "Assumed typical floor-to-floor height",
         "value": 3.2,
         "unit": "m",
-        "source": {
-          "document": "Architectural feasibility standard (statutes regulate 2.6 m min clear ceiling under MR 55 ข้อ 21, not floor-to-floor)",
-          "clause": "Design assumption (ref. MR 55 ข้อ 21)",
-          "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf"
-        },
-        "status": "unverified",
-        "notes": "Typical Bangkok residential condo slab-to-slab height; not fixed by statute."
+        "source": { "document": "Architectural assumption (statute sets 2.6 m min clear ceiling)", "clause": "Ref. MR 55 ข้อ 21", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68.pdf" },
+        "status": "unverified"
       },
+      "podiumFloorToFloorMeters": {
+        "id": "condoPodiumFloorToFloorMeters",
+        "label": "Condo Podium Floor-to-Floor Height",
+        "value": 3.2,
+        "unit": "m",
+        "source": { "document": "Architectural assumption", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "parkingSqmPerSpace": {
+        "id": "condoParkingSqmPerSpace",
+        "label": "Large Residential Condo Parking Ratio",
+        "value": 120,
+        "unit": "m2 GFA per space",
+        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "ข้อ 84(16)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "status": "verified"
+      },
+      "avgUnitOrKeySizeSqm": {
+        "id": "condoAvgUnitSqm",
+        "label": "Assumed Avg Condo Unit Area",
+        "value": 35,
+        "unit": "m2",
+        "source": { "document": "Pre-design assumption (<60 m2 BMA 83(3) threshold)", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "efficiencyRatio": {
+        "id": "condoEfficiency",
+        "label": "Net Saleable Efficiency Ratio",
+        "value": 0.78,
+        "unit": "ratio",
+        "source": { "document": "Bangkok condo market benchmark", "clause": "Pre-architectural benchmark", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "coreAreaRatio": {
+        "id": "condoCoreRatio",
+        "label": "Core & Corridor Allowance Ratio",
+        "value": 0.16,
+        "unit": "ratio",
+        "source": { "document": "Bangkok condo core benchmark", "clause": "Pre-architectural benchmark", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "eligibleBonusIds": ["stormwater_retention", "green_building_trees", "low_income_housing"],
+      "gates": {
+        "tier1MaxGfaSqm": 10000,
+        "tier1RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๑)", "status": "verified" },
+        "maxZoneAllowedGfaSqm": null
+      }
+    },
+    {
+      "id": "office",
+      "label": "Office Building (สำนักงาน)",
+      "thaiLegalTerm": "สำนักงาน",
+      "allowedInZone": true,
       "farApplies": true,
-      "osrApplies": true
+      "enclosedParkingCountsTowardFar": true,
+      "osrApplies": true,
+      "bcaMinOpenSpacePlotPercent": {
+        "id": "officeBcaOpenSpace",
+        "label": "Non-Residential Open Space Minimum (10% plot)",
+        "value": 10,
+        "unit": "% of plot area",
+        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 ข้อ 6(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "status": "verified",
+        "thaiExcerpt": "อาคารพาณิชย์...และอาคารอื่นที่ไม่ได้ใช้เป็นที่อยู่อาศัยต้องมีที่ว่างไม่น้อยกว่าร้อยละ 10 ของพื้นที่ดิน"
+      },
+      "floorToFloorMeters": {
+        "id": "officeFloorToFloorMeters",
+        "label": "Typical Office Floor-to-Floor Height",
+        "value": 3.8,
+        "unit": "m",
+        "source": { "document": "Grade-A Office raised floor & ceiling plenum benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "podiumFloorToFloorMeters": {
+        "id": "officePodiumFloorToFloorMeters",
+        "label": "Office Lobby/Retail Podium Floor-to-Floor",
+        "value": 4.2,
+        "unit": "m",
+        "source": { "document": "Office lobby benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "parkingSqmPerSpace": {
+        "id": "officeParkingSqmPerSpace",
+        "label": "Office Parking Ratio (1 per 60 m2)",
+        "value": 60,
+        "unit": "m2 GFA per space",
+        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "ข้อ 84(6)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "status": "verified",
+        "thaiExcerpt": "(6) สำนักงาน ให้มีที่จอดรถ 1 คันต่อพื้นที่อาคาร 60 ตารางเมตร"
+      },
+      "avgUnitOrKeySizeSqm": {
+        "id": "officeAvgUnitSqm",
+        "label": "Typical Leased Suite Module (for metrics display)",
+        "value": 0,
+        "unit": "m2",
+        "source": { "document": "N/A (measured by Net Leasable Area)", "clause": "Design parameter", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "efficiencyRatio": {
+        "id": "officeEfficiency",
+        "label": "Net Leasable Area (NLA) Efficiency",
+        "value": 0.76,
+        "unit": "ratio",
+        "source": { "document": "Commercial office floorplate benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "coreAreaRatio": {
+        "id": "officeCoreRatio",
+        "label": "Central Lift/MEP Core Allowance Ratio",
+        "value": 0.21,
+        "unit": "ratio",
+        "source": { "document": "High-rise office core benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "eligibleBonusIds": ["stormwater_retention", "green_building_trees"],
+      "gates": {
+        "tier1MaxGfaSqm": 1000,
+        "tier1RoadOrTransitPass": { "minRoadWidthM": 16, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๓)", "status": "verified" },
+        "maxZoneAllowedGfaSqm": 10000,
+        "maxZoneClause": "MR56 ข้อ ๑๔(๑๓) (ย.7 caps office <= 10,000 m²)"
+      }
+    },
+    {
+      "id": "hotel",
+      "label": "Hotel (โรงแรม)",
+      "thaiLegalTerm": "โรงแรม",
+      "allowedInZone": true,
+      "farApplies": true,
+      "enclosedParkingCountsTowardFar": true,
+      "osrApplies": true,
+      "bcaMinOpenSpacePlotPercent": {
+        "id": "hotelBcaOpenSpace",
+        "label": "Non-Residential Open Space Minimum (10% plot)",
+        "value": 10,
+        "unit": "% of plot area",
+        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 ข้อ 6(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "status": "verified"
+      },
+      "floorToFloorMeters": {
+        "id": "hotelFloorToFloorMeters",
+        "label": "Typical Hotel Guestroom Floor-to-Floor Height",
+        "value": 3.4,
+        "unit": "m",
+        "source": { "document": "Mid/upscale hotel slab-to-slab benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "podiumFloorToFloorMeters": {
+        "id": "hotelPodiumFloorToFloorMeters",
+        "label": "Hotel Lobby & F&B Podium Floor-to-Floor",
+        "value": 4.2,
+        "unit": "m",
+        "source": { "document": "Hospitality podium height benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "parkingSqmPerSpace": {
+        "id": "hotelParkingSqmPerSpace",
+        "label": "Hotel Large-Building Parking Floor (min 1/120 m2, vs 1/10 rooms)",
+        "value": 120,
+        "unit": "m2 GFA per space",
+        "source": { "document": "BMA Building Control Ordinance B.E. 2544", "clause": "ข้อ 84(2) & 84(16)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (pp. 27-28)" },
+        "status": "unverified",
+        "thaiExcerpt": "(2) โรงแรม... 1 คันต่อจำนวนห้องพัก 10 ห้อง; (16) อาคารขนาดใหญ่ 1 คันต่อพื้นที่อาคาร 120 ตร.ม.",
+        "notes": "Uses max(1/10 keys, 1/120 m2 large building); >100-key tier detail marked unverified."
+      },
+      "parkingPerRoomsThreshold": {
+        "id": "hotelParkingPerRooms",
+        "label": "Hotel Parking Ratio per Guestroom (1 car per 10 rooms)",
+        "value": 10,
+        "unit": "rooms per space",
+        "source": { "document": "BMA Ordinance 2544", "clause": "ข้อ 84(2)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 27)" },
+        "status": "unverified"
+      },
+      "avgUnitOrKeySizeSqm": {
+        "id": "hotelAvgKeySqm",
+        "label": "Assumed Avg Hotel Key Area",
+        "value": 36,
+        "unit": "m2 per key",
+        "source": { "document": "Boutique/urban hotel room benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "efficiencyRatio": {
+        "id": "hotelEfficiency",
+        "label": "Guestroom Net Area Ratio (excl. BOH/corridors)",
+        "value": 0.72,
+        "unit": "ratio",
+        "source": { "document": "Hospitality efficiency benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "coreAreaRatio": {
+        "id": "hotelCoreRatio",
+        "label": "Core, BOH & Service Shaft Ratio",
+        "value": 0.20,
+        "unit": "ratio",
+        "source": { "document": "Hospitality core/BOH benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "eligibleBonusIds": ["stormwater_retention", "green_building_trees"],
+      "gates": {
+        "maxRoomsWithoutGate": 50,
+        "tier1RoadOrTransitPass": { "minRoadWidthM": 16, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๘)", "status": "verified" },
+        "maxZoneAllowedGfaSqm": null
+      }
+    },
+    {
+      "id": "mixed_use",
+      "label": "Mixed-Use (Retail Podium + Condo Tower)",
+      "thaiLegalTerm": "พาณิชยกรรม + อาคารชุด",
+      "allowedInZone": true,
+      "farApplies": true,
+      "enclosedParkingCountsTowardFar": true,
+      "osrApplies": true,
+      "bcaMinOpenSpacePlotPercent": {
+        "id": "mixedBcaOpenSpace",
+        "label": "Mixed Residential Open Space Minimum (30% plot)",
+        "value": 30,
+        "unit": "% of plot area",
+        "source": { "document": "Ministerial Regulation No. 33", "clause": "MR33 ข้อ 6(2) proviso (residential component)", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf (p. 2)" },
+        "status": "verified",
+        "thaiExcerpt": "แต่ถ้าอาคารนั้นใช้เป็นที่อยู่อาศัยรวมอยู่ด้วยต้องมีที่ว่างตาม (1)"
+      },
+      "floorToFloorMeters": {
+        "id": "mixedTowerFloorToFloorMeters",
+        "label": "Mixed-Use Upper Residential Tower Floor Height",
+        "value": 3.2,
+        "unit": "m",
+        "source": { "document": "Residential condo tower benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "podiumFloorToFloorMeters": {
+        "id": "mixedPodiumFloorToFloorMeters",
+        "label": "Mixed-Use Retail/Commercial Podium Floor Height",
+        "value": 3.8,
+        "unit": "m",
+        "source": { "document": "Commercial retail podium height benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "parkingSqmPerSpace": {
+        "id": "mixedParkingSqmPerSpace",
+        "label": "Commercial Podium 1/60 m2 + Residential 1/120 m2",
+        "value": 60,
+        "unit": "m2 commercial / 120 residential",
+        "source": { "document": "BMA Ordinance 2544", "clause": "ข้อ 84(16), 84(18) & ข้อ 85", "urlOrPage": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf (p. 28)" },
+        "status": "verified",
+        "thaiExcerpt": "(18) อาคารพาณิชย์ ให้มีที่จอดรถ 1 คันต่อพื้นที่อาคาร 60 ตร.ม.; ข้อ 85 ให้คำนวณตามประเภทการใช้สอยรวมกัน"
+      },
+      "avgUnitOrKeySizeSqm": {
+        "id": "mixedAvgUnitSqm",
+        "label": "Assumed Avg Condo Unit Area (Tower)",
+        "value": 35,
+        "unit": "m2",
+        "source": { "document": "Pre-design condo assumption", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "efficiencyRatio": {
+        "id": "mixedEfficiency",
+        "label": "Blended Net Efficiency Ratio",
+        "value": 0.76,
+        "unit": "ratio",
+        "source": { "document": "Mixed-use benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "coreAreaRatio": {
+        "id": "mixedCoreRatio",
+        "label": "Dual Residential+Retail Core Allowance",
+        "value": 0.18,
+        "unit": "ratio",
+        "source": { "document": "Mixed-use dual-core benchmark", "clause": "Design assumption", "urlOrPage": "docs/ASSUMPTIONS.md" },
+        "status": "unverified"
+      },
+      "eligibleBonusIds": ["stormwater_retention", "green_building_trees", "low_income_housing"],
+      "gates": {
+        "commercialMidMaxGfaSqm": 5000,
+        "commercialMidRoadOrTransit": { "minRoadWidthM": 16, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๒)(ก)", "status": "verified" },
+        "tier1MaxGfaSqm": 10000,
+        "tier1RoadOrTransitPass": { "minRoadWidthM": 30, "transitRadiusM": 500, "clause": "MR56 ข้อ ๑๔(๑๑)&(๑๒)(ข)", "status": "verified" },
+        "maxZoneAllowedGfaSqm": null
+      }
     }
   ],
   "rules": {

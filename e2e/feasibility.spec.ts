@@ -56,6 +56,15 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/03-draft4-tod-bonus.png` });
 
+    // 4b. Switch Building Type live (Condo -> Office -> Mixed-Use -> Condo) with zero reload
+    const inspector = page.getByLabel('Feasibility inspector');
+    await page.getByTestId('building-type-select').selectOption('office');
+    await expect(inspector.getByText(/Lobby Podium \+ Office Tower|Deep-Plate Office Block/i)).toBeVisible();
+    await page.getByTestId('building-type-select').selectOption('mixed_use');
+    await expect(inspector.getByText(/Retail Podium/i).first()).toBeVisible();
+    await page.getByTestId('building-type-select').selectOption('condo');
+    await expect(inspector.getByText(/Podium \+ Tower/i)).toBeVisible();
+
     // 5. Floor GFA table exact reconciliation check
     await page.getByTestId('concept-tab-B').click();
     await page.getByTestId('inspector-tab-floors').click();

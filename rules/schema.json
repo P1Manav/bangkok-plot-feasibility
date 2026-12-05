@@ -55,15 +55,47 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "label", "thaiLegalTerm", "floorToFloorMeters", "farApplies", "osrApplies"],
+        "required": [
+          "id",
+          "label",
+          "thaiLegalTerm",
+          "allowedInZone",
+          "farApplies",
+          "enclosedParkingCountsTowardFar",
+          "osrApplies",
+          "bcaMinOpenSpacePlotPercent",
+          "floorToFloorMeters",
+          "podiumFloorToFloorMeters",
+          "parkingSqmPerSpace",
+          "efficiencyRatio",
+          "coreAreaRatio",
+          "gates"
+        ],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
           "label": { "type": "string" },
           "thaiLegalTerm": { "type": "string" },
-          "floorToFloorMeters": { "$ref": "#/$defs/ruleEntry" },
+          "allowedInZone": { "type": "boolean" },
           "farApplies": { "type": "boolean" },
-          "osrApplies": { "type": "boolean" }
+          "enclosedParkingCountsTowardFar": { "type": "boolean" },
+          "osrApplies": { "type": "boolean" },
+          "bcaMinOpenSpacePlotPercent": { "$ref": "#/$defs/ruleEntry" },
+          "floorToFloorMeters": { "$ref": "#/$defs/ruleEntry" },
+          "podiumFloorToFloorMeters": { "$ref": "#/$defs/ruleEntry" },
+          "parkingSqmPerSpace": { "$ref": "#/$defs/ruleEntry" },
+          "parkingPerRoomsThreshold": { "$ref": "#/$defs/ruleEntry" },
+          "avgUnitOrKeySizeSqm": { "$ref": "#/$defs/ruleEntry" },
+          "efficiencyRatio": { "$ref": "#/$defs/ruleEntry" },
+          "coreAreaRatio": { "$ref": "#/$defs/ruleEntry" },
+          "eligibleBonusIds": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "gates": {
+            "type": "object",
+            "additionalProperties": true
+          }
         }
       }
     },

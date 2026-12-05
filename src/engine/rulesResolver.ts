@@ -1,16 +1,19 @@
 import * as turf from '@turf/turf';
 import type { Feature, Polygon } from 'geojson';
 import type {
+  BuildingTypeConfig,
   ConstraintAttribution,
   LngLatRing,
   PlotEdgeInput,
   ResolvedEdgeInfo,
   RulesPack,
+  VerificationStatus,
   UtmRing,
 } from './types';
 import { toLngLat } from './projection';
 
 export interface ResolvedRegulationContext {
+  buildingCfg: BuildingTypeConfig;
   edges: ResolvedEdgeInfo[];
   roadEdges: ResolvedEdgeInfo[];
   maxRoadWidthM: number;
@@ -27,6 +30,11 @@ export interface ResolvedRegulationContext {
   over30000Allowed: boolean;
   effectiveHeightCapM: number;
   heightCapReason: string;
+  typeGateAllowedGfaCapSqm: number | null;
+  typeGateLabel: string;
+  typeGateClause: string;
+  typeGateStatus: VerificationStatus;
+  typeGateReason: string;
   outsideZone: boolean;
   straddlingZone: boolean;
   appliedRules: ConstraintAttribution[];
@@ -192,9 +200,12 @@ export function resolveRegulationContext(
   activeBonusIds: string[],
   edgeInputs?: PlotEdgeInput[],
   stationsLngLat?: [number, number][],
-  zoneFeatures?: Feature<Polygon>[]
+  zoneFeatures?: Feature<Polygon>[],
+  buildingTypeId = 'condo'
 ): ResolvedRegulationContext {
   const r = pack.rules;
+  const buildingCfg =
+    pack.buildingTypes.find((b) => b.id === buildingTypeId) ?? pack.buildingTypes[0];
   const edges = resolveEdges(outerRingUtm, edgeInputs);
   for (const edge of edges) {
     edge.setbackLowRiseM =
@@ -227,12 +238,17 @@ export function resolveRegulationContext(
   const withinTransitRadius =
     nearestStationM !== null && nearestStationM <= transitRadiusM;
 
-  // Bonuses
+  // Bonuses (respect building-type eligibility)
+  const eligibleBonusSet = buildingCfg.eligibleBonusIds
+    ? new Set(buildingCfg.eligibleBonusIds)
+    : null;
   let publicBenefitPct = 0;
   let todPct = 0;
   for (const b of pack.bonuses) {
     if (!activeBonusIds.includes(b.id)) continue;
-    if (!b.applicableToCondo || b.value <= 0) continue;
+    if (eligibleBonusSet && !eligibleBonusSet.has(b.id)) continue;
+    if (!eligibleBonusSet && !b.applicableToCondo) continue;
+    if (b.value <= 0) continue;
     if (b.requiresTransitProximityM !== null) {
       if (nearestStationM === null || nearestStationM > b.requiresTransitProximityM) {
         continue;
@@ -250,28 +266,94 @@ export function resolveRegulationContext(
     publicBenefitPct + todPct,
     r.bonusCombinedTotalCapPercent.value
   );
-  const baseFar = r.farBase.value;
+  const baseFar = buildingCfg.farApplies ? r.farBase.value : 0;
   const effectiveFarCap = Math.min(
     r.bcaMaxFarCap.value,
     baseFar * (1 + bonusFarPercent / 100)
   );
 
-  // Road-width gates (MR33 Clause 2 & Zoning Clause 14(11)/15(12))
+  // Road-width & building-type gates (MR33 Clause 2 + Zone Clause 14/15 per building type)
   const highRiseAllowed =
     maxQualifiedFrontageRoadWidthM >= r.highRiseUnder30000MinRoadWidthM.value;
   const over30000Allowed =
     maxQualifiedFrontageRoadWidthM >= r.highRiseOver30000MinRoadWidthM.value;
+
+  const passesRoadOrTransit = (gate?: { minRoadWidthM: number; transitRadiusM: number }) =>
+    !gate ||
+    maxRoadWidthM >= gate.minRoadWidthM ||
+    (nearestStationM !== null && nearestStationM <= gate.transitRadiusM);
+
+  const g = buildingCfg.gates;
+  let typeGateAllowedGfaCapSqm: number | null = null;
+  let typeGateLabel = `Zoning ${buildingCfg.id} Scale Gate`;
+  let typeGateClause = r.condoOver10000MinRoadWidthM.source.clause;
+  let typeGateStatus: VerificationStatus = 'verified';
+  let typeGateReason = `${buildingCfg.label} permitted within FAR`;
+
+  if (buildingCfg.id === 'office') {
+    typeGateLabel = 'Office Zoning Scale Gate (1,000 / 10,000 m²)';
+    if (!passesRoadOrTransit(g.tier1RoadOrTransitPass) && g.tier1MaxGfaSqm) {
+      typeGateAllowedGfaCapSqm = g.tier1MaxGfaSqm;
+      typeGateClause = g.tier1RoadOrTransitPass?.clause ?? typeGateClause;
+      typeGateReason = `Office capped <= 1,000 m² (needs >= 16 m road or <= ${g.tier1RoadOrTransitPass?.transitRadiusM ?? 500} m BTS)`;
+    } else if (g.maxZoneAllowedGfaSqm) {
+      typeGateAllowedGfaCapSqm = g.maxZoneAllowedGfaSqm;
+      typeGateClause = g.maxZoneClause ?? typeGateClause;
+      typeGateReason = `${pack.zone.code} caps Office <= ${g.maxZoneAllowedGfaSqm.toLocaleString()} m² (${typeGateClause})`;
+    } else if (g.tier2MaxGfaSqm && !passesRoadOrTransit(g.tier2RoadOrTransitPass)) {
+      typeGateAllowedGfaCapSqm = g.tier2MaxGfaSqm;
+      typeGateClause = g.tier2RoadOrTransitPass?.clause ?? typeGateClause;
+      typeGateReason = `Office >10,000 m² requires >=30 m road or <= 500 m BTS (${typeGateClause})`;
+    } else {
+      typeGateClause = g.tier2RoadOrTransitPass?.clause ?? g.tier1RoadOrTransitPass?.clause ?? typeGateClause;
+      typeGateReason = `Office scale unlocked (>=16 m road or BTS transit radius)`;
+    }
+  } else if (buildingCfg.id === 'hotel') {
+    typeGateLabel = 'Hotel Room-Count Gate (>50 rooms)';
+    typeGateClause = g.tier1RoadOrTransitPass?.clause ?? 'MR56 ข้อ ๑๔(๘)';
+    if (!passesRoadOrTransit(g.tier1RoadOrTransitPass) && g.maxRoomsWithoutGate) {
+      const avgKeySqm = buildingCfg.avgUnitOrKeySizeSqm?.value ?? 36;
+      const eff = buildingCfg.efficiencyRatio.value || 0.72;
+      typeGateAllowedGfaCapSqm = Math.floor((g.maxRoomsWithoutGate * avgKeySqm) / eff);
+      typeGateStatus = 'unverified';
+      typeGateReason = `Hotel capped at 50 keys (~${typeGateAllowedGfaCapSqm.toLocaleString()} m² assumed) without >=16 m road or <=${g.tier1RoadOrTransitPass?.transitRadiusM ?? 500} m BTS`;
+    } else {
+      typeGateReason = `Hotel >50 keys permitted (>=16 m road or within ${g.tier1RoadOrTransitPass?.transitRadiusM ?? 500} m of BTS)`;
+    }
+  } else if (buildingCfg.id === 'mixed_use') {
+    typeGateLabel = 'Mixed-Use Commercial Podium + Residential Gate';
+    typeGateClause = g.tier1RoadOrTransitPass?.clause ?? 'MR56 ข้อ ๑๔(๑๑)&(๑๒)';
+    if (!passesRoadOrTransit(g.tier1RoadOrTransitPass) && g.tier1MaxGfaSqm) {
+      typeGateAllowedGfaCapSqm = g.tier1MaxGfaSqm - 0.1;
+      typeGateReason = `Total GFA capped <10,000 m² (requires >=30 m road or <=500 m BTS)`;
+    } else {
+      typeGateReason = `Commercial podium & residential >10,000 m² unlocked (${withinTransitRadius ? `${nearestStationM} m to BTS` : 'road >=30 m'})`;
+    }
+  } else {
+    typeGateLabel = 'Zoning 10,000 m² Condo Gate';
+    typeGateClause = g.tier1RoadOrTransitPass?.clause ?? r.condoOver10000MinRoadWidthM.source.clause;
+    if (!passesRoadOrTransit(g.tier1RoadOrTransitPass)) {
+      typeGateAllowedGfaCapSqm = (g.tier1MaxGfaSqm ?? r.extraLargeGfaThresholdSqm.value) - 0.1;
+      typeGateReason = `Condo capped <10,000 m² without >=30 m road or <=500 m BTS`;
+    } else {
+      typeGateReason = `Condo >10,000 m² zoning gate cleared (${withinTransitRadius ? `${nearestStationM} m to BTS` : 'road >=30 m'})`;
+    }
+  }
+
+  // Extra-large (>=10,000 m2) ALSO requires MR33 Clause 2 (>=10m road & >=12m frontage)
   const over10000ZoningAllowed =
-    maxRoadWidthM >= r.condoOver10000MinRoadWidthM.value || withinTransitRadius;
-  // Extra-large (>=10,000 m2) ALSO triggers MR33 Clause 2 (>=10m road & >=12m frontage)
+    typeGateAllowedGfaCapSqm === null || typeGateAllowedGfaCapSqm >= r.extraLargeGfaThresholdSqm.value;
   const over10000BcaAllowed =
     maxQualifiedFrontageRoadWidthM >= r.highRiseUnder30000MinRoadWidthM.value;
   const over10000Allowed = over10000ZoningAllowed && over10000BcaAllowed;
 
   let maxAllowedGfaSqm = plotAreaSqm * effectiveFarCap;
-  if (!over10000Allowed) {
+  if (typeGateAllowedGfaCapSqm !== null) {
+    maxAllowedGfaSqm = Math.min(maxAllowedGfaSqm, typeGateAllowedGfaCapSqm);
+  }
+  if (!over10000BcaAllowed) {
     maxAllowedGfaSqm = Math.min(maxAllowedGfaSqm, r.extraLargeGfaThresholdSqm.value - 0.1);
-  } else if (!over30000Allowed) {
+  } else if (!over30000Allowed && maxAllowedGfaSqm > 30000) {
     maxAllowedGfaSqm = Math.min(maxAllowedGfaSqm, 30000);
   }
 
@@ -306,10 +388,10 @@ export function resolveRegulationContext(
     {
       ruleId: 'osrMinPercent',
       label: r.osrMinPercent.label,
-      clause: r.osrMinPercent.source.clause,
+      clause: `${r.osrMinPercent.source.clause} & ${buildingCfg.bcaMinOpenSpacePlotPercent.source.clause}`,
       document: r.osrMinPercent.source.document,
       status: r.osrMinPercent.status,
-      effectSummary: `Open space >= ${r.osrMinPercent.value}% of total GFA and >= 30% of plot area`,
+      effectSummary: `Open space >= ${r.osrMinPercent.value}% of total GFA and >= ${buildingCfg.bcaMinOpenSpacePlotPercent.value}% of plot area (${buildingCfg.label})`,
     },
     {
       ruleId: 'heightPlaneSlopeFactor',
@@ -330,18 +412,17 @@ export function resolveRegulationContext(
         : heightCapReason,
     },
     {
-      ruleId: 'condoOver10000MinRoadWidthM',
-      label: r.condoOver10000MinRoadWidthM.label,
-      clause: r.condoOver10000MinRoadWidthM.source.clause,
-      document: r.condoOver10000MinRoadWidthM.source.document,
-      status: r.condoOver10000MinRoadWidthM.status,
-      effectSummary: over10000Allowed
-        ? `Condo >10,000 m² permitted (${withinTransitRadius ? `within ${nearestStationM} m of BTS` : `road >= 30 m`})`
-        : `Condo GFA capped < 10,000 m² (requires road >= 30 m or <= 500 m from BTS, plus >= 10 m road under MR33)`,
+      ruleId: 'typeZoningGate',
+      label: typeGateLabel,
+      clause: typeGateClause,
+      document: pack.name,
+      status: typeGateStatus,
+      effectSummary: typeGateReason,
     },
   ];
 
   return {
+    buildingCfg,
     edges,
     roadEdges,
     maxRoadWidthM,
@@ -358,6 +439,11 @@ export function resolveRegulationContext(
     over30000Allowed,
     effectiveHeightCapM,
     heightCapReason,
+    typeGateAllowedGfaCapSqm,
+    typeGateLabel,
+    typeGateClause,
+    typeGateStatus,
+    typeGateReason,
     outsideZone,
     straddlingZone,
     appliedRules,

@@ -30,13 +30,36 @@ export interface BonusRule extends RuleEntry<number> {
   condition?: string;
 }
 
+export interface BuildingTypeGates {
+  tier1MaxGfaSqm?: number;
+  tier1RoadOrTransitPass?: { minRoadWidthM: number; transitRadiusM: number; clause: string; status: VerificationStatus };
+  tier2MaxGfaSqm?: number;
+  tier2RoadOrTransitPass?: { minRoadWidthM: number; transitRadiusM: number; clause: string; status: VerificationStatus };
+  commercialMidMaxGfaSqm?: number;
+  commercialMidRoadOrTransit?: { minRoadWidthM: number; transitRadiusM: number; clause: string; status: VerificationStatus };
+  maxRoomsWithoutGate?: number;
+  maxZoneAllowedGfaSqm?: number | null;
+  maxZoneClause?: string;
+}
+
 export interface BuildingTypeConfig {
   id: string;
   label: string;
   thaiLegalTerm: string;
+  allowedInZone: boolean;
   farApplies: boolean;
+  enclosedParkingCountsTowardFar: boolean;
   osrApplies: boolean;
+  bcaMinOpenSpacePlotPercent: RuleEntry<number>;
   floorToFloorMeters: RuleEntry<number>;
+  podiumFloorToFloorMeters: RuleEntry<number>;
+  parkingSqmPerSpace: RuleEntry<number>;
+  parkingPerRoomsThreshold?: RuleEntry<number>;
+  avgUnitOrKeySizeSqm?: RuleEntry<number>;
+  efficiencyRatio: RuleEntry<number>;
+  coreAreaRatio: RuleEntry<number>;
+  eligibleBonusIds?: string[];
+  gates: BuildingTypeGates;
 }
 
 export interface RulesPack {
