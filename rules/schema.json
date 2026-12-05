@@ -231,7 +231,8 @@
         "value": { "type": ["number", "boolean", "string", "null"] },
         "unit": { "type": "string", "minLength": 1 },
         "source": { "$ref": "#/$defs/ruleSource" },
-        "status": { "type": "string", "enum": ["verified", "unverified"] },
+        "status": { "type": "string", "enum": ["verified", "unverified", "assumption"] },
+        "matchTier": { "type": "string", "enum": ["strict", "lenient"] },
         "sourceFile": { "type": "string" },
         "thaiExcerpt": { "type": "string" },
         "notes": { "type": "string" }

@@ -19,6 +19,14 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FeatureCollection, LineString, Polygon } from 'geojson';
 import { verifyPackQuotes } from '../scripts/verify-quotes';
+import {
+  decodeShareStateToken,
+  encodeShareStateToken,
+  MAX_SHARE_TOKEN_LENGTH,
+} from '../src/utils/shareState';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import PrintSummaryModal from '../src/components/PrintSummaryModal';
 import plan2013Raw from '../rules/plan2013.json';
 import plan4thRaw from '../rules/plan4thDraft.json';
 import plan4thWestRaw from '../rules/plan4thDraftWest.json';
@@ -944,15 +952,15 @@ describe('Bangkok Zoning Geometry Engine', () => {
     assertEngineInvariants(dupVerticesRes);
   });
 
-  it('21. Phase 3/B: verifyPackQuotes validates text + values across 3 packs, warns on Tier-2, and fails when a verified value is mutated', () => {
+  it('21. Phase 3/B: verifyPackQuotes validates strict Tier-1 text, values, Thai-numeral quotes & clause refs, failing on all mutations', () => {
     const res = verifyPackQuotes(
       ['rules/plan2013.json', 'rules/plan4thDraft.json', 'rules/plan4thDraftWest.json'],
       path.resolve(process.cwd(), 'data-sources'),
       false
     );
-    expect(res.checkedVerified).toBe(141);
-    expect(res.tier1Passes).toBeGreaterThan(30);
-    expect(res.warnings.length).toBeGreaterThan(0);
+    expect(res.checkedVerified).toBe(144);
+    expect(res.tier1Passes).toBe(144);
+    expect(res.warnings).toHaveLength(0);
     expect(res.failures).toHaveLength(0);
 
     // Self-test 1: mutate a verified rule numeric value in memory -> must fail even with valid verbatim Thai quote
@@ -968,7 +976,37 @@ describe('Bangkok Zoning Geometry Engine', () => {
       if (fs.existsSync(tmpValFile)) fs.unlinkSync(tmpValFile);
     }
 
-    // Self-test 2: tamper excerpt and verify autoDowngrade flips it to unverified under --fix
+    // Self-test 2: mutate a Thai-numeral quote -> must fail text &/or value match
+    const tmpThaiNumFile = path.join(os.tmpdir(), `tampered-thainum-${Date.now()}.json`);
+    const sampleThaiNum = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
+    sampleThaiNum.rules.farBase.thaiExcerpt = sampleThaiNum.rules.farBase.thaiExcerpt.replace('๕', '๙');
+    fs.writeFileSync(tmpThaiNumFile, JSON.stringify(sampleThaiNum, null, 2), 'utf8');
+    try {
+      const tnFailRun = verifyPackQuotes([tmpThaiNumFile], path.resolve(process.cwd(), 'data-sources'), false);
+      expect(tnFailRun.failures.length).toBeGreaterThanOrEqual(1);
+      expect(tnFailRun.failures.some((f) => f.rulePath === 'rules.farBase')).toBe(true);
+    } finally {
+      if (fs.existsSync(tmpThaiNumFile)) fs.unlinkSync(tmpThaiNumFile);
+    }
+
+    // Self-test 3: mutate a clause reference -> must fail clause verification
+    const tmpClauseFile = path.join(os.tmpdir(), `tampered-clause-${Date.now()}.json`);
+    const sampleClause = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
+    sampleClause.rules.farBase.source.clause = 'ข้อ ๙๙';
+    fs.writeFileSync(tmpClauseFile, JSON.stringify(sampleClause, null, 2), 'utf8');
+    try {
+      const clFailRun = verifyPackQuotes([tmpClauseFile], path.resolve(process.cwd(), 'data-sources'), false);
+      expect(clFailRun.failures.length).toBeGreaterThanOrEqual(1);
+      expect(
+        clFailRun.failures.some(
+          (f) => f.rulePath === 'rules.farBase' && /Clause reference/i.test(f.reason)
+        )
+      ).toBe(true);
+    } finally {
+      if (fs.existsSync(tmpClauseFile)) fs.unlinkSync(tmpClauseFile);
+    }
+
+    // Self-test 4: tamper excerpt and verify autoDowngrade flips it to unverified under --fix
     const tmpFile = path.join(os.tmpdir(), `tampered-pack-${Date.now()}.json`);
     const sample = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
     sample.rules.farBase.thaiExcerpt = 'ข้อความปลอมที่ไม่มีอยู่ในกฎหมายจริง';
@@ -1025,9 +1063,21 @@ describe('Bangkok Zoning Geometry Engine', () => {
       if (p.widthSource === 'bma_dpw_official' || p.widthSource === 'bma_district_official') {
         expect(p.widthVerified).toBe(true);
         bmaOfficialCount++;
+      } else if (!p.widthVerified) {
+        expect(typeof p.uncertaintyM).toBe('number');
+        expect(p.uncertaintyM).toBeGreaterThan(0);
       }
     }
     expect(bmaOfficialCount).toBeGreaterThanOrEqual(100);
+
+    // Task D.4: Verify ground-truth BMA road calibration file exists & has valid MAE/p90 metrics
+    expect(fs.existsSync('public/data/road-calibration.json')).toBe(true);
+    const cal = JSON.parse(fs.readFileSync('public/data/road-calibration.json', 'utf8'));
+    expect(cal.groundTruthSegmentsCount).toBeGreaterThanOrEqual(100);
+    expect(Number.isFinite(cal.overall.maeM)).toBe(true);
+    expect(cal.overall.p90ErrorM).toBeGreaterThanOrEqual(cal.overall.maeM);
+    expect(Object.keys(cal.byMethod).length).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(cal.byHighwayClass).length).toBeGreaterThanOrEqual(3);
   });
 
   it('23. Phase 5: Estimated road width dependency flags & evaluateRoadWidthSensitivity gate flips', () => {
@@ -1275,5 +1325,188 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(officePkgCheck.pass).toBe(false);
     expect(officePkgCheck.reason).toMatch(/Exhausted all allowed strategies/i);
     expect(impossiblePkg.concepts[0]!.parkingStrategiesTried?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('26. Task C: Setback band whole_building vs per_wall consistent across rectangle, L-shape & corner plots', () => {
+    const rect20x30 = rectMeters(20, 30);
+    const lShape = polyMeters([
+      [0, 0],
+      [26, 0],
+      [26, 12],
+      [14, 12],
+      [14, 24],
+      [0, 24],
+    ]);
+    const corner22x26 = rectMeters(22, 26);
+
+    const rectEdges8m: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 8, confirmedWidth: true },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const lEdges8m: PlotEdgeInput[] = lShape.map((_, idx) =>
+      idx === 0 ? { index: idx, role: 'road', roadWidthM: 8, confirmedWidth: true } : { index: idx, role: 'neighbour', roadWidthM: 0 }
+    );
+    const cornerEdges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 8, confirmedWidth: true },
+      { index: 1, role: 'road', roadWidthM: 8, confirmedWidth: true },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+
+    for (const [label, ring, edges] of [
+      ['rect', rect20x30, rectEdges8m],
+      ['L-shape', lShape, lEdges8m],
+      ['corner', corner22x26, cornerEdges],
+    ] as const) {
+      const whole = evaluateFeasibility({
+        plotRingLngLat: ring,
+        edges,
+        buildingTypeId: 'condo',
+        rulesPack: plan2013,
+        activeBonusIds: [],
+        setbackBandMode: 'whole_building',
+      });
+      const perWall = evaluateFeasibility({
+        plotRingLngLat: ring,
+        edges,
+        buildingTypeId: 'condo',
+        rulesPack: plan2013,
+        activeBonusIds: [],
+        setbackBandMode: 'per_wall',
+      });
+      assertEngineInvariants(whole);
+      expect(perWall.valid, `${label} perWall valid`).toBe(true);
+      expect(whole.setbackBandMode).toBe('whole_building');
+      expect(perWall.setbackBandMode).toBe('per_wall');
+      expect(perWall.envelopeCappedGfaSqm).toBeGreaterThanOrEqual(whole.envelopeCappedGfaSqm - 0.1);
+      // Verify per-wall envelope + concept setback checklist stay consistent with per_wall mode
+      const sbPassPerWall = perWall.concepts
+        .filter((c) => c.available)
+        .every((c) => c.checklist.find((ck) => ck.id === 'setbacks')?.pass === true);
+      expect(sbPassPerWall, `${label} per-wall checklist setback consistency`).toBe(true);
+      expect(whole.setbackConflictDelta).toBeDefined();
+      expect(whole.setbackConflictDelta!.perWallMaxGfaSqm).toBeCloseTo(perWall.envelopeCappedGfaSqm, 0);
+    }
+  });
+
+  it('27. Task E: Assumptions overrides recompute live and crossing 60 m² flips BMA 2544 Clause 83(3) parking bracket', () => {
+    const plot40x50 = rectMeters(40, 50);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const nearBts = [toLngLat([ORIGIN_UTM[0] + 50, ORIGIN_UTM[1] + 50])];
+
+    const smallUnits = evaluateFeasibility({
+      plotRingLngLat: plot40x50,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearBts,
+      assumptionOverrides: { avgCondoUnitSizeSqm: 55 },
+    });
+    const largeUnits = evaluateFeasibility({
+      plotRingLngLat: plot40x50,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearBts,
+      assumptionOverrides: { avgCondoUnitSizeSqm: 65 },
+    });
+    const reqSmall = smallUnits.concepts.find((c) => c.id === 'B')!.parkingSpacesRequired;
+    const reqLarge = largeUnits.concepts.find((c) => c.id === 'B')!.parkingSpacesRequired;
+    expect(reqSmall).toBeGreaterThan(0);
+    expect(reqLarge).toBeGreaterThan(reqSmall);
+
+    const tallerFloor = evaluateFeasibility({
+      plotRingLngLat: plot40x50,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearBts,
+      assumptionOverrides: { floorToFloorMeters: 4.5, maxBasementParkingLevels: 2 },
+    });
+    expect(tallerFloor.concepts[0]!.slices[0]!.heightM).toBeCloseTo(4.5, 1);
+    expect(tallerFloor.concepts[0]!.basementLevelsCount).toBeLessThanOrEqual(2);
+  });
+
+  it('28. Task F: Shareable URL hash encodes/decodes full state and rejects invalid or oversized tokens gracefully', () => {
+    const plot = rectMeters(30, 40);
+    const token = encodeShareStateToken({
+      plotRingLngLat: plot,
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 12, confirmedWidth: true, osmEstimated: false },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'mixed_use',
+      packId: 'plan4thDraft',
+      activeBonusIds: ['tod_transit_500m'],
+      parkingStrategy: 'podium',
+      setbackBandMode: 'per_wall',
+      assumptionOverrides: { avgCondoUnitSizeSqm: 65, floorToFloorMeters: 3.4 },
+    });
+    // Plain alphanumeric/underscore single hash token (no =, &, ?, /)
+    expect(token).toMatch(/^bkk1_[A-Za-z0-9_-]+$/);
+
+    const decoded = decodeShareStateToken(`#${token}`);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.state.buildingTypeId).toBe('mixed_use');
+      expect(decoded.state.packId).toBe('plan4thDraft');
+      expect(decoded.state.activeBonusIds).toEqual(['tod_transit_500m']);
+      expect(decoded.state.parkingStrategy).toBe('podium');
+      expect(decoded.state.setbackBandMode).toBe('per_wall');
+      expect(decoded.state.edges[0]?.confirmedWidth).toBe(true);
+      expect(decoded.state.edges[0]?.roadWidthM).toBe(12);
+      expect(decoded.state.assumptionOverrides.avgCondoUnitSizeSqm).toBe(65);
+    }
+
+    const badQueryHash = decodeShareStateToken('#foo=bar&baz=1');
+    expect(badQueryHash.ok).toBe(false);
+    const badB64 = decodeShareStateToken('#bkk1_not_valid_json_!!!');
+    expect(badB64.ok).toBe(false);
+    const oversized = decodeShareStateToken(`#bkk1_${'A'.repeat(MAX_SHARE_TOKEN_LENGTH + 50)}`);
+    expect(oversized.ok).toBe(false);
+  });
+
+  it('29. Task F: PrintSummaryModal renders complete summary for all four building types', () => {
+    const plot = rectMeters(35, 45);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false, confirmedWidth: false },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    for (const bt of plan2013.buildingTypes) {
+      const res = evaluateFeasibility({
+        plotRingLngLat: plot,
+        edges,
+        buildingTypeId: bt.id,
+        rulesPack: plan2013,
+        activeBonusIds: [],
+      });
+      const html = renderToStaticMarkup(
+        createElement(PrintSummaryModal, {
+          result: res,
+          pack: plan2013,
+          buildingTypeLabel: bt.label,
+          selectedConcept: res.concepts[0] ?? null,
+          onClose: () => {},
+        })
+      );
+      expect(html).toContain('Bangkok Plot Feasibility Summary');
+      expect(html).toContain(bt.label);
+      expect(html).toContain('OpenStreetMap contributors');
+      expect(html).toContain('Key Unverified Legal Questions');
+    }
   });
 });

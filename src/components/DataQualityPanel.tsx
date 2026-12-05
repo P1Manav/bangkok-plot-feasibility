@@ -123,6 +123,28 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
           ))}
         </div>
       </div>
+
+      {meta?.roadCalibration && (
+        <div
+          style={{ borderTop: '1px solid var(--border)', paddingTop: 5 }}
+          data-testid="road-calibration-section"
+        >
+          <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+            Road Estimator Calibration ({meta.roadCalibration.groundTruthSegmentsCount} BMA Ground-Truth Segs)
+          </div>
+          <div className="mono" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 2 }}>
+            Overall MAE: {meta.roadCalibration.overall.maeM} m · p90 error: {meta.roadCalibration.overall.p90ErrorM} m
+          </div>
+          <div className="mono" style={{ fontSize: 9.5, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            {Object.entries(meta.roadCalibration.byMethod).map(([m, st]) => (
+              <div key={m} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>{m} (n={st.count})</span>
+                <span>MAE {st.maeM}m / p90 {st.p90ErrorM}m</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

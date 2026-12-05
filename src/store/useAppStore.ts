@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import type {
+  AssumptionOverrides,
   EdgeRole,
   FeasibilityInput,
   FeasibilityResult,
@@ -10,6 +11,7 @@ import type {
   PlotEdgeInput,
   RoadWidthSensitivityRow,
   RulesPack,
+  SetbackBandMode,
 } from '../engine';
 import plan2013Raw from '../../rules/plan2013.json';
 import plan4thRaw from '../../rules/plan4thDraft.json';
@@ -21,6 +23,7 @@ import {
   prefillEdgesFromOsm,
 } from '../utils/osmRoadPrefill';
 import { PLOT_PRESETS } from '../utils/presets';
+import { decodeShareStateToken, encodeShareStateToken } from '../utils/shareState';
 
 export type ActivePackId = 'plan2013' | 'plan4thDraft';
 
@@ -39,11 +42,26 @@ export interface OsmGoogleDisagreement {
   pctDiff: number;
 }
 
+export interface RoadCalibrationGroupStats {
+  count: number;
+  maeM: number;
+  p90ErrorM: number;
+}
+
+export interface RoadCalibrationMeta {
+  groundTruthSegmentsCount: number;
+  generatedFrom: string;
+  overall: RoadCalibrationGroupStats;
+  byMethod: Record<string, RoadCalibrationGroupStats>;
+  byHighwayClass: Record<string, RoadCalibrationGroupStats>;
+}
+
 export interface DataQualityMeta {
   google25dSnapshotDate: string;
   totalBuildings: number;
   osmVsGoogleDisagreementsOver30PctCount: number;
   osmVsGoogleDisagreements: OsmGoogleDisagreement[];
+  roadCalibration?: RoadCalibrationMeta;
 }
 
 export interface SiteContextData {
@@ -85,11 +103,17 @@ interface AppState {
   packId: ActivePackId;
   activeBonusIds: string[];
   parkingStrategy: ParkingStrategy;
+  setbackBandMode: SetbackBandMode;
+  assumptionOverrides: AssumptionOverrides;
   selectedConceptId: SelectedConceptId;
   inspectorTab: InspectorTab;
   ghostVisibility: GhostVisibility;
   sunAzimuthDeg: number;
   showDataQuality: boolean;
+  showAssumptionsPanel: boolean;
+  showPrintSummary: boolean;
+  shareDecodeWarning: string | null;
+  shareFeedback: string | null;
 
   computing: boolean;
   computeError: string | null;
@@ -98,23 +122,32 @@ interface AppState {
   sensitivityLoading: boolean;
 
   loadSiteData: () => Promise<void>;
+  initFromUrlHash: (rawHash: string) => boolean;
+  clearShareWarning: () => void;
+  generateShareUrl: () => Promise<string | null>;
   setTheme: (theme: 'light' | 'dark') => void;
   setDrawMode: (mode: DrawMode) => void;
   applyPreset: (presetId: string) => void;
   updatePlotFromDraw: (ring: LngLatRing, preserveEdgesIfSameCount?: boolean) => void;
   clearPlot: () => void;
   selectEdge: (index: number | null) => void;
-  updateEdge: (index: number, patch: Partial<Pick<PlotEdgeInput, 'role' | 'roadWidthM'>>) => void;
+  updateEdge: (index: number, patch: Partial<Pick<PlotEdgeInput, 'role' | 'roadWidthM' | 'confirmedWidth'>>) => void;
+  confirmEdgeWidth: (index: number) => void;
   markNearestEdgeAsRoad: () => void;
   setPackId: (packId: ActivePackId) => void;
   setBuildingTypeId: (id: string) => void;
   toggleBonus: (bonusId: string) => void;
   setParkingStrategy: (strategy: ParkingStrategy) => void;
+  setSetbackBandMode: (mode: SetbackBandMode) => void;
+  updateAssumptions: (patch: Partial<AssumptionOverrides>) => void;
+  resetAssumptions: () => void;
   setSelectedConceptId: (id: SelectedConceptId) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
   setSunAzimuthDeg: (deg: number) => void;
   toggleDataQuality: () => void;
+  toggleAssumptionsPanel: () => void;
+  togglePrintSummary: () => void;
   runEvaluate: () => void;
 }
 
@@ -129,6 +162,8 @@ function buildFeasibilityInput(state: AppState): FeasibilityInput {
     rulesPackWest: RULES_PACKS.plan4thDraftWest,
     activeBonusIds: state.activeBonusIds,
     parkingStrategy: state.parkingStrategy,
+    setbackBandMode: state.setbackBandMode,
+    assumptionOverrides: state.assumptionOverrides,
     stationsLngLat:
       state.siteData?.stations.features.map(
         (f) => f.geometry.coordinates as [number, number]
@@ -153,6 +188,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   packId: 'plan2013',
   activeBonusIds: [],
   parkingStrategy: 'basement',
+  setbackBandMode: 'whole_building',
+  assumptionOverrides: {},
   selectedConceptId: 'B',
   inspectorTab: 'checklist',
   ghostVisibility: {
@@ -166,12 +203,79 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   sunAzimuthDeg: 135,
   showDataQuality: false,
+  showAssumptionsPanel: false,
+  showPrintSummary: false,
+  shareDecodeWarning: null,
+  shareFeedback: null,
 
   computing: false,
   computeError: null,
   result: null,
   sensitivityRows: [],
   sensitivityLoading: false,
+
+  initFromUrlHash: (rawHash) => {
+    const trimmed = rawHash.trim();
+    if (!trimmed || trimmed === '#') return false;
+    const decoded = decodeShareStateToken(trimmed);
+    if (!decoded.ok) {
+      set({
+        shareDecodeWarning: decoded.error,
+        activePresetId: initialPreset.id,
+        plotRingLngLat: normalizePlotRingCcw(initialPreset.ring),
+        edges: initialPreset.edges,
+      });
+      return false;
+    }
+    const s = decoded.state;
+    set({
+      activePresetId: null,
+      drawMode: 'select',
+      plotRingLngLat: normalizePlotRingCcw(s.plotRingLngLat),
+      edges: s.edges,
+      buildingTypeId: s.buildingTypeId,
+      packId: s.packId,
+      activeBonusIds: s.activeBonusIds,
+      parkingStrategy: s.parkingStrategy,
+      setbackBandMode: s.setbackBandMode,
+      assumptionOverrides: s.assumptionOverrides,
+      shareDecodeWarning: null,
+      selectedEdgeIndex: null,
+    });
+    if (get().siteData) get().runEvaluate();
+    return true;
+  },
+
+  clearShareWarning: () => set({ shareDecodeWarning: null }),
+
+  generateShareUrl: async () => {
+    const st = get();
+    if (st.plotRingLngLat.length < 3) return null;
+    const token = encodeShareStateToken({
+      plotRingLngLat: st.plotRingLngLat,
+      edges: st.edges,
+      buildingTypeId: st.buildingTypeId,
+      packId: st.packId,
+      activeBonusIds: st.activeBonusIds,
+      parkingStrategy: st.parkingStrategy,
+      setbackBandMode: st.setbackBandMode,
+      assumptionOverrides: st.assumptionOverrides,
+    });
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', `#${token}`);
+      try {
+        await navigator.clipboard?.writeText(window.location.href);
+      } catch {
+        // Clipboard permission optional in headless browsers
+      }
+      set({ shareFeedback: 'Copied' });
+      setTimeout(() => {
+        if (get().shareFeedback === 'Copied') set({ shareFeedback: null });
+      }, 1800);
+      return window.location.href;
+    }
+    return `#${token}`;
+  },
 
   loadSiteData: async () => {
     set({ siteLoading: true, siteError: null });
@@ -293,17 +397,33 @@ export const useAppStore = create<AppState>((set, get) => ({
         role === 'road'
           ? Math.max(2, Math.min(60, patch.roadWidthM ?? (e.roadWidthM > 0 ? e.roadWidthM : 8)))
           : 0;
+      const confirmed =
+        patch.confirmedWidth !== undefined
+          ? patch.confirmedWidth
+          : patch.roadWidthM !== undefined
+            ? true
+            : e.confirmedWidth;
       return {
         ...e,
         role,
         roadWidthM,
-        osmEstimated: patch.roadWidthM !== undefined ? false : e.osmEstimated,
-        widthSource: patch.roadWidthM !== undefined ? 'user_survey' : e.widthSource,
-        widthSourceNote: patch.roadWidthM !== undefined ? 'Overridden by user in Edge Editor' : e.widthSourceNote,
+        confirmedWidth: confirmed,
+        osmEstimated: confirmed ? false : patch.roadWidthM !== undefined ? false : e.osmEstimated,
+        widthSource: confirmed ? 'user_confirmed' : e.widthSource,
+        widthSourceNote:
+          patch.roadWidthM !== undefined
+            ? 'Confirmed / overridden by user in Edge Editor'
+            : confirmed
+              ? 'Width confirmed by user in Edge Editor'
+              : e.widthSourceNote,
       };
     });
     set({ edges });
     get().runEvaluate();
+  },
+
+  confirmEdgeWidth: (index) => {
+    get().updateEdge(index, { confirmedWidth: true });
   },
 
   markNearestEdgeAsRoad: () => {
@@ -350,6 +470,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().runEvaluate();
   },
 
+  setSetbackBandMode: (setbackBandMode) => {
+    set({ setbackBandMode });
+    get().runEvaluate();
+  },
+
+  updateAssumptions: (patch) => {
+    set({ assumptionOverrides: { ...get().assumptionOverrides, ...patch } });
+    get().runEvaluate();
+  },
+
+  resetAssumptions: () => {
+    set({ assumptionOverrides: {} });
+    get().runEvaluate();
+  },
+
   setSelectedConceptId: (selectedConceptId) => set({ selectedConceptId }),
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
 
@@ -364,6 +499,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setSunAzimuthDeg: (deg) => set({ sunAzimuthDeg: ((deg % 360) + 360) % 360 }),
   toggleDataQuality: () => set({ showDataQuality: !get().showDataQuality }),
+  toggleAssumptionsPanel: () => set({ showAssumptionsPanel: !get().showAssumptionsPanel }),
+  togglePrintSummary: () => set({ showPrintSummary: !get().showPrintSummary }),
 
   runEvaluate: () => {
     const state = get();

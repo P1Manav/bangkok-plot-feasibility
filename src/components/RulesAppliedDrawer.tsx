@@ -1,4 +1,5 @@
 import type { ConstraintAttribution } from '../engine';
+import { formatStatusLabel, getStatusTooltip } from '../utils/statusFormat';
 
 interface Props {
   appliedRules: ConstraintAttribution[];
@@ -21,7 +22,12 @@ export default function RulesAppliedDrawer({ appliedRules }: Props) {
         <div key={`${ar.ruleId}-${idx}`} style={{ fontSize: 11 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
             <strong>{ar.label}</strong>
-            <span className={`badge ${ar.status}`}>{ar.status}</span>
+            <span
+              className={`badge ${ar.status}`}
+              title={getStatusTooltip(ar.status, ar.matchTier, ar.sourceNote)}
+            >
+              {formatStatusLabel(ar.status, ar.matchTier)}
+            </span>
           </div>
           <div style={{ color: 'var(--text-secondary)' }}>{ar.effectSummary}</div>
           <div className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>

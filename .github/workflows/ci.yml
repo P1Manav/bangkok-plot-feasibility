@@ -12,27 +12,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Check markdown docs for local file links or drive paths
-        run: |
-          python3 -c "
-          import glob, re, sys
-          bad = []
-          pat = re.compile(r'file:///|(?<![a-zA-Z])[A-Za-z]:[\\\\/]')
-          for fn in sorted(glob.glob('**/*.md', recursive=True)):
-              if 'node_modules' in fn: continue
-              for ln, line in enumerate(open(fn, encoding='utf-8'), 1):
-                  if pat.search(line):
-                      bad.append(f'{fn}:{ln}: {line.strip()}')
-          if bad:
-              print('\n'.join(bad))
-              sys.exit(1)
-          print('Markdown link hygiene check passed (0 local paths).')
-          "
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
       - run: npm ci
+      - name: Check tracked text files for local paths or usernames
+        run: npm run check:paths
       - run: npm run verify:quotes
       - run: npx tsc --noEmit
       - run: npm run build

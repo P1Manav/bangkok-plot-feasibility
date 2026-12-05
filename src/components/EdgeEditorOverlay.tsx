@@ -10,6 +10,8 @@ export function EdgeEditorOverlay() {
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectEdge = useAppStore((s) => s.selectEdge);
   const updateEdge = useAppStore((s) => s.updateEdge);
+  const confirmEdgeWidth = useAppStore((s) => s.confirmEdgeWidth);
+  const siteData = useAppStore((s) => s.siteData);
   const drawMode = useAppStore((s) => s.drawMode);
 
   if (drawMode === 'polygon') {
@@ -33,6 +35,13 @@ export function EdgeEditorOverlay() {
 
   const edge = result.edges.find((e) => e.index === selectedEdgeIndex);
   if (!edge) return null;
+
+  const calMeta = siteData?.qualityMeta?.roadCalibration;
+  const methodUnc =
+    calMeta?.byMethod?.[edge.widthSource ?? '']?.p90ErrorM ??
+    calMeta?.overall?.p90ErrorM ??
+    3.5;
+  const roundedUnc = Math.max(1.5, Math.ceil(methodUnc * 2) / 2);
 
   return (
     <div className="floating-card" data-testid="edge-editor-card">
@@ -58,19 +67,58 @@ export function EdgeEditorOverlay() {
         <div style={{ marginTop: 4 }}>
           <div style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span>{edge.roadName ? `Road: ${edge.roadName}` : 'Unmapped road edge'}</span>
-            {edge.role === 'road' && edge.osmEstimated !== false && (
+            {edge.role === 'road' && edge.confirmedWidth ? (
+              <span className="badge pass" data-testid="edge-confirmed-badge">
+                user-confirmed
+              </span>
+            ) : edge.role === 'road' && edge.osmEstimated === false ? (
+              <span className="badge verified" data-testid="edge-verified-badge">
+                verified (BMA)
+              </span>
+            ) : edge.role === 'road' ? (
               <span
                 className="badge warn"
-                title={edge.widthSourceNote ?? 'Width not explicitly surveyed/tagged in OSM'}
+                title={edge.widthSourceNote ?? 'Width not surveyed in BMA ROAD_BMA or OSM'}
                 data-testid="edge-estimated-badge"
               >
                 estimated · unverified
               </span>
-            )}
+            ) : null}
           </div>
-          {edge.role === 'road' && (edge.widthSourceNote || edge.osmEstimated !== false) && (
+
+          {edge.role === 'road' && edge.osmEstimated !== false && !edge.confirmedWidth && (
+            <div
+              style={{
+                marginTop: 4,
+                padding: '5px 7px',
+                borderRadius: 6,
+                background: 'var(--warn-bg)',
+                border: '1px solid var(--warn)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 10.5,
+              }}
+            >
+              <span data-testid="edge-width-source-note">
+                About <strong>{edge.roadWidthM.toFixed(1)} m</strong>, typically within ±{roundedUnc.toFixed(1)} m (calibrated BMA p90; not a guarantee).
+              </span>
+              <button
+                type="button"
+                className="btn primary"
+                style={{ fontSize: 10.5, padding: '2px 8px', flexShrink: 0 }}
+                onClick={() => confirmEdgeWidth(edge.index)}
+                data-testid="confirm-edge-width-btn"
+              >
+                Confirm width
+              </button>
+            </div>
+          )}
+
+          {edge.role === 'road' && (edge.confirmedWidth || edge.osmEstimated === false) && edge.widthSourceNote && (
             <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }} data-testid="edge-width-source-note">
-              {edge.widthSourceNote ?? 'Estimated road ROW width [unverified — verify against survey]'}
+              {edge.widthSourceNote}
             </div>
           )}
         </div>
@@ -100,7 +148,7 @@ export function EdgeEditorOverlay() {
       {edge.role === 'road' && (
         <div style={{ marginTop: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
-            <label htmlFor="edge-width-range">Road Width (ROW):</label>
+            <label htmlFor="edge-width-number">Road Width (ROW):</label>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               <input
                 id="edge-width-number"
@@ -111,7 +159,7 @@ export function EdgeEditorOverlay() {
                 value={edge.roadWidthM}
                 onChange={(e) => {
                   const val = Number.parseFloat(e.target.value);
-                  if (Number.isFinite(val)) updateEdge(edge.index, { roadWidthM: val });
+                  if (Number.isFinite(val)) updateEdge(edge.index, { roadWidthM: val, confirmedWidth: true });
                 }}
                 className="select-ctrl mono"
                 style={{ width: 62, padding: '2px 5px', textAlign: 'right' }}
@@ -128,8 +176,9 @@ export function EdgeEditorOverlay() {
             max={40}
             step={1}
             value={edge.roadWidthM}
-            onChange={(e) => updateEdge(edge.index, { roadWidthM: Number(e.target.value) })}
+            onChange={(e) => updateEdge(edge.index, { roadWidthM: Number(e.target.value), confirmedWidth: true })}
             style={{ width: '100%', marginTop: 4 }}
+            aria-label="Road width slider"
           />
 
           <div style={{ display: 'flex', gap: 4, marginTop: 5 }}>
@@ -139,7 +188,7 @@ export function EdgeEditorOverlay() {
                 type="button"
                 className={`btn ${Math.abs(edge.roadWidthM - w) < 0.1 ? 'primary' : ''}`}
                 style={{ flex: 1, justifyContent: 'center', padding: '3px 6px', fontSize: 11 }}
-                onClick={() => updateEdge(edge.index, { roadWidthM: w })}
+                onClick={() => updateEdge(edge.index, { roadWidthM: w, confirmedWidth: true })}
                 data-testid={`quick-width-${w}`}
               >
                 {w}m

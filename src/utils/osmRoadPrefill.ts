@@ -98,6 +98,7 @@ export function prefillEdgesFromOsm(
       const roadName = (bestRoad.properties?.['name'] as string | null) ?? undefined;
       const widthSource = String(bestRoad.properties?.['widthSource'] ?? 'class_default');
       const widthSourceNote = (bestRoad.properties?.['widthSourceNote'] as string | undefined) ?? undefined;
+      const uncertaintyM = Number(bestRoad.properties?.['uncertaintyM'] ?? 0);
       const osmEstimated =
         bestRoad.properties?.['widthVerified'] === true ? false : widthSource !== 'osm_width';
       edges.push({
@@ -107,7 +108,10 @@ export function prefillEdgesFromOsm(
         roadName,
         osmEstimated,
         widthSource,
-        widthSourceNote,
+        widthSourceNote:
+          uncertaintyM > 0 && osmEstimated
+            ? `About ${widthM} m, typically within ±${uncertaintyM} m (calibrated p90 error; not a guarantee)`
+            : widthSourceNote,
       });
     } else {
       edges.push({

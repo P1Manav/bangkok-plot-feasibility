@@ -6,6 +6,7 @@ import type {
   ParkingStrategy,
   ResolvedEdgeInfo,
   RulesPack,
+  SetbackBandMode,
   UtmPolygon,
   UtmRing,
 } from './types';
@@ -225,7 +226,8 @@ function verifyPerEdgeSetbacks(
   edges: ResolvedEdgeInfo[],
   maxHeightM: number,
   totalGfaSqm: number,
-  pack: RulesPack
+  pack: RulesPack,
+  setbackBandMode: SetbackBandMode = 'whole_building'
 ): {
   pass: boolean;
   minClearanceM: number;
@@ -249,7 +251,7 @@ function verifyPerEdgeSetbacks(
   const isHighRiseOrXL =
     maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4 ||
     totalGfaSqm >= r.extraLargeGfaThresholdSqm.value - 1e-4;
-  // Whole-building conservative height band (1.1)
+  // Whole-building conservative height band vs per-wall stepped band
   const governingBandH = isHighRiseOrXL
     ? r.highRiseHeightThresholdM.value
     : maxHeightM <= 9.0
@@ -263,17 +265,27 @@ function verifyPerEdgeSetbacks(
   let worstRequiredM = 0;
 
   for (const edge of edges) {
-    const reqSetback = isHighRiseOrXL
-      ? r.highRiseAllSidesSetbackM.value
-      : edge.role === 'road'
-        ? computeRoadSetbackForWidth(edge.roadWidthM, governingBandH, pack)
-        : computeNeighbourSetback(governingBandH, pack);
+    const reqForBand = (bandH: number) =>
+      isHighRiseOrXL
+        ? r.highRiseAllSidesSetbackM.value
+        : edge.role === 'road'
+          ? computeRoadSetbackForWidth(edge.roadWidthM, bandH, pack)
+          : computeNeighbourSetback(bandH, pack);
 
     let edgeMinDist = Infinity;
-    let prevPolysRef: UtmPolygon[] | null = null;
+    let edgeWorstMargin = Infinity;
+    let edgeWorstActual = 0;
+    let edgeWorstReq = reqForBand(governingBandH);
+
     for (const slice of slices) {
-      if (slice.polygonsUtm === prevPolysRef) continue;
-      prevPolysRef = slice.polygonsUtm;
+      const bandH =
+        setbackBandMode === 'per_wall' && !isHighRiseOrXL
+          ? slice.heightM <= 9.0 + 1e-4
+            ? 6.4
+            : 16.0
+          : governingBandH;
+      const sliceReq = reqForBand(bandH);
+      let sliceMin = Infinity;
       for (const poly of slice.polygonsUtm) {
         if (poly.length === 0) continue;
         const ring = poly[0];
@@ -284,18 +296,24 @@ function verifyPerEdgeSetbacks(
             edge.startUtm,
             edge.endUtm
           );
-          if (d < edgeMinDist) edgeMinDist = d;
+          if (d < sliceMin) sliceMin = d;
         }
+      }
+      if (sliceMin < edgeMinDist) edgeMinDist = sliceMin;
+      const m = sliceMin - sliceReq;
+      if (m < edgeWorstMargin) {
+        edgeWorstMargin = m;
+        edgeWorstActual = sliceMin;
+        edgeWorstReq = sliceReq;
       }
     }
 
     if (edgeMinDist < globalMinDist) globalMinDist = edgeMinDist;
-    const margin = edgeMinDist - reqSetback;
-    if (margin < worstMargin) {
-      worstMargin = margin;
+    if (edgeWorstMargin < worstMargin) {
+      worstMargin = edgeWorstMargin;
       worstEdgeIndex = edge.index;
-      worstActualM = edgeMinDist;
-      worstRequiredM = reqSetback;
+      worstActualM = edgeWorstActual;
+      worstRequiredM = edgeWorstReq;
     }
   }
 
@@ -461,7 +479,8 @@ export function buildChecklist(
   parkingSpacesProvided: number,
   parkingSpacesRequired: number,
   parkingStrategiesTried: string[] = [],
-  usedPodiumFallback = false
+  usedPodiumFallback = false,
+  setbackBandMode: SetbackBandMode = 'whole_building'
 ): {
   checklist: ChecklistItem[];
   overallPass: boolean;
@@ -509,7 +528,7 @@ export function buildChecklist(
     ctx.typeGateAllowedGfaCapSqm === null || totalGfaSqm <= ctx.typeGateAllowedGfaCapSqm + 0.5;
 
   // 1.2 Exact per-edge setback audit
-  const sbAudit = verifyPerEdgeSetbacks(slices, ctx.edges, maxHeightM, totalGfaSqm, pack);
+  const sbAudit = verifyPerEdgeSetbacks(slices, ctx.edges, maxHeightM, totalGfaSqm, pack, setbackBandMode);
 
   // 1.4 Independent polygon shoelace sum vs reported GFA & table sum (+ net/core sanity)
   const indPolySum = Math.round(
@@ -568,6 +587,7 @@ export function buildChecklist(
       ruleId: 'farBase',
       clause: r.farBase.source.clause,
       status: r.farBase.status,
+      matchTier: r.farBase.matchTier,
     },
     {
       id: 'osr',
@@ -584,6 +604,7 @@ export function buildChecklist(
       ruleId: 'osrMinPercent',
       clause: `${r.osrMinPercent.source.clause} & ${bt.bcaMinOpenSpacePlotPercent.source.clause}`,
       status: r.osrMinPercent.status,
+      matchTier: r.osrMinPercent.matchTier,
     },
     {
       id: 'height_plane',
@@ -598,6 +619,7 @@ export function buildChecklist(
       ruleId: 'heightPlaneSlopeFactor',
       clause: 'MR55 Cl. 44–46',
       status: r.heightPlaneSlopeFactor.status,
+      matchTier: r.heightPlaneSlopeFactor.matchTier,
     },
     {
       id: 'height_cap',
@@ -612,13 +634,19 @@ export function buildChecklist(
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2',
       status: 'verified',
+      matchTier: r.highRiseUnder30000MinRoadWidthM.matchTier,
     },
     {
       id: 'setbacks',
       label: 'Per-Edge Setback Clearance',
       pass: sbAudit.pass,
       actual: sbAudit.summary,
-      limit: isHighRise || isExtraLarge ? 'High-Rise / XL 6.0 m all sides' : 'Whole-building <23 m band',
+      limit:
+        isHighRise || isExtraLarge
+          ? 'High-Rise / XL 6.0 m all sides'
+          : setbackBandMode === 'per_wall'
+            ? 'Per-wall stepped <23 m band (BMA 2544)'
+            : 'Whole-building <23 m band (MR55 conservative)',
       reason: sbAudit.pass
         ? 'Every floor plate & edge clears its specific road/neighbour setback'
         : `Worst breach on ${sbAudit.summary}`,
@@ -628,6 +656,7 @@ export function buildChecklist(
       ruleId: isHighRise || isExtraLarge ? 'highRiseAllSidesSetbackM' : 'setbackBandGovernsByWholeBuilding',
       clause: isHighRise || isExtraLarge ? 'MR33 Cl. 4' : 'MR55 Cl. 41 & 50 / BMA 2544 Cl. 54',
       status: isHighRise || isExtraLarge ? 'verified' : r.setbackBandGovernsByWholeBuilding.status,
+      matchTier: isHighRise || isExtraLarge ? r.highRiseAllSidesSetbackM.matchTier : undefined,
     },
     {
       id: 'high_rise_road_gate',
@@ -653,6 +682,7 @@ export function buildChecklist(
       ruleId: 'highRiseUnder30000MinRoadWidthM',
       clause: 'MR33 Cl. 2',
       status: 'verified',
+      matchTier: r.highRiseUnder30000MinRoadWidthM.matchTier,
     },
     {
       id: 'type_zoning_gate',
@@ -670,6 +700,7 @@ export function buildChecklist(
       ruleId: 'typeZoningGate',
       clause: ctx.typeGateClause,
       status: ctx.typeGateStatus,
+      matchTier: ctx.typeGateStatus === 'verified' ? 'strict' : undefined,
     },
     {
       id: 'floor_reconcile',
@@ -692,7 +723,7 @@ export function buildChecklist(
       actual: `${parkingSpacesProvided} provided vs ${parkingSpacesRequired} req${usedPodiumFallback ? ' (basement + podium fallback)' : ` (${parkingStrategy})`}`,
       limit:
         parkingSpacesRequired > 0
-          ? `>= ${parkingSpacesRequired} spaces (${bt.id === 'office' ? '1/60 m² Office' : bt.id === 'hotel' ? 'max(1/10 keys, 1/120 m²)' : bt.id === 'mixed_use' ? '1/60 retail + 1/120 resi' : bt.avgUnitOrKeySizeSqm ? `1/120 m²; assumes ${avgUnitSize} m² unit` : `1/${bt.parkingSqmPerSpace.value} m²`})`
+          ? `>= ${parkingSpacesRequired} spaces (${bt.id === 'office' ? '1/60 m² Office' : bt.id === 'hotel' ? 'max(1/10 keys, 1/120 m²)' : bt.id === 'mixed_use' ? `1/60 retail + ${avgUnitSize >= (r.parkingUnitThresholdSqm?.value ?? 60) ? `1/unit (>=${avgUnitSize} m²)` : '1/120 resi'}` : avgUnitSize >= (r.parkingUnitThresholdSqm?.value ?? 60) ? `1/unit (assumes ${avgUnitSize} m² >= 60 m²)` : `1/120 m²; assumes ${avgUnitSize} m² unit`})`
           : 'Exempt (<1,000–2,000 m² threshold)',
       reason: parkingPass
         ? usedPodiumFallback
@@ -706,7 +737,8 @@ export function buildChecklist(
         : 'Plot pocket is too small across max allowed basement levels and podium floors; reduce GFA or merge adjacent lots.',
       ruleId: bt.parkingSqmPerSpace.id,
       clause: bt.parkingSqmPerSpace.source.clause,
-      status: bt.id === 'office' ? 'verified' : 'unverified',
+      status: bt.id === 'hotel' ? 'unverified' : bt.id === 'condo' || bt.id === 'mixed_use' ? 'assumption' : 'verified',
+      matchTier: bt.id === 'office' ? bt.parkingSqmPerSpace.matchTier : undefined,
     },
   ];
 
@@ -886,14 +918,17 @@ function evaluateConceptParking(
       }
       const commercialGfa = Math.max(0, podiumTotal - parkingFloorGfa);
       const resiGfa = Math.max(0, netActiveGfa - commercialGfa);
-      const avgUnit = bt.avgUnitOrKeySizeSqm?.value ?? 35;
-      const unitSpaces = avgUnit >= unitThreshold ? Math.ceil(resiGfa / avgUnit) : 0;
+      const avgUnit = bt.avgUnitOrKeySizeSqm?.value ?? r.assumedAvgCondoUnitSizeSqm?.value ?? 35;
+      const unitSpaces = avgUnit >= unitThreshold ? Math.ceil((resiGfa * (bt.efficiencyRatio?.value ?? 0.76)) / avgUnit) : 0;
       const byUseSum = Math.ceil(commercialGfa / 60) + Math.max(unitSpaces, Math.ceil(resiGfa / 120));
       return Math.max(byUseSum, byLargeRule);
     }
     // Condo default
     const avgUnitSize = bt.avgUnitOrKeySizeSqm?.value ?? r.assumedAvgCondoUnitSizeSqm?.value ?? 35;
-    const unitSpaces = avgUnitSize >= unitThreshold ? Math.ceil(netActiveGfa / avgUnitSize) : 0;
+    const unitSpaces =
+      avgUnitSize >= unitThreshold
+        ? Math.ceil((netActiveGfa * (bt.efficiencyRatio?.value ?? 0.78)) / avgUnitSize)
+        : 0;
     return Math.max(byLargeRule, unitSpaces);
   };
 
@@ -1102,7 +1137,8 @@ export function generateConceptDesigns(
   ctx: ResolvedRegulationContext,
   pack: RulesPack,
   floorToFloorM: number,
-  parkingStrategy: ParkingStrategy = 'basement'
+  parkingStrategy: ParkingStrategy = 'basement',
+  setbackBandMode: SetbackBandMode = 'whole_building'
 ): ConceptDesign[] {
   if (envelopeSlices.length === 0) {
     const emptyBase = {
@@ -1169,7 +1205,7 @@ export function generateConceptDesigns(
   const towerInsetFactor =
     bt.id === 'office' ? 0.08 : bt.id === 'hotel' ? 0.16 : bt.id === 'mixed_use' ? 0.14 : 0.12;
 
-  const avgUnitSqm = pack.rules.assumedAvgCondoUnitSizeSqm?.value ?? 35;
+  const avgUnitSqm = ctx.buildingCfg.avgUnitOrKeySizeSqm?.value ?? pack.rules.assumedAvgCondoUnitSizeSqm?.value ?? 35;
 
   const finalizeConcept = (
     id: 'A' | 'B' | 'C',
@@ -1211,7 +1247,8 @@ export function generateConceptDesigns(
       pkg.provided,
       pkg.required,
       pkg.strategiesTried,
-      pkg.usedPodiumFallback
+      pkg.usedPodiumFallback,
+      setbackBandMode
     );
     const hardGateReasons: string[] = [];
     if (enriched.slices.length === 0) {

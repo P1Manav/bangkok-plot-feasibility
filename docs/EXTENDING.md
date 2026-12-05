@@ -40,3 +40,20 @@ The engine is already data-driven across `condo`, `office`, `hotel`, and `mixed_
    - Set `bcaMinOpenSpacePlotPercent` (`10%` under `MR 33 Clause 6(2)`), `parkingSqmPerSpace` (`60 m²` or `20 m²` for department store under `BMA 2544 ข้อ 84(5)`), `floorToFloorMeters` (`4.2 m`), `eligibleBonusIds`, and `osrApplies: true`.
 2. **Wire type zoning gate** inside `resolveRegulationContext()` (`src/engine/rulesResolver.ts`) if the new type carries bespoke FAR/road scale thresholds.
 3. **Add per-floor use & test:** Tag `'Retail / Podium'` (or inherit fallback efficiency & floor-use mapping automatically) in `enrichConceptSlicesWithUses()` (`src/engine/concepts.ts`) and add an assertion in [engine.test.ts](../tests/engine.test.ts) or [drills.test.ts](../tests/drills.test.ts) — [HeaderBar.tsx](../src/components/HeaderBar.tsx) reads `buildingTypes` dynamically with zero extra UI wiring!
+
+---
+
+## Re-Running Site Context Enrichment (`scripts/enrich-site.ts`)
+
+All source files live in `data-sources/` with SHA-256 verification in [data-sources/MANIFEST.sha256](../data-sources/MANIFEST.sha256):
+
+```bash
+# Re-generate public/data/{site,roads,zone,road-calibration,data-quality-meta}.json
+npm run enrich:site
+
+# Re-fetch Overture Maps release 2026-11-18.0 for Phra Khanong via overturemaps CLI / DuckDB
+FETCH_OVERTURE=1 npm run enrich:site
+
+# Override specific source inputs cleanly via env vars
+OVERTURE_BUILDINGS_PATH=./custom-overture.json.gz BMA_ROADS_PATH=./custom-bma.geojson npm run enrich:site
+```

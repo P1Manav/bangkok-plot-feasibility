@@ -13,6 +13,10 @@ export function HeaderBar() {
   const setBuildingTypeId = useAppStore((s) => s.setBuildingTypeId);
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
+  const result = useAppStore((s) => s.result);
+  const generateShareUrl = useAppStore((s) => s.generateShareUrl);
+  const shareFeedback = useAppStore((s) => s.shareFeedback);
+  const togglePrintSummary = useAppStore((s) => s.togglePrintSummary);
 
   return (
     <header className="header-bar">
@@ -113,6 +117,30 @@ export function HeaderBar() {
             4th Draft (ย.10-5)
           </button>
         </div>
+
+        <button
+          type="button"
+          className="btn"
+          disabled={!result?.valid}
+          onClick={() => {
+            void generateShareUrl();
+          }}
+          data-testid="share-link-btn"
+          title="Encode plot, edges, assumptions & setback mode into URL hash"
+        >
+          {shareFeedback ?? 'Share'}
+        </button>
+
+        <button
+          type="button"
+          className="btn"
+          disabled={!result?.valid}
+          onClick={togglePrintSummary}
+          data-testid="print-summary-btn"
+          title="Open A4 printable Feasibility Summary"
+        >
+          Summary / Print
+        </button>
 
         <button
           type="button"

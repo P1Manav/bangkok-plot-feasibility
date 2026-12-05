@@ -5,6 +5,7 @@ import type {
   GhostStage,
   ResolvedEdgeInfo,
   RulesPack,
+  SetbackBandMode,
   SetbackRegime,
   UtmPolygon,
   UtmRing,
@@ -414,7 +415,8 @@ function evaluateRegimeEnvelope(
   pack: RulesPack,
   floorToFloorM: number,
   regime: SetbackRegime,
-  precomputedExemptions?: Map<number, PrecomputedHpExemptionSource[]>
+  precomputedExemptions?: Map<number, PrecomputedHpExemptionSource[]>,
+  setbackBandMode: SetbackBandMode = 'whole_building'
 ): RegimeEvalResult {
   const maxHardFloors = 60;
   const r = pack.rules;
@@ -434,13 +436,18 @@ function evaluateRegimeEnvelope(
       ? ctx.maxAllowedGfaSqm
       : Math.min(ctx.maxAllowedGfaSqm, r.extraLargeGfaThresholdSqm.value - 0.1);
 
-  const sbPolys = applySetbacksAtHeight(
+  const isSteppedPerWall = setbackBandMode === 'per_wall' && regime === 'mid_rise_23m';
+  const sbPolysMid = applySetbacksAtHeight(
     plotPoly,
     ctx.edges,
     setbackBandHeightM,
     useHighRiseAllSides,
     pack
   );
+  const sbPolysLow = isSteppedPerWall
+    ? applySetbacksAtHeight(plotPoly, ctx.edges, 6.4, false, pack)
+    : sbPolysMid;
+  const sbPolys = isSteppedPerWall ? sbPolysLow : sbPolysMid;
 
   if (sbPolys.length === 0 || polygonsAreaUtm(sbPolys) < 10) {
     return {
@@ -481,8 +488,11 @@ function evaluateRegimeEnvelope(
 
   const plotAreaCached = Math.round(polygonsAreaUtm(plotPoly) * 100) / 100;
   const plotLngLatCached = polygonsUtmToLngLat(plotPoly);
-  const sbAreaCached = Math.round(polygonsAreaUtm(sbPolys) * 100) / 100;
-  const sbLngLatCached = polygonsUtmToLngLat(sbPolys);
+  const sbLowAreaCached = Math.round(polygonsAreaUtm(sbPolysLow) * 100) / 100;
+  const sbLowLngLatCached = polygonsUtmToLngLat(sbPolysLow);
+  const sbMidAreaCached =
+    sbPolysMid === sbPolysLow ? sbLowAreaCached : Math.round(polygonsAreaUtm(sbPolysMid) * 100) / 100;
+  const sbMidLngLatCached = sbPolysMid === sbPolysLow ? sbLowLngLatCached : polygonsUtmToLngLat(sbPolysMid);
 
   const plotSlices: FloorSlice[] = [];
   const setbackSlices: FloorSlice[] = [];
@@ -498,10 +508,11 @@ function evaluateRegimeEnvelope(
   let cumFar = 0;
   let curH = 0;
 
-  let curHpPolys: UtmPolygon[] = sbPolys;
+  let curHpPolys: UtmPolygon[] = sbPolysLow;
+  let steppedAbove9m = false;
   let prevHpPolysRef: UtmPolygon[] | null = null;
-  let prevHpArea = sbAreaCached;
-  let prevHpLngLat = sbLngLatCached;
+  let prevHpArea = sbLowAreaCached;
+  let prevHpLngLat = sbLowLngLatCached;
 
   for (let fl = 1; fl <= referenceFloors; fl++) {
     const [minH, h] = getFloorBounds(fl, curH);
@@ -511,9 +522,21 @@ function evaluateRegimeEnvelope(
     cumPlot = pSlice.cumulativeAreaSqm;
     plotSlices.push(pSlice);
 
-    const sSlice = makeSliceCached(fl, minH, h, sbPolys, sbLngLatCached, sbAreaCached, cumSetback);
+    const useUpperStepSb = isSteppedPerWall && h > 9.0 + 1e-4;
+    const floorSbPolys = useUpperStepSb ? sbPolysMid : sbPolysLow;
+    const floorSbArea = useUpperStepSb ? sbMidAreaCached : sbLowAreaCached;
+    const floorSbLngLat = useUpperStepSb ? sbMidLngLatCached : sbLowLngLatCached;
+    if (floorSbPolys.length === 0 || floorSbArea < 10) break;
+
+    const sSlice = makeSliceCached(fl, minH, h, floorSbPolys, floorSbLngLat, floorSbArea, cumSetback);
     cumSetback = sSlice.cumulativeAreaSqm;
     setbackSlices.push(sSlice);
+
+    if (useUpperStepSb && !steppedAbove9m) {
+      steppedAbove9m = true;
+      curHpPolys = intersectUtm(curHpPolys, sbPolysMid);
+      if (curHpPolys.length === 0) break;
+    }
 
     const hpRes = applyHeightPlaneAtHeight(curHpPolys, ctx.edges, h, pack, precomputedExemptions);
     if (hpRes.cornerClauseApplied) cornerClauseUsed = true;
@@ -522,9 +545,12 @@ function evaluateRegimeEnvelope(
 
     let hpArea: number;
     let hpLngLat: FloorSlice['polygonsLngLat'];
-    if (hpRes.polys === sbPolys) {
-      hpArea = sbAreaCached;
-      hpLngLat = sbLngLatCached;
+    if (hpRes.polys === sbPolysLow) {
+      hpArea = sbLowAreaCached;
+      hpLngLat = sbLowLngLatCached;
+    } else if (hpRes.polys === sbPolysMid) {
+      hpArea = sbMidAreaCached;
+      hpLngLat = sbMidLngLatCached;
     } else if (hpRes.polys === prevHpPolysRef) {
       hpArea = prevHpArea;
       hpLngLat = prevHpLngLat;
@@ -607,7 +633,8 @@ export function computeEnvelopeAndGhostLayers(
   plotAreaSqm: number,
   ctx: ResolvedRegulationContext,
   pack: RulesPack,
-  floorToFloorM: number
+  floorToFloorM: number,
+  setbackBandMode: SetbackBandMode = 'whole_building'
 ): EnvelopeComputation {
   const plotPoly: UtmPolygon[] = [[outerRingUtm]];
   const candidates: RegimeEvalResult[] = [];
@@ -623,7 +650,8 @@ export function computeEnvelopeAndGhostLayers(
       pack,
       floorToFloorM,
       'high_rise_xl_6m',
-      precomputedExemptions
+      precomputedExemptions,
+      setbackBandMode
     );
     candidates.push(highRes);
   }
@@ -637,7 +665,8 @@ export function computeEnvelopeAndGhostLayers(
         pack,
         floorToFloorM,
         'mid_rise_23m',
-        precomputedExemptions
+        precomputedExemptions,
+        setbackBandMode
       )
     );
   }
@@ -653,7 +682,8 @@ export function computeEnvelopeAndGhostLayers(
         pack,
         floorToFloorM,
         'low_rise_9m',
-        precomputedExemptions
+        precomputedExemptions,
+        setbackBandMode
       )
     );
   }
@@ -680,7 +710,9 @@ export function computeEnvelopeAndGhostLayers(
     regime === 'high_rise_xl_6m'
       ? 'MR33 Clause 4: 6.0 m all-sides setback for >=23 m / >=10,000 m² building'
       : regime === 'mid_rise_23m'
-        ? 'MR55 Clauses 41 & 50 (whole-building conservative band): 3.0 m neighbour / road setbacks (<23 m)'
+        ? setbackBandMode === 'per_wall'
+          ? 'BMA 2544 Clause 54 (per-wall stepped reading): 2.0 m <=9 m floors stepping to 3.0 m >9 m (<23 m)'
+          : 'MR55 Clauses 41 & 50 (whole-building conservative band): 3.0 m neighbour / road setbacks (<23 m)'
         : 'MR55 Clauses 41 & 50 (<=9 m low-rise band): 2.0 m neighbour / low-rise road setbacks';
 
   const plotConstraint: ConstraintAttribution = {

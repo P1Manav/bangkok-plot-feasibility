@@ -1,10 +1,12 @@
 import type { Feature, Polygon } from 'geojson';
 
-export type VerificationStatus = 'verified' | 'unverified';
+export type VerificationStatus = 'verified' | 'unverified' | 'assumption';
+export type QuoteMatchTier = 'strict' | 'lenient';
 export type EdgeRole = 'road' | 'neighbour';
 export type GhostStage = 'plot' | 'setbacks' | 'height_plane' | 'caps' | 'far_mass';
 export type ParkingStrategy = 'basement' | 'podium';
 export type SetbackRegime = 'low_rise_9m' | 'mid_rise_23m' | 'high_rise_xl_6m';
+export type SetbackBandMode = 'whole_building' | 'per_wall';
 
 export interface RuleSource {
   document: string;
@@ -19,6 +21,7 @@ export interface RuleEntry<T = number | boolean | string | null> {
   unit: string;
   source: RuleSource;
   status: VerificationStatus;
+  matchTier?: QuoteMatchTier;
   thaiExcerpt?: string;
   notes?: string;
 }
@@ -134,6 +137,7 @@ export interface PlotEdgeInput {
   roadWidthM: number;
   roadName?: string;
   osmEstimated?: boolean;
+  confirmedWidth?: boolean;
   widthSource?: string;
   widthSourceNote?: string;
 }
@@ -151,6 +155,14 @@ export interface ResolvedEdgeInfo extends PlotEdgeInput {
   setbackHighRiseM: number;
 }
 
+export interface AssumptionOverrides {
+  avgCondoUnitSizeSqm?: number;
+  floorToFloorMeters?: number;
+  podiumFloorToFloorMeters?: number;
+  parkingSpaceAreaAllowanceSqm?: number;
+  maxBasementParkingLevels?: number;
+}
+
 export interface FeasibilityInput {
   plotRingLngLat: [number, number][];
   edges?: PlotEdgeInput[];
@@ -159,6 +171,8 @@ export interface FeasibilityInput {
   rulesPackWest?: RulesPack;
   activeBonusIds: string[];
   parkingStrategy?: ParkingStrategy;
+  setbackBandMode?: SetbackBandMode;
+  assumptionOverrides?: AssumptionOverrides;
   stationsLngLat?: [number, number][];
   zoneFeatures?: Feature<Polygon>[];
 }
@@ -169,6 +183,9 @@ export interface ConstraintAttribution {
   clause: string;
   document: string;
   status: VerificationStatus;
+  matchTier?: QuoteMatchTier;
+  sourceNote?: string;
+  valueSummary?: string;
   effectSummary: string;
 }
 
@@ -204,6 +221,7 @@ export interface ChecklistItem {
   ruleId: string;
   clause: string;
   status: VerificationStatus;
+  matchTier?: QuoteMatchTier;
 }
 
 export interface ConceptDesign {
@@ -287,6 +305,24 @@ export interface FeasibilityResult {
   highRiseAllowed: boolean;
   over10000Allowed: boolean;
   setbackRegimeUsed: SetbackRegime;
+  setbackBandMode: SetbackBandMode;
+  setbackConflictDelta?: {
+    wholeMaxGfaSqm: number;
+    perWallMaxGfaSqm: number;
+    gfaDeltaSqm: number;
+    wholeMaxHeightM: number;
+    perWallMaxHeightM: number;
+    heightDeltaM: number;
+  };
+  bindingRoadConfidence: 'verified_bma' | 'user_confirmed' | 'estimated' | 'none';
+  keyAssumptions: Array<{
+    ruleId: string;
+    label: string;
+    valueSummary: string;
+    status: VerificationStatus;
+    clause: string;
+    sourceNote: string;
+  }>;
   ghostLayers: Record<GhostStage, GhostLayerData>;
   allowedEnvelopeSlices: FloorSlice[];
   envelopeMaxHeightM: number;

@@ -9,8 +9,8 @@
 3. **Pure TypeScript Geometry Core (`src/engine/`) with `clipper2-ts` + `proj4` (EPSG:32647)**
    - *Reason:* Running `clipper2-ts` in UTM 47N metres avoids WebMercator latitude distortion (`~3%` at `13.7°N`) and WASM init stalls; precomputed edge-pair bounds + rule-value-fingerprinted LRU caching yield `6.47 ms` median / `24.50 ms` p95 (`33.97 ms` max, median-of-3 on `12th Gen i7-12700`) across `320` random star plots.
 
-4. **Conservative Whole-Building Setback Band & Euclidean Capsule Subtraction**
-   - *Reason:* Both `envelope.ts` and the checklist apply the whole-building height band uniformly (`unverified` badged under `MR 55 ข้อ 50`), subtracting rounded segment capsules per edge so concave L-shapes and courtyards hold clearance around reflex corners.
+4. **Transparent Setback Conflict (`whole_building` Default vs Live `per_wall` Toggle) & Capsule Subtraction**
+   - *Reason:* Default applies the conservative whole-building height band (`unverified`, `MR 55 ข้อ 50`) while a live `Setback: Whole bldg / Per wall` UI toggle models `BMA 2544 ข้อ 54` stepped setbacks cleanly in both `envelope.ts` and `concepts.ts` and displays exact GFA/height delta; subtracting rounded segment capsules ensures concave plots hold corner clearance.
 
 5. **2x Height Plane + Strict MR 55 Clauses 45/46 Adjacent Corner & Opposing Flanking Exemptions**
    - *Reason:* Each slice at `h` subtracts `max(0, h/2 - w)` inward half-space + Euclidean capsule; Clause 46 measures `60 m` strictly along the narrower road from a shared corner vertex, and Clause 45 restricts opposing-road flanking relief (`<= 60 m`) without chain-exemptions.
@@ -21,5 +21,5 @@
 7. **Exact Shoelace Reconciliation + Per-Floor Use Tagging**
    - *Reason:* Binary-search inward offsetting trims top slabs and assigns `Parking`, `Retail / Podium`, `Office`, `Hotel`, or `Residential` uses so polygon areas, table sums, Net/Core breakdowns, units/keys, and reported GFA reconcile identically.
 
-8. **Code-Split Client-Side 3D Workbench, BMA GIS + Google 2.5D + Overture + OSM Context Pipeline & Sensitivity UI**
-   - *Reason:* Lazy-loaded MapLibre (`1,054 kB`, justified with `chunkSizeWarningLimit: 1100`), lazy secondary panels (`DataQualityPanel`, `RoadSensitivityTable`, `RulesAppliedDrawer`, `RulesPackTab`), and Rollup `manualChunks` shrink the main entry to ~`46 kB` (~`14 kB` gzip). Enriched `8,336` buildings (`2023-06-30` Google 2.5D Temporal `CC BY 4.0` + OSM `>30%` cross-check) and `1,525` roads (`104` verified via official BMA `ROAD_BMA` GIS + OSM `width`; `1,421` sub-sois badged estimated), strict Thai numeric + two-tier `verify:quotes` across `141` rules (including `MR 55 ข้อ 22` & `BMA 2544 ข้อ 86(1)`), and multi-level basement + podium fallback parking (`maxBasementParkingLevels`, `unverified`) keep results accurate and honest.
+8. **Code-Split 3D Workbench, Reproducible BMA+Overture+Google2.5D Calibration, Three-Tier Statuses, Share Token & A4 Summary**
+   - *Reason:* Lazy-loaded MapLibre (`1,054 kB`, `chunkSizeWarningLimit: 1100`), lazy panels (`DataQualityPanel`, `AssumptionsPanel`, `PrintSummaryModal`, `RoadSensitivityTable`, `RulesPackTab`), and `#bkk1_<base64url>` hash sharing keep the main entry to ~`61 kB` (~`18 kB` gzip). `enrich:site` reads committed SHA-256 `data-sources/overture_buildings_phra_khanong.json.gz` (with env/DuckDB/CLI fallback), matches `114` BMA `ROAD_BMA` ground-truth segments (`MAE 6.43 m` calibration), `verify:quotes` enforces lossless ASA glyph Tier-1 strict matching (`144` verified rules checked, `0` failures: `144` strict matches, `0` lenient matches), and three clear status tiers (`verified`, `unverified`, `assumption`) keep statutory vs engineering decisions transparent.

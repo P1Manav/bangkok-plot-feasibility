@@ -1,0 +1,58 @@
+{
+  "groundTruthSegmentsCount": 114,
+  "generatedFrom": "bma_dpw_official + bma_district_official",
+  "overall": {
+    "count": 114,
+    "maeM": 6.43,
+    "p90ErrorM": 18
+  },
+  "byMethod": {
+    "corridor_buildings_measured": {
+      "count": 66,
+      "maeM": 6.35,
+      "p90ErrorM": 14
+    },
+    "corridor_same_street": {
+      "count": 5,
+      "maeM": 11.2,
+      "p90ErrorM": 20
+    },
+    "named_corridor_override": {
+      "count": 35,
+      "maeM": 7,
+      "p90ErrorM": 18
+    },
+    "class_default": {
+      "count": 112,
+      "maeM": 3.14,
+      "p90ErrorM": 13
+    },
+    "corridor_onesided_estimated": {
+      "count": 2,
+      "maeM": 6.5,
+      "p90ErrorM": 7
+    }
+  },
+  "byHighwayClass": {
+    "residential": {
+      "count": 75,
+      "maeM": 7.24,
+      "p90ErrorM": 18
+    },
+    "tertiary": {
+      "count": 19,
+      "maeM": 8.32,
+      "p90ErrorM": 18.5
+    },
+    "primary_link": {
+      "count": 2,
+      "maeM": 7.05,
+      "p90ErrorM": 14.1
+    },
+    "primary": {
+      "count": 18,
+      "maeM": 1,
+      "p90ErrorM": 1
+    }
+  }
+}

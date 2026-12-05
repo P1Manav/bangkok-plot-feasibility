@@ -1,6 +1,8 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
+import { formatStatusLabel, getStatusTooltip } from '../utils/statusFormat';
 
+const AssumptionsPanel = lazy(() => import('./AssumptionsPanel'));
 const DataQualityPanel = lazy(() => import('./DataQualityPanel'));
 const RoadSensitivityTable = lazy(() => import('./RoadSensitivityTable'));
 const RulesAppliedDrawer = lazy(() => import('./RulesAppliedDrawer'));
@@ -22,6 +24,14 @@ export function InspectorPanel() {
   const toggleBonus = useAppStore((s) => s.toggleBonus);
   const parkingStrategy = useAppStore((s) => s.parkingStrategy);
   const setParkingStrategy = useAppStore((s) => s.setParkingStrategy);
+  const setbackBandMode = useAppStore((s) => s.setbackBandMode);
+  const setSetbackBandMode = useAppStore((s) => s.setSetbackBandMode);
+  const assumptionOverrides = useAppStore((s) => s.assumptionOverrides);
+  const updateAssumptions = useAppStore((s) => s.updateAssumptions);
+  const resetAssumptions = useAppStore((s) => s.resetAssumptions);
+  const showAssumptionsPanel = useAppStore((s) => s.showAssumptionsPanel);
+  const toggleAssumptionsPanel = useAppStore((s) => s.toggleAssumptionsPanel);
+  const confirmEdgeWidth = useAppStore((s) => s.confirmEdgeWidth);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const setSelectedConceptId = useAppStore((s) => s.setSelectedConceptId);
   const inspectorTab = useAppStore((s) => s.inspectorTab);
@@ -165,13 +175,26 @@ export function InspectorPanel() {
   const ruleStatusCounts = useMemo(() => {
     const items = [...allRulesEntries, ...pack.bonuses];
     let verified = 0;
+    let lenient = 0;
     let unverified = 0;
+    let assumption = 0;
     for (const item of items) {
-      if (item.status === 'verified') verified++;
-      else unverified++;
+      if (item.status === 'verified') {
+        verified++;
+        if (item.matchTier === 'lenient') lenient++;
+      } else if (item.status === 'assumption') {
+        assumption++;
+      } else {
+        unverified++;
+      }
     }
-    return { verified, unverified, total: items.length };
+    return { verified, lenient, unverified, assumption, total: items.length };
   }, [allRulesEntries, pack.bonuses]);
+
+  const activeBtCfg = useMemo(
+    () => pack.buildingTypes.find((b) => b.id === buildingTypeId) ?? pack.buildingTypes[0],
+    [pack, buildingTypeId]
+  );
 
   // DataQualityPanel is lazy-loaded when toggled to keep initial main entry chunk < 500 kB.
 
@@ -226,7 +249,17 @@ export function InspectorPanel() {
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ fontSize: 10.5, padding: '3px 7px' }}
+              onClick={toggleAssumptionsPanel}
+              aria-expanded={showAssumptionsPanel}
+              data-testid="assumptions-toggle-btn"
+            >
+              Assumptions
+            </button>
             <button
               type="button"
               className="btn"
@@ -244,6 +277,45 @@ export function InspectorPanel() {
             )}
           </div>
         </div>
+
+        {result?.valid && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span
+              data-testid="road-confidence-badge"
+              className={`badge ${
+                result.bindingRoadConfidence === 'verified_bma'
+                  ? 'verified'
+                  : result.bindingRoadConfidence === 'user_confirmed'
+                    ? 'pass'
+                    : result.bindingRoadConfidence === 'estimated'
+                      ? 'warn'
+                      : 'fail'
+              }`}
+              title="Confidence of the binding public road ROW width driving access gates and height plane"
+            >
+              Road width:{' '}
+              {result.bindingRoadConfidence === 'verified_bma'
+                ? 'verified (BMA)'
+                : result.bindingRoadConfidence === 'user_confirmed'
+                  ? 'user-confirmed'
+                  : result.bindingRoadConfidence === 'estimated'
+                    ? 'estimated - result depends on it'
+                    : 'no road selected'}
+            </span>
+          </div>
+        )}
+
+        {showAssumptionsPanel && activeBtCfg && (
+          <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading Assumptions...</div>}>
+            <AssumptionsPanel
+              pack={pack}
+              buildingCfg={activeBtCfg}
+              overrides={assumptionOverrides}
+              onChange={updateAssumptions}
+              onReset={resetAssumptions}
+            />
+          </Suspense>
+        )}
 
         {showDataQuality && siteData && (
           <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading Data Quality...</div>}>
@@ -360,6 +432,76 @@ export function InspectorPanel() {
                 <div className="kpi-sub">
                   {result.withinTransitRadius ? '<= 500 m (TOD/10k OK)' : '> 500 m'}
                 </div>
+              </div>
+            </div>
+
+            {/* Key Assumptions & Unsettled Setback Conflict Strip (Tasks C.1 & C.2) */}
+            <div
+              data-testid="key-assumptions-strip"
+              style={{
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-muted)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                  Key Assumptions & Legal Conflicts
+                </span>
+                <div className="seg-group" role="radiogroup" aria-label="Setback band mode">
+                  <button
+                    type="button"
+                    className={`seg-btn ${setbackBandMode === 'whole_building' ? 'active' : ''}`}
+                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    onClick={() => setSetbackBandMode('whole_building')}
+                    data-testid="setback-whole-building"
+                    title="Conservative MR 55 Cl. 50 reading: building height band governs all floors"
+                  >
+                    Setback: Whole bldg
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${setbackBandMode === 'per_wall' ? 'active' : ''}`}
+                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    onClick={() => setSetbackBandMode('per_wall')}
+                    data-testid="setback-per-wall"
+                    title="Stepped BMA 2544 Cl. 54 reading: 2 m <=9 m floors, 3 m >9 m"
+                  >
+                    Per wall
+                  </button>
+                </div>
+              </div>
+
+              {result.setbackConflictDelta && (
+                <div
+                  className="mono"
+                  style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}
+                  data-testid="setback-conflict-delta"
+                >
+                  {result.setbackConflictDelta.gfaDeltaSqm === 0 &&
+                  result.setbackConflictDelta.heightDeltaM === 0
+                    ? `Whole vs Per-wall delta: 0 m² / 0.0 m (${result.setbackRegimeUsed === 'high_rise_xl_6m' ? 'MR33 6 m all-sides governs >=23 m' : 'identical footprint'})`
+                    : `Per-wall vs Whole delta: ${result.setbackConflictDelta.gfaDeltaSqm >= 0 ? '+' : ''}${Math.round(result.setbackConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · ${result.setbackConflictDelta.heightDeltaM >= 0 ? '+' : ''}${result.setbackConflictDelta.heightDeltaM.toFixed(1)} m ht`}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5 }}>
+                {result.keyAssumptions.map((ka) => (
+                  <div
+                    key={ka.ruleId}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
+                    title={ka.sourceNote}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <strong>{ka.label}:</strong> {ka.valueSummary} ({ka.clause})
+                    </span>
+                    <span className={`badge ${ka.status}`}>{ka.status}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -681,7 +823,12 @@ export function InspectorPanel() {
                                 est. road
                               </span>
                             )}
-                            <span className={`badge ${item.status}`}>{item.status}</span>
+                            <span
+                              className={`badge ${item.status}`}
+                              title={getStatusTooltip(item.status, item.matchTier)}
+                            >
+                              {formatStatusLabel(item.status, item.matchTier)}
+                            </span>
                             <span className={`badge ${item.pass ? 'pass' : 'fail'}`}>
                               {item.pass ? 'PASS' : 'FAIL'}
                             </span>
@@ -811,20 +958,36 @@ export function InspectorPanel() {
                             </div>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          className="btn"
-                          style={{ fontSize: 11, padding: '3px 7px' }}
-                          data-testid={`edge-toggle-${e.index}`}
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            updateEdge(e.index, {
-                              role: e.role === 'road' ? 'neighbour' : 'road',
-                            });
-                          }}
-                        >
-                          Toggle
-                        </button>
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                          {e.role === 'road' && e.osmEstimated !== false && !e.confirmedWidth && (
+                            <button
+                              type="button"
+                              className="btn primary"
+                              style={{ fontSize: 10.5, padding: '2px 7px' }}
+                              data-testid={`edges-tab-confirm-${e.index}`}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                confirmEdgeWidth(e.index);
+                              }}
+                            >
+                              Confirm
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ fontSize: 11, padding: '3px 7px' }}
+                            data-testid={`edge-toggle-${e.index}`}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              updateEdge(e.index, {
+                                role: e.role === 'road' ? 'neighbour' : 'road',
+                              });
+                            }}
+                          >
+                            Toggle
+                          </button>
+                        </div>
                       </div>
                       {selectedEdgeIndex === e.index && e.role === 'road' && (
                         <div style={{ padding: '0 6px 6px' }}>
@@ -873,9 +1036,13 @@ export function InspectorPanel() {
             Rule Provenance ({pack.zone.code})
           </span>
           <span className="mono">
-            <strong style={{ color: 'var(--pass)' }}>{ruleStatusCounts.verified} verified</strong>
+            <strong style={{ color: 'var(--pass)' }}>
+              {ruleStatusCounts.verified} verified ({ruleStatusCounts.verified - ruleStatusCounts.lenient} strict, {ruleStatusCounts.lenient} lenient)
+            </strong>
             {' · '}
             <strong style={{ color: 'var(--warn)' }}>{ruleStatusCounts.unverified} unverified</strong>
+            {' · '}
+            <strong style={{ color: 'var(--assumption)' }}>{ruleStatusCounts.assumption} assumption</strong>
           </span>
         </div>
         <div
@@ -895,7 +1062,7 @@ export function InspectorPanel() {
           >
             OpenStreetMap contributors
           </a>{' '}
-          (ODbL) · Overture Maps Foundation (ODbL) · Google Open Buildings 2.5D Temporal (2023-06-30, CC BY 4.0) · OpenFreeMap © OpenMapTiles
+          (ODbL) · Overture Maps Foundation (ODbL / CDLA-Permissive-2.0) · Google Open Buildings 2.5D Temporal (2023-06-30, CC BY 4.0) · BMA ROAD_BMA · OpenFreeMap © OpenMapTiles
         </div>
       </div>
     </aside>

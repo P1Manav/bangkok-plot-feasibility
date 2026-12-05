@@ -11,15 +11,16 @@ Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a li
 
 ## Features & Regulatory Scope
 
-- **Regulatory Provenance Everywhere:** Every rule in [rules/plan2013.json](rules/plan2013.json), [rules/plan4thDraft.json](rules/plan4thDraft.json), and [rules/plan4thDraftWest.json](rules/plan4thDraftWest.json) validates against [rules/schema.json](rules/schema.json) with `value`, `unit`, `source` (document, clause, URL/page), and `"verified" | "unverified"` status badges surfaced in the UI.
+- **Regulatory Provenance Everywhere:** Every rule in [rules/plan2013.json](rules/plan2013.json), [rules/plan4thDraft.json](rules/plan4thDraft.json), and [rules/plan4thDraftWest.json](rules/plan4thDraftWest.json) validates against [rules/schema.json](rules/schema.json) with a three-tier status model (**`"verified"`**, **`"unverified"`**, **`"assumption"`**), `matchTier` (`strict | lenient`), interactive **Assumptions** overrides, a prominent **Key Assumptions** strip, and a live **`Setback: Whole bldg / Per wall`** conflict toggle showing GFA and height deltas. (`144 verified rules checked, 0 failures: 144 strict matches, 0 lenient matches`).
+- **Shareable URL & Printable A4 Summary:** Encodes plot geometry, edges, confirmed widths, pack, bonuses, parking strategy, setback-band mode, and assumptions into a versioned `#bkk1_<token>` URL hash (`src/utils/shareState.ts`), plus an A4 printable **Feasibility Summary** view.
 - **Exact Metric Envelope Engine (`src/engine/`):**
   - Reprojects WGS84 plot rings to **EPSG:32647 (UTM Zone 47N metres)** via `proj4`, validates/repairs self-intersections, auto-detects **East (`ย.10-5`) vs West (`ย.9-26`)** sub-zone centroids under the 4th Draft, and cleanly disables evaluation outside mapped boundaries.
   - Evaluates **2013 (`ย.7-21`)** vs **Draft 4 (`ย.10-5` / `ย.9-26`)** across FAR (`5.0` vs `5.5` / `5.0`), OSR against **Total Floor Area** (`6.0%` vs `7.5%` / `8.0%`), type-specific BCA plot open-space floors (`30%` Condo/Mixed-Use vs `10%` Office/Hotel under `MR 33 ข้อ 6(1)–(2)`), and FAR bonuses (`+20%` cap in 2013; `+20%` TOD within `500 m` BTS + `+25%` combined cap in Draft 4).
   - Applies road-width and type zoning gates (`< 10 m` caps `< 23 m` & `< 10,000 m²`; `>= 10 m` unlocks `<= 30,000 m²`; `>= 18 m` unlocks `> 30,000 m²`; Condo `> 10,000 m²` `>= 30 m` road or `<= 500 m` BTS; Office `1,000 / 10,000 m²` in 2013 `ย.7` vs unlocked in Draft 4 `ย.10`; Hotel `<= 50` rooms gate). Unmarked plots stay `'neighbour'` (`0` road edges) with a visible `< 23 m` cap warning instead of inventing a road.
-  - Subtracts Euclidean segment capsules using the conservative whole-building setback band (`unverified`, `MR 55 ข้อ 41/50` vs `MR 33 ข้อ 4` `6.0 m` all-sides) and enforces `2x` opposite-roadway height planes (`MR 55 ข้อ 44`) with strict corner (`[0..60 m]` along narrower road) and opposing-flanking exemptions (`MR 55 ข้อ 45/46`).
+  - Subtracts Euclidean segment capsules (`whole_building` conservative default or `per_wall` stepped BMA 2544 mode; `MR 33 ข้อ 4` `6.0 m` all-sides when `>= 23 m`) and enforces `2x` opposite-roadway height planes (`MR 55 ข้อ 44`) with strict corner (`[0..60 m]` along narrower road) and opposing-flanking exemptions (`MR 55 ข้อ 45/46`).
   - Trims top slabs via binary-search inward offsetting so polygon shoelace areas reconcile identically with GFA, Net, and Core tables.
 - **Responsive Code-Split 3D Architecture:**
-  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` (`1,054 kB` async chunk) + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker + lazy secondary panels (`46.03 kB` main entry JS, rule-fingerprinted LRU cache hitting `6.20 ms` p50 / `23.61 ms` p95 median-of-3 across `320` plots; `RoadSensitivityTable` `6–30 m` matrix, multi-level basement + automatic podium fallback parking).
+  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` (`1,054 kB` async chunk) + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker + lazy secondary panels (`60.95 kB` main entry JS, rule-fingerprinted LRU cache hitting `6.69 ms` p50 / `26.05 ms` p95 median-of-3 across `320` plots; `RoadSensitivityTable` `6–30 m` matrix, inline `Confirm width`, calibrated `uncertaintyM` ranges from `114` BMA ground-truth roads).
 
 ---
 
@@ -44,12 +45,28 @@ Continuous Integration runs automatically on GitHub Actions ([.github/workflows/
 | :--- | :--- |
 | `npm run dev` | Start Vite dev server with hot reload |
 | `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` |
-| `npm test` | Run Vitest suite (`engine.test.ts`: 25 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
-| `npm run verify:quotes` | Two-tier Thai quote + Thai/Arabic numeral value verification across `rules/*.json` vs `data-sources/*.txt` |
+| `npm test` | Run Vitest suite (`engine.test.ts`: 29 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
+| `npm run verify:quotes` | Lossless ASA Tier-1 vs lenient Tier-2 Thai quote, clause-owner & Thai/Arabic value checks (`rules/*.json`) |
+| `npm run check:paths` | Scan all tracked text files (`ts/tsx/json/yml/md/mjs`) for local drive paths, file URIs, macOS home directories, or local usernames |
 | `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite ([e2e/feasibility.spec.ts](e2e/feasibility.spec.ts)) |
 | `npm run smoke:live` | Smoke test deployed Vercel URL in headless Chromium (`LIVE_URL` override supported) |
 | `npm run preview` | Preview built `dist/` locally |
-| `npm run enrich:site` | Fuse OSM + Overture footprints + Google 2.5D Temporal heights + corridor road widths into `public/data/` |
+| `npm run enrich:site` | Reproducibly fuse pinned Overture (`data-sources/overture_buildings_phra_khanong.json.gz`), Google 2.5D, OSM & BMA `ROAD_BMA` GIS + calibrate road estimators into `public/data/` |
+
+### Reproducible Spatial Enrichment (`enrich:site`)
+
+`npm run enrich:site` reads committed, SHA-256-verified inputs from `data-sources/` (`overture_buildings_phra_khanong.json.gz` pinned to Overture release `2026-11-18.0`, `google_25d_phra_khanong.json`, and `bma_roads_phra_khanong.geojson`). All inputs can be overridden via environment variables or downloaded directly over public Overture S3 Parquet (`overturemaps` CLI or `duckdb`):
+
+```bash
+# Standard reproducible run using committed SHA-256 data-sources/
+npm run enrich:site
+
+# Optional: fetch Overture buildings fresh via overturemaps/DuckDB for bbox 100.5945,13.6835,100.6195,13.7055
+FETCH_OVERTURE=1 npm run enrich:site
+
+# Optional explicit input path overrides
+OVERTURE_BUILDINGS_PATH=/path/to/ov.json.gz GOOGLE_25D_PATH=/path/to/g25d.json BMA_ROADS_PATH=/path/to/bma.geojson npm run enrich:site
+```
 
 ---
 
@@ -68,8 +85,9 @@ vercel --prod --yes
 
 - **OpenStreetMap:** Map & building/road extract data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (**ODbL 1.0**).
 - **Overture Maps:** © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/) (`2026-11-18.0` Buildings/Transportation layers under **ODbL 1.0**; Places/metadata under **CDLA-Permissive-2.0**).
-- **Google Open Buildings 2.5D Temporal & Official BMA GIS (`ROAD_BMA`):** Contains building data from Google Open Buildings 2.5D Temporal Dataset (Google Research, **`2023-06-30` snapshot**, derived from Copernicus Sentinel-2), licensed under [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) (`https://sites.research.google/gr/open-buildings/temporal/`), and official Phra Khanong public road right-of-way (`เขตทาง`) widths from BMA Department of Public Works & District Office ArcGIS layers (`ROAD_BMA`). Across `8,336` deduplicated buildings, `8,073` (`96.85%`) use Google 2.5D, `80` OSM `levels_x_3m`, `3` `osm_height`, `180` continuous residual heuristics (`33` OSM-vs-Google `> 30%` disagreements retain explicit OSM values). Across `1,525` road segments: **`104` verified** (`71` BMA District official, `32` BMA DPW official, `1` `osm_width`) and `1,421` estimated (`783` corridor-measured, `470` `class_default`, `67` named overrides, `66` one-sided, `19` sibling-street, `16` lane estimates).
+- **Google Open Buildings 2.5D Temporal & Official BMA GIS (`ROAD_BMA`):** Contains building data from Google Open Buildings 2.5D Temporal Dataset (Google Research, **`2023-06-30` snapshot**, derived from Copernicus Sentinel-2), licensed under [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) (`https://sites.research.google/gr/open-buildings/temporal/`), and official Phra Khanong public road right-of-way (`เขตทาง`) widths from BMA Department of Public Works & District Office ArcGIS layers (`ROAD_BMA`). Across `8,336` deduplicated buildings, `8,073` (`96.85%`) use Google 2.5D, `80` OSM `levels_x_3m`, `3` `osm_height`, `180` continuous residual heuristics (`33` OSM-vs-Google `> 30%` disagreements retain explicit OSM values). Across `1,525` road segments: **`115` verified** (`80` BMA District official, `34` BMA DPW official, `1` `osm_width`) and `1,410` estimated (`775` corridor-measured, `470` `class_default`, `65` one-sided, `62` named overrides, `22` sibling-street, `16` lane estimates; ground-truth calibration `MAE 6.43 m`, `p90 18.0 m` over `114` BMA segments saved in `public/data/road-calibration.json`).
 - **Basemap Vector Tiles & Styles:** [OpenFreeMap](https://openfreemap.org/) (`OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, MIT style/code & ODbL data).
+- **Documentation Additions:** [docs/VERIFICATION_LEDGER.md](docs/VERIFICATION_LEDGER.md) (external review proof ledger) and [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md) (deliverables map).
 - **Primary Thai Regulatory Sources:**
   - Bangkok Comprehensive Plan B.E. 2556 (`mr56-bma-full.pdf`, Royal Gazette Vol. 130 Part 41 Kor, 16 May B.E. 2556).
   - Draft 4th Revision of the Bangkok Comprehensive Plan (Committee-approved `9 April 2026` -> `90-day public posting` -> targeted enactment `~2027`; `plan4bangkok.com` `09_ข้อกำหนดฯ`, `11_แนบท้ายฯ`).

@@ -3,20 +3,22 @@ flowchart TB
   subgraph OFFLINE["OFFLINE - Primary Legal Research & Spatial Context Enrichment"]
     direction TB
     SRC["Primary sources: Bangkok Plan B.E. 2556, 4th Draft (East Y.10-5 / West Y.9-26), MR 33/55, BMA 2544 PDFs"]
-    OCR["Text extraction: PyMuPDF / pdftotext Thai UTF-8 into data-sources/"]
-    LLM["Local Ollama (qwen2.5:7b) draft translation & human verification"]
-    RULES["Schema-validated rules packs: plan2013.json, plan4thDraft.json, plan4thDraftWest.json, schema.json"]
-    VQ["scripts/verify-quotes.ts: Tier-1 whitespace vs Tier-2 warning + Thai numeral value checks"]
+    OCR["Text extraction: PyMuPDF / pdftotext UTF-8 extracts + SHA-256 MANIFEST in data-sources/"]
+    LLM["Local Ollama (qwen2.5:7b) draft translation only + human verification"]
+    RULES["Schema-validated packs: plan2013.json, plan4thDraft.json, plan4thDraftWest.json, schema.json (verified / unverified / assumption)"]
+    VQ["scripts/verify-quotes.ts: lossless ASA glyph Tier-1 vs lenient Tier-2, clause-owner & Thai numeral value checks + matchTier"]
     G25D["scripts/fetch-heights-25d.ts: Google Open Buildings 2.5D Temporal COG (2023-06-30, CC BY 4.0)"]
-    OVP["Overpass OSM (ODbL) + Overture Maps (2026-11-18.0, ODbL)"]
-    ENRICH["scripts/enrich-site.ts: Google 2.5D infill, OSM>30% cross-check, polyline corridor road widths"]
-    DATA["Static assets: site.geojson (8,336 bldgs), roads.geojson (1,525), data-quality-meta.json, zone.geojson"]
+    OVP["Overpass OSM (ODbL) + Overture Maps (2026-11-18.0 pinned gz / env / duckdb)"]
+    BMA["BMA ROAD_BMA GIS (DPW MapServer/0 + Phra Khanong District MapServer/1)"]
+    ENRICH["scripts/enrich-site.ts: Google 2.5D infill, OSM>30% cross-check, BMA road matching & MAE/p90 calibration"]
+    DATA["Static assets: site.geojson (8,336), roads.geojson (1,525), road-calibration.json (114 BMA segs), data-quality-meta.json, zone.geojson"]
     SRC --> OCR
     OCR --> LLM
     LLM --> RULES
     RULES --> VQ
     G25D --> ENRICH
     OVP --> ENRICH
+    BMA --> ENRICH
     ENRICH --> DATA
   end
 
@@ -24,29 +26,32 @@ flowchart TB
     direction TB
 
     subgraph UI["UI Layer - React 19 + Lazy Panels + Lazy MapLibre"]
-      MAP["MapLibre GL JS (lazy chunk, justified 1.05 MB) + OpenFreeMap positron basemap + sun azimuth"]
-      DRAW["terra-draw: polygon draw, vertex drag, OSM edge prefill"]
-      EDGE["EdgeEditorOverlay + lazy RoadSensitivityTable (6-30m flips & estimated badge)"]
-      HDR["HeaderBar: 4 types (condo, office, hotel, mixed_use), presets, 2013 vs 4th Draft, dark/light theme"]
+      MAP["MapLibre GL JS (lazy chunk) + OpenFreeMap positron basemap + sun azimuth"]
+      DRAW["terra-draw: polygon draw, vertex drag, OSM/BMA edge prefill"]
+      EDGE["EdgeEditorOverlay + Confirm width + calibrated uncertainty range + lazy RoadSensitivityTable"]
+      HDR["HeaderBar: 4 types, presets, 2013 vs 4th Draft, Share (#bkk1 token), Summary/Print, dark/light"]
       GHOST["GhostLayersControl: Plot, Setbacks, Height Plane, Road Caps, Allowed Mass, Concept 3D, OSM Context, Sun"]
-      INSP["InspectorPanel: lazy DataQualityPanel (snapshot/disagreements), lazy RulesAppliedDrawer, lazy RulesPackTab, ODbL/CC-BY attributions"]
+      ASSUMP["Lazy AssumptionsPanel: editable unit size (<60 vs >=60 m2 bracket), F2F, m2/car, basement cap"]
+      PRINT["Lazy PrintSummaryModal: single-page A4 print summary with window.print()"]
+      INSP["InspectorPanel: Road confidence pill, Key Assumptions + Setback toggle, DataQuality (calibration), Rules drawers"]
     end
 
-    STORE["Zustand store (useAppStore.ts): plot, edges, packId, buildingTypeId, bonuses, parkingStrategy"]
+    SHARE["src/utils/shareState.ts: versioned compact #bkk1_ URL hash encoder/validator"]
+    STORE["Zustand store (useAppStore.ts): plot, edges, packId, type, bonuses, parking, setbackBandMode, overrides"]
 
     subgraph WORKER["Web Worker (Comlink) - Pure TypeScript Geometry Core (src/engine/)"]
       direction TB
-      LRU["LRU cache (rule-value fingerprinted) + rAF debounce & monotonic cancellation"]
+      LRU["LRU cache (pack + assumption overrides + setbackBandMode key) + rAF debounce"]
       VAL["validateAndRepairPlot: self-intersection union, winding, min/sliver/max area guards"]
       PROJ["proj4 EPSG:32647 UTM 47N projection & zone centroid containment (Y.7-21 / Y.10-5 / Y.9-26)"]
       RES["resolveRegulationContext: 4 building-type gates, BTS TOD distance, FAR bonuses, road caps"]
-      SET["applyUniformSetbacks: whole-building capsule subtraction & high-rise 6m all-sides"]
+      SET["applySetbacksAtHeight: whole-building conservative band vs per-wall stepped mode & delta compute"]
       HGT["applyHeightPlaneAtHeight: MR 55 Cl. 44 slope + precomputed Cl. 45/46 60m exemptions"]
       CAP["Regime solver & top-floor binary trim: FAR ceiling + shoelace reconciliation"]
       OSRC["OSR & BCA open space check over ground union of all floors (incl. cantilevers)"]
-      PKG["evaluateConceptParking: multi-level basement (maxBasementParkingLevels) + automatic podium fallback"]
+      PKG["evaluateConceptParking: multi-level basement + podium fallback + 60 m2 unit bracket"]
       GEN["Concept generators (A Slab, B Podium+Tower, C Courtyard) & infeasible hard-gate flags"]
-      CHK["Per-edge setback, independent height-plane audit, parking strategies, fixHint checklist"]
+      CHK["Per-edge setback (mode-matched), height-plane audit, parking, keyAssumptions, fixHint checklist"]
       LRU --> VAL
       VAL --> PROJ
       PROJ --> RES
@@ -61,12 +66,12 @@ flowchart TB
   end
 
   subgraph QA["QUALITY & CI - GitHub Actions"]
-    DOCS["Markdown link hygiene & schema validation checks"]
-    QCI["CI verify-quotes: fails on missing excerpt or Thai/Arabic numeric value mismatch"]
-    UNIT["Vitest: 25 engine fixtures + 3 live EXTENDING drills"]
-    FUZZ["Fuzz harness: 320 plots median-of-3 pass gate (<50ms local / <100ms CI p95, max logged)"]
-    E2E["Playwright Chromium WebGL: L-plot draw, 4 types, East/West split, sensitivity, themes, mobile"]
-    SMK["scripts/smoke-live.mjs: manual workflow_dispatch + post-deploy Vercel check"]
+    PTH["scripts/check-paths.mjs: scans tracked ts/tsx/json/yml/md/mjs for local paths or username"]
+    QCI["CI verify:quotes: fails on missing quote, clause-owner mismatch, or Thai/Arabic value mismatch"]
+    UNIT["Vitest: 29 engine/calibration/assumption/share/print tests + 3 live EXTENDING drills"]
+    FUZZ["Fuzz harness: 320 plots median-of-3 p95 gate (<50ms local / <100ms CI, max logged)"]
+    E2E["Playwright Chromium WebGL: L-plot draw, 4 types, East/West, setback/assumptions, share/print, mobile"]
+    SMK["scripts/smoke-live.mjs: standalone workflow_dispatch + post-deploy Vercel check"]
   end
 
   subgraph SHIP["DEPLOYMENT - Static Hosting"]
@@ -83,11 +88,14 @@ flowchart TB
   DRAW --> STORE
   EDGE --> STORE
   HDR --> STORE
+  SHARE --> STORE
+  ASSUMP --> STORE
+  PRINT --> STORE
   STORE --> LRU
   CHK --> MAP
   CHK --> INSP
   GHOST --> MAP
-  DOCS --> GH
+  PTH --> GH
   QCI --> GH
   UNIT --> WORKER
   FUZZ --> WORKER

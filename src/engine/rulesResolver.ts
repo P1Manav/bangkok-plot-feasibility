@@ -76,8 +76,9 @@ export function resolveEdges(
       role,
       roadWidthM,
       roadName: custom?.roadName,
-      osmEstimated: custom?.osmEstimated,
-      widthSource: custom?.widthSource,
+      osmEstimated: custom?.confirmedWidth ? false : custom?.osmEstimated,
+      confirmedWidth: custom?.confirmedWidth,
+      widthSource: custom?.confirmedWidth ? 'user_confirmed' : custom?.widthSource,
       widthSourceNote: custom?.widthSourceNote,
       lengthM: Math.round(len * 100) / 100,
       startLngLat,
@@ -407,6 +408,8 @@ export function resolveRegulationContext(
       clause: r.farBase.source.clause,
       document: r.farBase.source.document,
       status: r.farBase.status,
+      matchTier: r.farBase.matchTier,
+      sourceNote: r.farBase.notes,
       effectSummary: `Base FAR ${baseFar}:1` + (bonusFarPercent > 0 ? ` + ${bonusFarPercent}% bonus = ${effectiveFarCap.toFixed(2)}:1` : ''),
     },
     {
@@ -415,6 +418,8 @@ export function resolveRegulationContext(
       clause: `${r.osrMinPercent.source.clause} & ${buildingCfg.bcaMinOpenSpacePlotPercent.source.clause}`,
       document: r.osrMinPercent.source.document,
       status: r.osrMinPercent.status,
+      matchTier: r.osrMinPercent.matchTier,
+      sourceNote: r.osrMinPercent.notes,
       effectSummary: `Open space >= ${r.osrMinPercent.value}% of total GFA and >= ${buildingCfg.bcaMinOpenSpacePlotPercent.value}% of plot area (${buildingCfg.label})`,
     },
     {
@@ -423,6 +428,8 @@ export function resolveRegulationContext(
       clause: r.heightPlaneSlopeFactor.source.clause,
       document: r.heightPlaneSlopeFactor.source.document,
       status: r.heightPlaneSlopeFactor.status,
+      matchTier: r.heightPlaneSlopeFactor.matchTier,
+      sourceNote: r.heightPlaneSlopeFactor.notes,
       effectSummary: `Height <= 2x distance to opposite road boundary`,
     },
     {
@@ -431,6 +438,8 @@ export function resolveRegulationContext(
       clause: r.highRiseUnder30000MinRoadWidthM.source.clause,
       document: r.highRiseUnder30000MinRoadWidthM.source.document,
       status: r.highRiseUnder30000MinRoadWidthM.status,
+      matchTier: r.highRiseUnder30000MinRoadWidthM.matchTier,
+      sourceNote: r.highRiseUnder30000MinRoadWidthM.notes,
       effectSummary: highRiseAllowed
         ? `High-rise (>=23 m) permitted on ${maxQualifiedFrontageRoadWidthM.toFixed(1)} m road; 6.0 m all-sides setback applies if >=23 m`
         : heightCapReason,
@@ -441,6 +450,7 @@ export function resolveRegulationContext(
       clause: typeGateClause,
       document: pack.name,
       status: typeGateStatus,
+      matchTier: typeGateStatus === 'verified' ? 'strict' : undefined,
       effectSummary: typeGateReason,
     },
   ];

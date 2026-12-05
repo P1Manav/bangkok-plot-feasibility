@@ -1,10 +1,12 @@
 import type {
+  AssumptionOverrides,
   FeasibilityInput,
   FeasibilityResult,
   GhostLayerData,
   GhostStage,
   RoadWidthSensitivityRow,
   RulesPack,
+  SetbackBandMode,
 } from './types';
 import { validateAndRepairPlot } from './polygonOps';
 import { polygonsUtmToLngLat, ringPerimeterUtm } from './projection';
@@ -44,20 +46,91 @@ function buildInputCacheKey(input: FeasibilityInput): string {
     .map(([x, y]) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`)
     .join(';');
   const edgeKey = (input.edges ?? [])
-    .map((e) => `${e.index}:${e.role}:${e.roadWidthM.toFixed(2)}:${e.osmEstimated === false ? 'v' : 'e'}`)
+    .map(
+      (e) =>
+        `${e.index}:${e.role}:${e.roadWidthM.toFixed(2)}:${e.confirmedWidth ? 'c' : e.osmEstimated === false ? 'v' : 'e'}`
+    )
     .join('|');
   const bonusesKey = [...input.activeBonusIds].sort().join(',');
+  const ov = input.assumptionOverrides;
+  const ovKey = ov
+    ? `${ov.avgCondoUnitSizeSqm ?? ''}:${ov.floorToFloorMeters ?? ''}:${ov.podiumFloorToFloorMeters ?? ''}:${ov.parkingSpaceAreaAllowanceSqm ?? ''}:${ov.maxBasementParkingLevels ?? ''}`
+    : '';
   return [
     buildPackFingerprint(input.rulesPack),
     input.rulesPackWest ? buildPackFingerprint(input.rulesPackWest) : '',
     input.buildingTypeId,
     input.parkingStrategy ?? 'basement',
+    input.setbackBandMode ?? 'whole_building',
+    ovKey,
     bonusesKey,
     edgeKey,
     ringKey,
     input.stationsLngLat?.length ?? 0,
     input.zoneFeatures?.length ?? 0,
   ].join('#');
+}
+
+function applyAssumptionOverrides(
+  pack: RulesPack,
+  buildingTypeId: string,
+  overrides?: AssumptionOverrides
+): RulesPack {
+  if (!overrides) return pack;
+  const hasAny =
+    overrides.avgCondoUnitSizeSqm !== undefined ||
+    overrides.floorToFloorMeters !== undefined ||
+    overrides.podiumFloorToFloorMeters !== undefined ||
+    overrides.parkingSpaceAreaAllowanceSqm !== undefined ||
+    overrides.maxBasementParkingLevels !== undefined;
+  if (!hasAny) return pack;
+
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const nextRules = { ...pack.rules };
+  if (overrides.avgCondoUnitSizeSqm !== undefined && nextRules.assumedAvgCondoUnitSizeSqm) {
+    nextRules.assumedAvgCondoUnitSizeSqm = {
+      ...nextRules.assumedAvgCondoUnitSizeSqm,
+      value: clamp(overrides.avgCondoUnitSizeSqm, 18, 250),
+    };
+  }
+  if (overrides.parkingSpaceAreaAllowanceSqm !== undefined && nextRules.parkingSpaceAreaAllowanceSqm) {
+    nextRules.parkingSpaceAreaAllowanceSqm = {
+      ...nextRules.parkingSpaceAreaAllowanceSqm,
+      value: clamp(overrides.parkingSpaceAreaAllowanceSqm, 15, 50),
+    };
+  }
+  if (overrides.maxBasementParkingLevels !== undefined && nextRules.maxBasementParkingLevels) {
+    nextRules.maxBasementParkingLevels = {
+      ...nextRules.maxBasementParkingLevels,
+      value: Math.round(clamp(overrides.maxBasementParkingLevels, 1, 8)),
+    };
+  }
+
+  const nextBts = pack.buildingTypes.map((bt) => {
+    if (bt.id !== buildingTypeId) return bt;
+    const copy = { ...bt };
+    if (overrides.floorToFloorMeters !== undefined) {
+      copy.floorToFloorMeters = {
+        ...copy.floorToFloorMeters,
+        value: clamp(overrides.floorToFloorMeters, 2.6, 6.0),
+      };
+    }
+    if (overrides.podiumFloorToFloorMeters !== undefined) {
+      copy.podiumFloorToFloorMeters = {
+        ...copy.podiumFloorToFloorMeters,
+        value: clamp(overrides.podiumFloorToFloorMeters, 2.8, 6.5),
+      };
+    }
+    if (overrides.avgCondoUnitSizeSqm !== undefined && copy.avgUnitOrKeySizeSqm && bt.id !== 'hotel') {
+      copy.avgUnitOrKeySizeSqm = {
+        ...copy.avgUnitOrKeySizeSqm,
+        value: clamp(overrides.avgCondoUnitSizeSqm, 18, 250),
+      };
+    }
+    return copy;
+  });
+
+  return { ...pack, rules: nextRules, buildingTypes: nextBts };
 }
 
 function makeEmptyGhostLayers(): Record<GhostStage, GhostLayerData> {
@@ -115,6 +188,9 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       highRiseAllowed: false,
       over10000Allowed: false,
       setbackRegimeUsed: 'low_rise_9m',
+      setbackBandMode: input.setbackBandMode ?? 'whole_building',
+      bindingRoadConfidence: 'none',
+      keyAssumptions: [],
       ghostLayers: makeEmptyGhostLayers(),
       allowedEnvelopeSlices: [],
       envelopeMaxHeightM: 0,
@@ -165,6 +241,9 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       highRiseAllowed: false,
       over10000Allowed: false,
       setbackRegimeUsed: 'low_rise_9m',
+      setbackBandMode: input.setbackBandMode ?? 'whole_building',
+      bindingRoadConfidence: 'none',
+      keyAssumptions: [],
       ghostLayers: makeEmptyGhostLayers(),
       allowedEnvelopeSlices: [],
       envelopeMaxHeightM: 0,
@@ -175,15 +254,21 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     };
   }
 
-  const effectivePack =
+  const baseEffectivePack =
     zoneAudit.matchedSubZonePackId === 'plan4thDraftWest' && input.rulesPackWest
       ? input.rulesPackWest
       : input.rulesPack;
+  const effectivePack = applyAssumptionOverrides(
+    baseEffectivePack,
+    input.buildingTypeId,
+    input.assumptionOverrides
+  );
 
   const buildingCfg =
     effectivePack.buildingTypes.find((b) => b.id === input.buildingTypeId) ??
     effectivePack.buildingTypes[0];
   const floorToFloorM = buildingCfg?.floorToFloorMeters.value ?? 3.2;
+  const setbackBandMode: SetbackBandMode = input.setbackBandMode ?? 'whole_building';
 
   const ctx = resolveRegulationContext(
     validated.areaSqm,
@@ -202,8 +287,42 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     validated.areaSqm,
     ctx,
     effectivePack,
-    floorToFloorM
+    floorToFloorM,
+    setbackBandMode
   );
+
+  // Compare whole_building vs per_wall envelope GFA & height transparently (when not already MR33 high-rise 6m all-sides)
+  let setbackConflictDelta: FeasibilityResult['setbackConflictDelta'];
+  if (env.setbackRegimeUsed === 'high_rise_xl_6m') {
+    setbackConflictDelta = {
+      wholeMaxGfaSqm: env.envelopeCappedGfaSqm,
+      perWallMaxGfaSqm: env.envelopeCappedGfaSqm,
+      gfaDeltaSqm: 0,
+      wholeMaxHeightM: env.envelopeMaxHeightM,
+      perWallMaxHeightM: env.envelopeMaxHeightM,
+      heightDeltaM: 0,
+    };
+  } else {
+    const altMode: SetbackBandMode = setbackBandMode === 'whole_building' ? 'per_wall' : 'whole_building';
+    const altEnv = computeEnvelopeAndGhostLayers(
+      validated.outerRingUtm,
+      validated.areaSqm,
+      ctx,
+      effectivePack,
+      floorToFloorM,
+      altMode
+    );
+    const wholeEnv = setbackBandMode === 'whole_building' ? env : altEnv;
+    const perWallEnv = setbackBandMode === 'per_wall' ? env : altEnv;
+    setbackConflictDelta = {
+      wholeMaxGfaSqm: Math.round(wholeEnv.envelopeCappedGfaSqm * 100) / 100,
+      perWallMaxGfaSqm: Math.round(perWallEnv.envelopeCappedGfaSqm * 100) / 100,
+      gfaDeltaSqm: Math.round((perWallEnv.envelopeCappedGfaSqm - wholeEnv.envelopeCappedGfaSqm) * 100) / 100,
+      wholeMaxHeightM: wholeEnv.envelopeMaxHeightM,
+      perWallMaxHeightM: perWallEnv.envelopeMaxHeightM,
+      heightDeltaM: Math.round((perWallEnv.envelopeMaxHeightM - wholeEnv.envelopeMaxHeightM) * 100) / 100,
+    };
+  }
 
   const concepts = generateConceptDesigns(
     validated.outerRingUtm,
@@ -212,7 +331,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     ctx,
     effectivePack,
     floorToFloorM,
-    input.parkingStrategy ?? 'basement'
+    input.parkingStrategy ?? 'basement',
+    setbackBandMode
   );
 
   const warnings = [...validated.warnings];
@@ -259,9 +379,91 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   const plotPolygonLngLat = polygonsUtmToLngLat([[validated.outerRingUtm]])[0];
 
   const estimatedRoadEdgesAffecting = ctx.roadEdges
-    .filter((e) => e.osmEstimated !== false)
+    .filter((e) => e.osmEstimated !== false && !e.confirmedWidth)
     .map((e) => e.index);
   const dependsOnEstimatedRoadWidth = estimatedRoadEdgesAffecting.length > 0;
+  const bindingRoadConfidence: FeasibilityResult['bindingRoadConfidence'] = noRoadFrontage
+    ? 'none'
+    : dependsOnEstimatedRoadWidth
+      ? 'estimated'
+      : ctx.roadEdges.some((e) => e.confirmedWidth === true || e.widthSource === 'user_confirmed')
+        ? 'user_confirmed'
+        : 'verified_bma';
+
+  const er = effectivePack.rules;
+  const keyAssumptions: FeasibilityResult['keyAssumptions'] = [
+    {
+      ruleId: er.setbackBandGovernsByWholeBuilding.id,
+      label: er.setbackBandGovernsByWholeBuilding.label,
+      valueSummary: setbackBandMode === 'whole_building' ? 'Whole-building band (conservative)' : 'Per-wall stepped band (BMA 2544)',
+      status: er.setbackBandGovernsByWholeBuilding.status,
+      clause: er.setbackBandGovernsByWholeBuilding.source.clause,
+      sourceNote: er.setbackBandGovernsByWholeBuilding.notes ?? 'Conflicting MR55 ข้อ 50 vs BMA 2544 ข้อ 54 wording.',
+    },
+    ...(input.parkingStrategy === 'basement' || concepts.some((c) => c.basementLevelsCount > 0)
+      ? [
+          {
+            ruleId: er.basementParkingCountsTowardFar.id,
+            label: er.basementParkingCountsTowardFar.label,
+            valueSummary: 'Basement parking excluded from FAR',
+            status: er.basementParkingCountsTowardFar.status,
+            clause: er.basementParkingCountsTowardFar.source.clause,
+            sourceNote: er.basementParkingCountsTowardFar.notes ?? 'Plan/Draft texts silent on basements.',
+          },
+          ...(er.maxBasementParkingLevels
+            ? [
+                {
+                  ruleId: er.maxBasementParkingLevels.id,
+                  label: er.maxBasementParkingLevels.label,
+                  valueSummary: `${er.maxBasementParkingLevels.value} levels max`,
+                  status: er.maxBasementParkingLevels.status,
+                  clause: er.maxBasementParkingLevels.source.clause,
+                  sourceNote: er.maxBasementParkingLevels.notes ?? 'Geotechnical practice, not law.',
+                },
+              ]
+            : []),
+        ]
+      : []),
+    {
+      ruleId: 'floorToFloorMeters',
+      label: `${buildingCfg.label.split(' ')[0]} Floor-to-Floor`,
+      valueSummary: `${buildingCfg.floorToFloorMeters.value.toFixed(1)} m (podium ${buildingCfg.podiumFloorToFloorMeters.value.toFixed(1)} m)`,
+      status: buildingCfg.floorToFloorMeters.status,
+      clause: buildingCfg.floorToFloorMeters.source.clause,
+      sourceNote: buildingCfg.floorToFloorMeters.notes ?? 'Typical practice above MR55 ข้อ 22 statutory minimum.',
+    },
+    {
+      ruleId: er.parkingSpaceAreaAllowanceSqm.id,
+      label: er.parkingSpaceAreaAllowanceSqm.label,
+      valueSummary: `${er.parkingSpaceAreaAllowanceSqm.value} m²/car gross`,
+      status: er.parkingSpaceAreaAllowanceSqm.status,
+      clause: er.parkingSpaceAreaAllowanceSqm.source.clause,
+      sourceNote: er.parkingSpaceAreaAllowanceSqm.notes ?? 'Stall + drive aisle efficiency, not law.',
+    },
+    ...(buildingCfg.id === 'condo' || buildingCfg.id === 'mixed_use'
+      ? [
+          {
+            ruleId: 'assumedAvgCondoUnitSizeSqm',
+            label: 'Assumed Avg Condo Unit Size',
+            valueSummary: `${buildingCfg.avgUnitOrKeySizeSqm?.value ?? er.assumedAvgCondoUnitSizeSqm?.value ?? 35} m² (${(buildingCfg.avgUnitOrKeySizeSqm?.value ?? er.assumedAvgCondoUnitSizeSqm?.value ?? 35) >= 60 ? '>=60 m² 1/unit' : '<60 m² -> 1/120 m²'})`,
+            status: er.assumedAvgCondoUnitSizeSqm?.status ?? 'assumption',
+            clause: er.parkingUnitThresholdSqm.source.clause,
+            sourceNote: er.assumedAvgCondoUnitSizeSqm?.notes ?? 'Market product mix assumption, not law.',
+          },
+        ]
+      : buildingCfg.id === 'hotel' && buildingCfg.parkingPerRoomsThreshold
+        ? [
+            {
+              ruleId: buildingCfg.parkingPerRoomsThreshold.id,
+              label: buildingCfg.parkingPerRoomsThreshold.label,
+              valueSummary: `1/${buildingCfg.parkingPerRoomsThreshold.value} keys vs 1/120 m²`,
+              status: buildingCfg.parkingPerRoomsThreshold.status,
+              clause: buildingCfg.parkingPerRoomsThreshold.source.clause,
+              sourceNote: buildingCfg.parkingPerRoomsThreshold.notes ?? 'Simplified hotel parking bracket.',
+            },
+          ]
+        : []),
+  ];
 
   const computed: FeasibilityResult = {
     valid: true,
@@ -271,6 +473,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     noRoadFrontage,
     dependsOnEstimatedRoadWidth,
     estimatedRoadEdgesAffecting,
+    bindingRoadConfidence,
     validationWarnings: warnings,
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
     outsideZone: ctx.outsideZone,
@@ -292,6 +495,9 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     highRiseAllowed: ctx.highRiseAllowed,
     over10000Allowed: ctx.over10000Allowed,
     setbackRegimeUsed: env.setbackRegimeUsed,
+    setbackBandMode,
+    setbackConflictDelta,
+    keyAssumptions,
     ghostLayers: env.ghostLayers,
     allowedEnvelopeSlices: env.allowedEnvelopeSlices,
     envelopeMaxHeightM: env.envelopeMaxHeightM,

@@ -1,9 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
-const SCREENSHOT_DIR =
-  'C:/Users/Maxpr/.gemini/antigravity/brain/273938d2-d49d-426b-bceb-f40496f16e4d/scratch/e2e_screenshots';
+const SCREENSHOT_DIR = path.resolve('test-results', 'screenshots');
 
 test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
+  test.beforeAll(() => {
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  });
   test('Full walkthrough: draw L-plot, 6m soi vs 30m road, bonus, rules pack switch, floor reconciliation', async ({
     page,
   }) => {
@@ -212,17 +216,26 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.goto('/');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
 
-    // Phase 5 + No-road frontage mode on soi-6m:
+    // Phase 5 + Road Confidence + Inline Confirm + No-road frontage mode on soi-6m:
     await page.getByLabel('Plot preset').selectOption('soi-6m');
     await expect(page.getByTestId('kpi-max-road')).toContainText(/6\.0|8\.0/);
+    await expect(page.getByTestId('road-confidence-badge')).toContainText(/estimated - result depends on it/i);
     await expect(page.getByTestId('estimated-road-dependency-banner')).toBeVisible();
     await page.getByTestId('inspector-tab-edges').click();
     await page.locator('.edge-row', { hasText: /Road \(/ }).first().click();
+    await expect(page.getByTestId('confirm-edge-width-btn')).toBeVisible();
+    await page.getByTestId('confirm-edge-width-btn').click();
+    await expect(page.getByTestId('road-confidence-badge')).toContainText(/user-confirmed/i);
+    await expect(page.getByTestId('estimated-road-dependency-banner')).toBeHidden();
     await expect(page.getByTestId('edge-editor-card').getByTestId('road-sensitivity-table')).toBeVisible();
     await expect(page.getByRole('complementary', { name: 'Feasibility inspector' }).getByTestId('road-sensitivity-table')).toBeVisible();
     await page.getByTestId('edge-editor-card').getByTestId('sensitivity-row-10').click();
     await expect(page.getByTestId('kpi-max-road')).toContainText('10.0 m');
-    await expect(page.getByTestId('estimated-road-dependency-banner')).toBeHidden();
+    // Setback conflict live toggle on <23m plot
+    await expect(page.getByTestId('key-assumptions-strip')).toBeVisible();
+    await page.getByTestId('setback-per-wall').click();
+    await expect(page.getByTestId('setback-conflict-delta')).toBeVisible();
+    await page.getByTestId('setback-whole-building').click();
     // Toggle Edge #1 to Neighbour via EdgeEditorOverlay directly (guaranteed non-scrolling & instantaneous)
     await page.getByTestId('edge-role-neighbour').click();
     await expect(page.getByTestId('no-road-banner')).toBeVisible();
@@ -231,9 +244,25 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByTestId('mark-nearest-road-btn').click();
     await expect(page.getByTestId('no-road-banner')).toBeHidden();
 
-    // Return to L-Sukhumvit for Binding Constraint, Data Quality & out-of-zone check
+    // Return to L-Sukhumvit for Assumptions, Share Link, Print Summary, Binding Constraint, Data Quality & out-of-zone
     await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
-    await page.waitForTimeout(300);
+    await expect(page.getByTestId('road-confidence-badge')).toContainText(/verified \(BMA\)/i);
+    await page.getByTestId('assumptions-toggle-btn').click();
+    await expect(page.getByTestId('assumptions-panel')).toBeVisible();
+    await page.getByTestId('assumption-avg-unit').fill('65');
+    await page.getByTestId('assumptions-toggle-btn').click();
+
+    // Printable A4 Summary modal
+    await page.getByTestId('print-summary-btn').click();
+    await expect(page.getByTestId('feasibility-summary-modal')).toBeVisible();
+    await expect(page.getByTestId('trigger-print-btn')).toBeVisible();
+    await expect(page.getByTestId('feasibility-summary-modal')).toContainText(/OpenStreetMap contributors/i);
+    await page.getByTestId('close-print-summary-btn').click();
+
+    // Shareable URL hash encode + reload restore + invalid hash handling
+    await page.getByTestId('share-link-btn').click();
+    const sharedHash = await page.evaluate(() => window.location.hash);
+    expect(sharedHash).toMatch(/^#bkk1_[A-Za-z0-9_-]+$/);
 
     const canvas = page.locator('.maplibregl-canvas');
     const box = await canvas.boundingBox();
@@ -246,20 +275,20 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('rules-applied-drawer')).toBeVisible();
     await expect(page.getByTestId('rules-applied-drawer')).toContainText(/MR33|MR55|FAR|Setback/i);
     await expect(page.getByTestId('rules-verification-footer')).toContainText(/verified/i);
-    await expect(page.getByTestId('rules-verification-footer')).toContainText(/unverified/i);
+    await expect(page.getByTestId('rules-verification-footer')).toContainText(/assumption/i);
     await expect(page.getByTestId('data-attributions-footer')).toContainText(/OpenStreetMap contributors/i);
     await expect(page.getByTestId('data-attributions-footer')).toContainText(/CC BY 4\.0/i);
 
-    // Phase 4 / Task E: Data Quality panel, 2023-06-30 snapshot caveat & >30% OSM vs Google cross-check
+    // Phase 4 / Task D&E: Data Quality panel, 2023-06-30 snapshot, >30% disagreements & road calibration
     await expect(page.getByTestId('estimated-heights-legend')).toBeVisible();
     await page.getByTestId('data-quality-toggle').click();
     await expect(page.getByTestId('data-quality-panel')).toBeVisible();
     await expect(page.getByTestId('google-snapshot-caveat')).toContainText(/2023-06-30/);
     await expect(page.getByTestId('osm-google-disagreements')).toContainText(/33/);
+    await expect(page.getByTestId('road-calibration-section')).toContainText(/114 BMA/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/google_25d_temporal/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/bma_dpw_official/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/bma_district_official/i);
-    await expect(page.getByTestId('data-quality-panel')).toContainText(/corridor_buildings_measured/i);
     await page.getByTestId('data-quality-toggle').click();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });
 
@@ -275,9 +304,9 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await page.mouse.move(cx, cy);
       for (let w = 0; w < 6; w++) {
         await page.mouse.wheel(0, 600);
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(100);
       }
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(250);
       const outPts = [
         [box.x + 25, box.y + 180],
         [box.x + 65, box.y + 180],
@@ -289,14 +318,27 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
         await page.waitForTimeout(60);
       }
       await page.mouse.click(outPts[0][0], outPts[0][1]);
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(350);
       await page.screenshot({ path: `${SCREENSHOT_DIR}/09-out-of-zone-or-far-west.png` });
     }
 
-    await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
-    await page.waitForTimeout(300);
+    // Invalid hash graceful recovery + valid share hash restoration across navigation
+    await page.goto('/#bkk1_corrupted_invalid');
+    await expect(page.getByTestId('share-decode-warning')).toBeVisible({ timeout: 20_000 });
+    await page.goto(`/${sharedHash}`);
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('share-decode-warning')).toBeHidden();
+
+    // Laptop 1366x768 + Mobile 390x844 responsive overflow audits
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.waitForTimeout(200);
+    const overflowDesktop = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(overflowDesktop).toBe(false);
+
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(250);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
