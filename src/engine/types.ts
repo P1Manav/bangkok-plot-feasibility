@@ -117,6 +117,10 @@ export interface RulesPack {
     parkingSpaceAreaAllowanceSqm: RuleEntry<number>;
     setbackBandGovernsByWholeBuilding: RuleEntry<boolean>;
     assumedAvgCondoUnitSizeSqm?: RuleEntry<number>;
+    minPlotAreaSqm?: RuleEntry<number>;
+    warnLargePlotAreaSqm?: RuleEntry<number>;
+    maxPlotAreaSqm?: RuleEntry<number>;
+    minAverageWidthM?: RuleEntry<number>;
     [key: string]: RuleEntry | undefined;
   };
   bonuses: BonusRule[];
@@ -239,6 +243,8 @@ export interface GhostLayerData {
 export interface FeasibilityResult {
   valid: boolean;
   errorMessage?: string;
+  infeasibleReason?: string;
+  noRoadFrontage: boolean;
   validationWarnings: string[];
   repairedFromSelfIntersection: boolean;
   outsideZone: boolean;

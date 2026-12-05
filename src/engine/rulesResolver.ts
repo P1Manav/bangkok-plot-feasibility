@@ -168,7 +168,11 @@ export function checkZoneContainment(
     return { outsideZone: false, straddlingZone: false, matchedZoneCode: null, matchedSubZonePackId: null };
   }
   const matching = zoneFeatures.filter(
-    (f) => f.properties?.['packId'] === packId || !f.properties?.['packId']
+    (f) =>
+      f.properties?.['subZonePackId'] === packId ||
+      f.properties?.['packId'] === packId ||
+      (packId === 'plan4thDraftWest' && f.properties?.['packId'] === 'plan4thDraft') ||
+      !f.properties?.['packId']
   );
   const zones = matching.length > 0 ? matching : zoneFeatures;
 

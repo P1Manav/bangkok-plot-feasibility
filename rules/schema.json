@@ -176,7 +176,11 @@
         "basementParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" },
         "parkingSpaceAreaAllowanceSqm": { "$ref": "#/$defs/ruleEntry" },
         "setbackBandGovernsByWholeBuilding": { "$ref": "#/$defs/ruleEntry" },
-        "assumedAvgCondoUnitSizeSqm": { "$ref": "#/$defs/ruleEntry" }
+        "assumedAvgCondoUnitSizeSqm": { "$ref": "#/$defs/ruleEntry" },
+        "minPlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
+        "warnLargePlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
+        "maxPlotAreaSqm": { "$ref": "#/$defs/ruleEntry" },
+        "minAverageWidthM": { "$ref": "#/$defs/ruleEntry" }
       }
     },
     "bonuses": {

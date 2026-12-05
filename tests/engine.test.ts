@@ -7,12 +7,12 @@ import {
   type RulesPack,
   type UtmPolygon,
 } from '../src/engine';
-import { prefillEdgesFromOsm } from '../src/utils/osmRoadPrefill';
+import { findNearestRoadEdgeMatch, prefillEdgesFromOsm } from '../src/utils/osmRoadPrefill';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { FeatureCollection, Polygon } from 'geojson';
+import type { FeatureCollection, LineString, Polygon } from 'geojson';
 import plan2013Raw from '../rules/plan2013.json';
 import plan4thRaw from '../rules/plan4thDraft.json';
 import plan4thWestRaw from '../rules/plan4thDraftWest.json';
@@ -767,10 +767,10 @@ describe('Bangkok Zoning Geometry Engine', () => {
     ) as FeatureCollection<Polygon>;
 
     const straddleRing: [number, number][] = [
-      [100.6042, 13.6945],
-      [100.6082, 13.6945],
-      [100.6082, 13.6968],
-      [100.6042, 13.6968],
+      [100.6052, 13.6953],
+      [100.6066, 13.6953],
+      [100.6066, 13.6963],
+      [100.6052, 13.6963],
     ];
     const straddleRes = evaluateFeasibility({
       plotRingLngLat: straddleRing,
@@ -789,5 +789,152 @@ describe('Bangkok Zoning Geometry Engine', () => {
     assertEngineInvariants(straddleRes);
     expect(straddleRes.straddlingZone).toBe(true);
     expect(straddleRes.validationWarnings.some((w) => /straddles/i.test(w))).toBe(true);
+  });
+
+  it('20. Phase 2: Input sanity guards (huge, >50k hard stop, 2x80m sliver, no-road mark nearest, outer/east-west straddle, 4 collinear, duplicates)', () => {
+    // 1. Huge plot: 25,000 m² triggers soft warning; > 50,000 m² triggers hard stop
+    const warnHuge = evaluateFeasibility({
+      plotRingLngLat: rectMeters(160, 160), // 25,600 m²
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 30 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(warnHuge);
+    expect(warnHuge.validationWarnings.some((w) => /Large plot/i.test(w))).toBe(true);
+
+    const stopHuge = evaluateFeasibility({
+      plotRingLngLat: rectMeters(240, 240), // 57,600 m² > 50,000
+      edges: [{ index: 0, role: 'road', roadWidthM: 30 }],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(stopHuge.valid).toBe(false);
+    expect(stopHuge.errorMessage).toMatch(/50,000/);
+
+    // 2. 2x80 m sliver: valid=true, sliver warning + explicit infeasibleReason (never blank/silent)
+    const sliverRes = evaluateFeasibility({
+      plotRingLngLat: rectMeters(80, 2),
+      edges: [
+        { index: 0, role: 'road', roadWidthM: 12 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(sliverRes.valid).toBe(true);
+    expect(sliverRes.validationWarnings.some((w) => /sliver/i.test(w))).toBe(true);
+    expect(sliverRes.infeasibleReason).toMatch(/setbacks consumed/i);
+    expect(sliverRes.concepts.every((c) => !c.available)).toBe(true);
+
+    // 3. No-road state + one-click findNearestRoadEdgeMatch
+    const noRoadRes = evaluateFeasibility({
+      plotRingLngLat: rectMeters(40, 40),
+      edges: [
+        { index: 0, role: 'neighbour', roadWidthM: 0 },
+        { index: 1, role: 'neighbour', roadWidthM: 0 },
+        { index: 2, role: 'neighbour', roadWidthM: 0 },
+        { index: 3, role: 'neighbour', roadWidthM: 0 },
+      ],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(noRoadRes.noRoadFrontage).toBe(true);
+    const roadsFC = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/data/roads.geojson'), 'utf-8')
+    ) as FeatureCollection<LineString>;
+    const nearest = findNearestRoadEdgeMatch(
+      [
+        toLngLat([673634, 1514915]),
+        toLngLat([673674, 1514915]),
+        toLngLat([673674, 1514955]),
+        toLngLat([673634, 1514955]),
+      ],
+      roadsFC
+    );
+    expect(nearest.role).toBe('road');
+    expect(nearest.roadWidthM).toBeGreaterThanOrEqual(4);
+
+    // 4. Outer boundary straddle vs East/West 4th Draft split
+    const zoneFC = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'public/data/zone.geojson'), 'utf-8')
+    ) as FeatureCollection<Polygon>;
+    const outerStraddle = evaluateFeasibility({
+      plotRingLngLat: [
+        [100.6175, 13.6945],
+        [100.6194, 13.6945],
+        [100.6194, 13.6955],
+        [100.6175, 13.6955], // centroid ~100.61845 inside zone ย.10-5, east edge crosses outside
+      ],
+      edges: [{ index: 0, role: 'road', roadWidthM: 12 }],
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      rulesPackWest: plan4thDraftWest,
+      activeBonusIds: [],
+      zoneFeatures: zoneFC.features,
+    });
+    expect(outerStraddle.valid).toBe(true);
+    expect(outerStraddle.straddlingZone).toBe(true);
+
+    // East/West split: centroid west of centerline [100.6059, 13.6958] -> selects ย.9-26 (FAR 5.0)
+    const ewWestBias = evaluateFeasibility({
+      plotRingLngLat: [
+        [100.6048, 13.6953],
+        [100.6062, 13.6953],
+        [100.6062, 13.6961],
+        [100.6048, 13.6961],
+      ],
+      edges: [{ index: 0, role: 'road', roadWidthM: 30 }],
+      buildingTypeId: 'condo',
+      rulesPack: plan4thDraft,
+      rulesPackWest: plan4thDraftWest,
+      activeBonusIds: [],
+      zoneFeatures: zoneFC.features,
+    });
+    expect(ewWestBias.valid).toBe(true);
+    expect(ewWestBias.straddlingZone).toBe(true);
+    expect(ewWestBias.activeZoneCode).toBe('ย.9-26');
+    expect(ewWestBias.baseFar).toBe(5.0);
+
+    // 5. 4 vertices all collinear (degenerate zero area) & duplicate points along valid poly
+    const all4Collinear = evaluateFeasibility({
+      plotRingLngLat: polyMeters([
+        [0, 0],
+        [10, 0],
+        [20, 0],
+        [30, 0],
+      ]),
+      edges: [{ index: 0, role: 'road', roadWidthM: 12 }],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(all4Collinear.valid).toBe(false);
+
+    const dupVerticesRes = evaluateFeasibility({
+      plotRingLngLat: polyMeters([
+        [0, 0],
+        [0, 0],
+        [40, 0],
+        [40, 0.05],
+        [40, 40],
+        [0, 40],
+      ]),
+      edges: [{ index: 0, role: 'road', roadWidthM: 18 }],
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    assertEngineInvariants(dupVerticesRes);
   });
 });

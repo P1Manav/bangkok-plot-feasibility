@@ -13,7 +13,11 @@ import plan2013Raw from '../../rules/plan2013.json';
 import plan4thRaw from '../../rules/plan4thDraft.json';
 import plan4thWestRaw from '../../rules/plan4thDraftWest.json';
 import { scheduleEvaluation } from '../worker/client';
-import { normalizePlotRingCcw, prefillEdgesFromOsm } from '../utils/osmRoadPrefill';
+import {
+  findNearestRoadEdgeMatch,
+  normalizePlotRingCcw,
+  prefillEdgesFromOsm,
+} from '../utils/osmRoadPrefill';
 import { PLOT_PRESETS } from '../utils/presets';
 
 export type ActivePackId = 'plan2013' | 'plan4thDraft';
@@ -79,6 +83,7 @@ interface AppState {
   clearPlot: () => void;
   selectEdge: (index: number | null) => void;
   updateEdge: (index: number, patch: Partial<Pick<PlotEdgeInput, 'role' | 'roadWidthM'>>) => void;
+  markNearestEdgeAsRoad: () => void;
   setPackId: (packId: ActivePackId) => void;
   setBuildingTypeId: (id: string) => void;
   toggleBonus: (bonusId: string) => void;
@@ -234,6 +239,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       };
     });
     set({ edges });
+    get().runEvaluate();
+  },
+
+  markNearestEdgeAsRoad: () => {
+    const state = get();
+    if (state.plotRingLngLat.length < 3) return;
+    const match = findNearestRoadEdgeMatch(state.plotRingLngLat, state.siteData?.roads ?? null);
+    const existing =
+      state.edges.length === state.plotRingLngLat.length
+        ? state.edges
+        : state.plotRingLngLat.map((_, idx) => ({
+            index: idx,
+            role: 'neighbour' as const,
+            roadWidthM: 0,
+          }));
+    const edges = existing.map((e) => (e.index === match.index ? match : e));
+    set({ edges, selectedEdgeIndex: match.index });
     get().runEvaluate();
   },
 

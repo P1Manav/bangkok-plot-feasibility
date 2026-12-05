@@ -711,6 +711,54 @@
       "status": "unverified",
       "notes": "Because 35 m2 < 60 m2, statutory minimum follows 1 space per 120 m2 GFA (Large Building rule)."
     },
+    "minPlotAreaSqm": {
+      "id": "minPlotAreaSqm",
+      "label": "Minimum Parcel Area Guard",
+      "value": 25,
+      "unit": "m2",
+      "source": {
+        "document": "Engineering Input Sanity Guard",
+        "clause": "Practical single-lot threshold (no residential footprint after 2m+2m setbacks)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
+    "warnLargePlotAreaSqm": {
+      "id": "warnLargePlotAreaSqm",
+      "label": "Large Parcel Advisory Warning Threshold",
+      "value": 20000,
+      "unit": "m2",
+      "source": {
+        "document": "Engineering Input Sanity Guard",
+        "clause": "Large site multi-building / EIA threshold advisory",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
+    "maxPlotAreaSqm": {
+      "id": "maxPlotAreaSqm",
+      "label": "Maximum Single-Parcel Area Hard Stop",
+      "value": 50000,
+      "unit": "m2",
+      "source": {
+        "document": "Engineering Input Sanity Guard",
+        "clause": "Upper single-parcel urban feasibility boundary (~31.25 rai)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
+    "minAverageWidthM": {
+      "id": "minAverageWidthM",
+      "label": "Minimum Parcel Average / Inscribed Width Warning Threshold",
+      "value": 6.0,
+      "unit": "m",
+      "source": {
+        "document": "Engineering Input Sanity Guard",
+        "clause": "Sliver guard vs smallest opposite setback pair (2m neighbour + 2-3m road)",
+        "urlOrPage": "docs/ASSUMPTIONS.md"
+      },
+      "status": "unverified"
+    },
     "basementParkingCountsTowardFar": {
       "id": "basementParkingCountsTowardFar",
       "label": "Basement Parking Exempted from FAR Budget (Design Strategy Choice)",

@@ -66,12 +66,13 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       computeTimeMs: Math.round((performance.now() - t0) * 100) / 100,
     };
   }
-  const validated = validateAndRepairPlot(input.plotRingLngLat);
+  const validated = validateAndRepairPlot(input.plotRingLngLat, input.rulesPack);
 
   if (!validated.valid) {
     return {
       valid: false,
       errorMessage: validated.errorMessage ?? 'Invalid plot polygon.',
+      noRoadFrontage: false,
       validationWarnings: validated.warnings,
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: false,
@@ -115,6 +116,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       valid: false,
       errorMessage:
         `Plot centroid lies outside modelled Phra Khanong zones (${input.rulesPack.packId === 'plan2013' ? 'ย.7-21' : 'ย.10-5 East / ย.9-26 West'}). Evaluation is disabled outside mapped boundaries instead of extrapolating.`,
+      noRoadFrontage: false,
       validationWarnings: [],
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: true,
@@ -190,14 +192,34 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   if (ctx.straddlingZone) {
     warnings.push(`Plot straddles the ${effectivePack.zone.code} boundary (evaluated using centroid zone).`);
   }
-  if (ctx.roadEdges.length === 0) {
+  const noRoadFrontage = ctx.roadEdges.length === 0;
+  if (noRoadFrontage) {
     warnings.push('No road frontage selected - height capped below 23 m');
+  }
+
+  const anyConceptAvailable = concepts.some((c) => c.available && c.floorCount > 0);
+  let infeasibleReason: string | undefined;
+  if (!anyConceptAvailable) {
+    if (env.allowedEnvelopeSlices.length === 0) {
+      if (env.ghostLayers.setbacks.slices.length === 0) {
+        infeasibleReason = `Perimeter setbacks consumed the entire buildable footprint (${validated.areaSqm.toFixed(0)} m² plot, min width ${validated.minThicknessM.toFixed(1)} m).`;
+      } else if (env.ghostLayers.height_plane.slices.length === 0) {
+        infeasibleReason = `2x road height plane clipped all buildable area above perimeter setbacks.`;
+      } else {
+        infeasibleReason = `Zoning height/area caps (${ctx.heightCapReason}) left zero feasible buildable floors.`;
+      }
+    } else {
+      const pocketArea = env.allowedEnvelopeSlices[0]?.footprintAreaSqm ?? 0;
+      infeasibleReason = `Remaining setback-clear pocket (${pocketArea.toFixed(1)} m²) is too narrow or small to fit a viable concept floorplate.`;
+    }
   }
 
   const plotPolygonLngLat = polygonsUtmToLngLat([[validated.outerRingUtm]])[0];
 
   const computed: FeasibilityResult = {
     valid: true,
+    infeasibleReason,
+    noRoadFrontage,
     validationWarnings: warnings,
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
     outsideZone: ctx.outsideZone,

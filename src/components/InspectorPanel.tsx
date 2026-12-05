@@ -15,6 +15,7 @@ export function InspectorPanel() {
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectEdge = useAppStore((s) => s.selectEdge);
   const updateEdge = useAppStore((s) => s.updateEdge);
+  const markNearestEdgeAsRoad = useAppStore((s) => s.markNearestEdgeAsRoad);
   const siteLoading = useAppStore((s) => s.siteLoading);
   const siteError = useAppStore((s) => s.siteError);
   const computeError = useAppStore((s) => s.computeError);
@@ -216,11 +217,42 @@ export function InspectorPanel() {
 
         {result && result.valid && (
           <>
-            {result.validationWarnings.map((w, i) => (
-              <div key={i} className="banner warn" data-testid="validation-warning">
-                {w}
+            {result.noRoadFrontage && (
+              <div
+                className="banner error"
+                data-testid="no-road-banner"
+                style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+              >
+                <div>
+                  <strong>No road frontage - not buildable as drawn.</strong> All plot edges are
+                  marked Neighbour (`0 m`). Building Control requires public road access; concepts
+                  below are <em>illustrative only (fail road frontage)</em>.
+                </div>
+                <button
+                  type="button"
+                  className="btn primary"
+                  style={{ alignSelf: 'flex-start', fontSize: 11.5, padding: '4px 10px' }}
+                  onClick={markNearestEdgeAsRoad}
+                  data-testid="mark-nearest-road-btn"
+                >
+                  Mark nearest edge as road
+                </button>
               </div>
-            ))}
+            )}
+
+            {result.infeasibleReason && (
+              <div className="banner error" data-testid="infeasible-reason-banner">
+                <strong>No buildable concept generated:</strong> {result.infeasibleReason}
+              </div>
+            )}
+
+            {result.validationWarnings
+              .filter((w) => !(result.noRoadFrontage && /No road frontage/i.test(w)))
+              .map((w, i) => (
+                <div key={i} className="banner warn" data-testid="validation-warning">
+                  {w}
+                </div>
+              ))}
 
             {/* KPI Summary Grid */}
             <div className="kpi-grid">
@@ -358,7 +390,14 @@ export function InspectorPanel() {
 
             {/* Concept Switcher */}
             <div>
-              <div className="section-title">Concept Designs & Envelope</div>
+              <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span>Concept Designs & Envelope</span>
+                {result.noRoadFrontage && (
+                  <span className="badge fail" data-testid="illustrative-no-road-badge">
+                    Illustrative — fails road frontage
+                  </span>
+                )}
+              </div>
               <div className="seg-group" style={{ width: '100%' }} role="tablist" aria-label="Concept designs">
                 {(['A', 'B', 'C', 'envelope'] as SelectedConceptId[]).map((cid) => {
                   const c = result.concepts.find((x) => x.id === cid);
@@ -409,11 +448,18 @@ export function InspectorPanel() {
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: 12 }}>{selectedConcept.name}</strong>
-                    <span className={`badge ${selectedConcept.overallPass ? 'pass' : 'fail'}`}>
-                      {selectedConcept.overallPass ? 'ALL CHECKS PASS' : 'CHECKLIST FAIL'}
-                    </span>
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                      {result.noRoadFrontage && (
+                        <span className="badge fail">
+                          Illustrative only
+                        </span>
+                      )}
+                      <span className={`badge ${selectedConcept.overallPass ? 'pass' : 'fail'}`}>
+                        {selectedConcept.overallPass ? 'ALL CHECKS PASS' : 'CHECKLIST FAIL'}
+                      </span>
+                    </div>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                     {selectedConcept.subtitle}

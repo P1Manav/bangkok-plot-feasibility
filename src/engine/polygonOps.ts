@@ -12,8 +12,8 @@ import {
   type PathD,
   type PathsD,
 } from 'clipper2-ts';
-import type { LngLatRing, UtmPolygon, UtmRing } from './types';
-import { polygonAreaUtm, ringToUtm, signedAreaUtm } from './projection';
+import type { LngLatRing, RulesPack, UtmPolygon, UtmRing } from './types';
+import { polygonAreaUtm, ringPerimeterUtm, ringToUtm, signedAreaUtm } from './projection';
 
 const CLIPPER_PRECISION = 4; // 0.1 mm resolution in UTM metres
 
@@ -305,18 +305,57 @@ export interface ValidatedPlot {
   errorMessage?: string;
   outerRingUtm: UtmRing;
   areaSqm: number;
+  perimeterM: number;
+  minThicknessM: number;
   repairedFromSelfIntersection: boolean;
   warnings: string[];
 }
 
-export function validateAndRepairPlot(plotRingLngLat: LngLatRing): ValidatedPlot {
+function computeMinOrientedThicknessM(ring: UtmRing): number {
+  if (ring.length < 3) return 0;
+  let bestWidth = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    let minN = Infinity;
+    let maxN = -Infinity;
+    for (const pt of ring) {
+      const projN = pt[0] * nx + pt[1] * ny;
+      if (projN < minN) minN = projN;
+      if (projN > maxN) maxN = projN;
+    }
+    const w = maxN - minN;
+    if (w < bestWidth) bestWidth = w;
+  }
+  return Number.isFinite(bestWidth) ? bestWidth : 0;
+}
+
+export function validateAndRepairPlot(
+  plotRingLngLat: LngLatRing,
+  rulesPack?: RulesPack
+): ValidatedPlot {
   const warnings: string[] = [];
+  const minAreaSqm = rulesPack?.rules.minPlotAreaSqm?.value ?? 25;
+  const warnLargeAreaSqm = rulesPack?.rules.warnLargePlotAreaSqm?.value ?? 20000;
+  const maxAreaSqm = rulesPack?.rules.maxPlotAreaSqm?.value ?? 50000;
+  const minAvgWidthM = rulesPack?.rules.minAverageWidthM?.value ?? 6.0;
+
   if (!plotRingLngLat || plotRingLngLat.length < 3) {
     return {
       valid: false,
       errorMessage: 'Plot must have at least 3 vertices.',
       outerRingUtm: [],
       areaSqm: 0,
+      perimeterM: 0,
+      minThicknessM: 0,
       repairedFromSelfIntersection: false,
       warnings,
     };
@@ -344,6 +383,8 @@ export function validateAndRepairPlot(plotRingLngLat: LngLatRing): ValidatedPlot
       errorMessage: 'Plot collapses to fewer than 3 distinct vertices.',
       outerRingUtm: [],
       areaSqm: 0,
+      perimeterM: 0,
+      minThicknessM: 0,
       repairedFromSelfIntersection: false,
       warnings,
     };
@@ -368,6 +409,8 @@ export function validateAndRepairPlot(plotRingLngLat: LngLatRing): ValidatedPlot
         errorMessage: 'Self-intersecting polygon could not be repaired into a valid area.',
         outerRingUtm: [],
         areaSqm: 0,
+        perimeterM: 0,
+        minThicknessM: 0,
         repairedFromSelfIntersection: true,
         warnings,
       };
@@ -383,15 +426,59 @@ export function validateAndRepairPlot(plotRingLngLat: LngLatRing): ValidatedPlot
   }
 
   const areaSqm = Math.abs(signedAreaUtm(repairedRing));
-  if (areaSqm < 25) {
+  const perimeterM = ringPerimeterUtm(repairedRing);
+  const minThicknessM = computeMinOrientedThicknessM(repairedRing);
+
+  if (areaSqm < minAreaSqm) {
     return {
       valid: false,
-      errorMessage: `Plot area (${areaSqm.toFixed(1)} m²) is below minimum feasible parcel threshold (25 m²).`,
+      errorMessage: `Plot area (${areaSqm.toFixed(1)} m²) is below minimum feasible parcel threshold (${minAreaSqm} m²).`,
       outerRingUtm: repairedRing,
       areaSqm,
+      perimeterM,
+      minThicknessM,
       repairedFromSelfIntersection: selfIntersecting,
       warnings,
     };
+  }
+
+  if (areaSqm > maxAreaSqm) {
+    return {
+      valid: false,
+      errorMessage: `Plot area (${Math.round(areaSqm).toLocaleString()} m²) exceeds single-parcel urban feasibility limit (${maxAreaSqm.toLocaleString()} m²). Split into separate development lots.`,
+      outerRingUtm: repairedRing,
+      areaSqm,
+      perimeterM,
+      minThicknessM,
+      repairedFromSelfIntersection: selfIntersecting,
+      warnings,
+    };
+  }
+
+  if (areaSqm > warnLargeAreaSqm) {
+    warnings.push(
+      `Large plot (${Math.round(areaSqm).toLocaleString()} m² > ${warnLargeAreaSqm.toLocaleString()} m²): multi-building masterplan or EIA/traffic rules likely apply.`
+    );
+  }
+
+  const avgHalfPerimWidthM = perimeterM > 0 ? (2 * areaSqm) / perimeterM : 0;
+  if (minThicknessM < 0.8) {
+    return {
+      valid: false,
+      errorMessage: `Degenerate sliver polygon (minimum thickness ${minThicknessM.toFixed(2)} m < 0.8 m).`,
+      outerRingUtm: repairedRing,
+      areaSqm,
+      perimeterM,
+      minThicknessM,
+      repairedFromSelfIntersection: selfIntersecting,
+      warnings,
+    };
+  }
+
+  if (minThicknessM < minAvgWidthM || avgHalfPerimWidthM < minAvgWidthM) {
+    warnings.push(
+      `Narrow sliver parcel (min width ${minThicknessM.toFixed(1)} m / avg thickness ${avgHalfPerimWidthM.toFixed(1)} m < ${minAvgWidthM.toFixed(1)} m required to clear perimeter setbacks); buildable core may vanish.`
+    );
   }
 
   if (areaSqm < 100) {
@@ -402,6 +489,8 @@ export function validateAndRepairPlot(plotRingLngLat: LngLatRing): ValidatedPlot
     valid: true,
     outerRingUtm: repairedRing,
     areaSqm,
+    perimeterM,
+    minThicknessM,
     repairedFromSelfIntersection: selfIntersecting,
     warnings,
   };

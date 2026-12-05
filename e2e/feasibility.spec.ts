@@ -194,6 +194,25 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await expect(page.getByTestId('active-zone-code')).toContainText(/ย\.9-26/);
     }
 
+    // No-road frontage mode on soi-6m: toggle road edge off, assert banner + badge, click "Mark nearest edge as road"
+    await page.getByLabel('Plot preset').selectOption('soi-6m');
+    await expect(page.getByTestId('kpi-max-road')).toContainText(/6\.0|8\.0/);
+    await page.getByTestId('inspector-tab-edges').click();
+    for (let k = 0; k < 4; k++) {
+      if (await page.getByTestId('no-road-banner').isVisible().catch(() => false)) break;
+      const roadRowToggle = page.locator('.edge-row', { hasText: /Road \(/ }).first().getByRole('button', { name: 'Toggle' });
+      if ((await roadRowToggle.count()) > 0) {
+        await roadRowToggle.click();
+        await page.waitForTimeout(150);
+      } else {
+        break;
+      }
+    }
+    await expect(page.getByTestId('no-road-banner')).toBeVisible();
+    await expect(page.getByTestId('illustrative-no-road-badge')).toBeVisible();
+    await page.getByTestId('mark-nearest-road-btn').click();
+    await expect(page.getByTestId('no-road-banner')).toBeHidden();
+
     // Mobile viewport sanity (390 x 844)
     await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
     await page.waitForTimeout(300);

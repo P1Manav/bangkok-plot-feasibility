@@ -119,3 +119,86 @@ export function prefillEdgesFromOsm(
 
   return edges;
 }
+
+/**
+ * Finds the single plot edge closest to any mapped OSM/enriched road for the explicit
+ * one-click "Mark nearest edge as road" action (never applied silently).
+ */
+export function findNearestRoadEdgeMatch(
+  plotRingLngLat: LngLatRing,
+  roadsFC: FeatureCollection<LineString> | null
+): PlotEdgeInput {
+  const ring = normalizePlotRingCcw(plotRingLngLat);
+  const n = ring.length;
+  if (n < 3) {
+    return {
+      index: 0,
+      role: 'road',
+      roadWidthM: 8,
+      osmEstimated: true,
+      widthSource: 'fallback_default',
+      widthSourceNote: 'Fallback 8 m lane assumption (user clicked mark nearest road)',
+    };
+  }
+
+  let bestEdgeIdx = 0;
+  let bestDistM = Infinity;
+  let bestRoad: Feature<LineString> | null = null;
+
+  const roadFeatures = roadsFC?.features ?? [];
+  if (roadFeatures.length > 0) {
+    const lons = ring.map((p) => p[0]);
+    const lats = ring.map((p) => p[1]);
+    const pad = 0.003; // ~330 m search radius
+    const minLon = Math.min(...lons) - pad;
+    const maxLon = Math.max(...lons) + pad;
+    const minLat = Math.min(...lats) - pad;
+    const maxLat = Math.max(...lats) + pad;
+    const nearby = roadFeatures.filter((f) =>
+      f.geometry.coordinates.some(
+        ([x, y]) => x >= minLon && x <= maxLon && y >= minLat && y <= maxLat
+      )
+    );
+    const pool = nearby.length > 0 ? nearby : roadFeatures;
+
+    for (let i = 0; i < n; i++) {
+      const p1 = ring[i];
+      const p2 = ring[(i + 1) % n];
+      const mid = turf.point([(p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5]);
+      for (const road of pool) {
+        const snapped = turf.nearestPointOnLine(road, mid, { units: 'meters' });
+        const distM = snapped.properties.dist ?? Infinity;
+        if (distM < bestDistM) {
+          bestDistM = distM;
+          bestEdgeIdx = i;
+          bestRoad = road;
+        }
+      }
+    }
+  }
+
+  if (bestRoad) {
+    const widthM = Number(bestRoad.properties?.['width'] ?? 8);
+    const widthSource = String(bestRoad.properties?.['widthSource'] ?? 'class_default');
+    return {
+      index: bestEdgeIdx,
+      role: 'road',
+      roadWidthM: widthM,
+      roadName: (bestRoad.properties?.['name'] as string | null) ?? undefined,
+      osmEstimated: widthSource !== 'osm_width',
+      widthSource,
+      widthSourceNote:
+        (bestRoad.properties?.['widthSourceNote'] as string | undefined) ??
+        `Matched nearest road edge (${bestDistM.toFixed(0)} m away)`,
+    };
+  }
+
+  return {
+    index: 0,
+    role: 'road',
+    roadWidthM: 8,
+    osmEstimated: true,
+    widthSource: 'fallback_default',
+    widthSourceNote: 'Marked nearest edge with 8 m assumed width (no OSM roads loaded)',
+  };
+}
