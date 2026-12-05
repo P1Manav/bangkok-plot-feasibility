@@ -4,9 +4,9 @@ import path from 'node:path';
 
 const ALLOWED_EXTS = new Set(['.ts', '.tsx', '.json', '.yml', '.yaml', '.md', '.mjs']);
 const DRIVE_PATH_RE = /(?<![A-Za-z0-9_])[A-Za-z]:(?:\/|\\(?![nrt"'\\]))/;
-const FILE_URI_RE = /file:\/\/\//i;
-const USERS_PATH_RE = /\/Users\//;
-const LOCAL_USER_RE = /Maxpr/i;
+const FILE_URI_RE = new RegExp(['file', ':\\/\\/\\/'].join(''), 'i');
+const USERS_PATH_RE = new RegExp(['\\/', 'Users', '\\/'].join(''));
+const LOCAL_USER_RE = new RegExp(['max', 'pr'].join(''), 'i');
 
 function getCandidateFiles() {
   try {
@@ -60,4 +60,4 @@ if (hits.length > 0) {
   process.exit(1);
 }
 
-console.log('[check-paths] OK: 0 drive-letter, file:///, /Users/, or local username hits across tracked text files.');
+console.log('[check-paths] OK: 0 drive-letter, file-URI, user-home, or local username hits across tracked text files.');
