@@ -4,7 +4,9 @@ import { PLOT_PRESETS } from '../utils/presets';
 
 export function HeaderBar() {
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const helpWrapRef = useRef<HTMLDivElement | null>(null);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
   const drawMode = useAppStore((s) => s.drawMode);
   const setDrawMode = useAppStore((s) => s.setDrawMode);
   const clearPlot = useAppStore((s) => s.clearPlot);
@@ -27,14 +29,20 @@ export function HeaderBar() {
   const openLandingView = useAppStore((s) => s.openLandingView);
 
   useEffect(() => {
-    if (!showShortcuts) return;
+    if (!showShortcuts && !moreOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (helpWrapRef.current && !helpWrapRef.current.contains(e.target as Node)) {
+      if (showShortcuts && helpWrapRef.current && !helpWrapRef.current.contains(e.target as Node)) {
         setShowShortcuts(false);
+      }
+      if (moreOpen && moreWrapRef.current && !moreWrapRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowShortcuts(false);
+      if (e.key === 'Escape') {
+        setShowShortcuts(false);
+        setMoreOpen(false);
+      }
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
@@ -42,7 +50,7 @@ export function HeaderBar() {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [showShortcuts]);
+  }, [showShortcuts, moreOpen]);
 
   return (
     <header className="header-bar">
@@ -193,78 +201,140 @@ export function HeaderBar() {
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn"
-          disabled={!result?.valid}
-          onClick={() => {
-            void generateShareUrl();
-          }}
-          data-testid="share-link-btn"
-          title="Encode plot, edges, assumptions & setback mode into URL hash"
-        >
-          {shareFeedback ?? 'Share'}
-        </button>
+        <div className="header-secondary-desktop">
+          <button
+            type="button"
+            className="btn"
+            disabled={!result?.valid}
+            onClick={() => {
+              void generateShareUrl();
+            }}
+            data-testid="share-link-btn"
+            title="Encode plot, edges, assumptions & setback mode into URL hash"
+          >
+            {shareFeedback ?? 'Share'}
+          </button>
 
-        <button
-          type="button"
-          className="btn"
-          disabled={!result?.valid}
-          onClick={togglePrintSummary}
-          data-testid="print-summary-btn"
-          title="Open A4 printable Feasibility Summary"
-        >
-          Summary / Print
-        </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!result?.valid}
+            onClick={togglePrintSummary}
+            data-testid="print-summary-btn"
+            title="Open A4 printable Feasibility Summary"
+          >
+            Summary / Print
+          </button>
 
-        <button
-          type="button"
-          className="btn"
-          onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-          aria-label="Toggle color theme"
-        >
-          {theme === 'light' ? 'Dark' : 'Light'}
-        </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+            aria-label="Toggle color theme"
+          >
+            {theme === 'light' ? 'Dark' : 'Light'}
+          </button>
 
-        <div ref={helpWrapRef} style={{ position: 'relative' }}>
+          <div ref={helpWrapRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="btn compact"
+              onClick={() => setShowShortcuts((v) => !v)}
+              aria-expanded={showShortcuts}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts & tips (?)"
+              data-testid="shortcuts-help-btn"
+            >
+              ?
+            </button>
+            {showShortcuts && (
+              <div className="shortcuts-popover" role="dialog" aria-label="Keyboard shortcuts" data-testid="shortcuts-popover">
+                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Shortcuts</div>
+                <div className="shortcut-row">
+                  <span>Undo last edit / draw vertex</span>
+                  <kbd>Ctrl / Cmd + Z</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Redo edit</span>
+                  <kbd>Ctrl + Shift + Z</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Redo (alt)</span>
+                  <kbd>Ctrl + Y</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Cancel draw / close dialog</span>
+                  <kbd>Esc</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Reshape parcel live</span>
+                  <span>Drag vertices</span>
+                </div>
+                <div className="shortcut-row">
+                  <span>Set road width</span>
+                  <span>Click edge pill</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Collapsed actions menu (< 1100px mobile & tablet) */}
+        <div ref={moreWrapRef} className="header-more-mobile" style={{ position: 'relative' }}>
           <button
             type="button"
             className="btn compact"
-            onClick={() => setShowShortcuts((v) => !v)}
-            aria-expanded={showShortcuts}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts & tips (?)"
-            data-testid="shortcuts-help-btn"
+            aria-expanded={moreOpen}
+            aria-label="More actions"
+            data-testid="header-more-btn"
+            onClick={() => setMoreOpen((v) => !v)}
           >
-            ?
+            More ▾
           </button>
-          {showShortcuts && (
-            <div className="shortcuts-popover" role="dialog" aria-label="Keyboard shortcuts" data-testid="shortcuts-popover">
-              <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Shortcuts</div>
-              <div className="shortcut-row">
-                <span>Undo last edit / draw vertex</span>
-                <kbd>Ctrl / Cmd + Z</kbd>
-              </div>
-              <div className="shortcut-row">
-                <span>Redo edit</span>
-                <kbd>Ctrl + Shift + Z</kbd>
-              </div>
-              <div className="shortcut-row">
-                <span>Redo (alt)</span>
-                <kbd>Ctrl + Y</kbd>
-              </div>
-              <div className="shortcut-row">
-                <span>Cancel draw / close dialog</span>
-                <kbd>Esc</kbd>
-              </div>
-              <div className="shortcut-row">
-                <span>Reshape parcel live</span>
-                <span>Drag vertices</span>
-              </div>
-              <div className="shortcut-row">
-                <span>Set road width</span>
-                <span>Click edge pill</span>
-              </div>
+          {moreOpen && (
+            <div className="shortcuts-popover" style={{ width: 200 }} role="menu" data-testid="header-more-menu">
+              <button
+                type="button"
+                className="btn compact"
+                disabled={!result?.valid}
+                onClick={() => {
+                  void generateShareUrl();
+                  setMoreOpen(false);
+                }}
+              >
+                {shareFeedback ?? 'Copy Share Link'}
+              </button>
+              <button
+                type="button"
+                className="btn compact"
+                disabled={!result?.valid}
+                onClick={() => {
+                  togglePrintSummary();
+                  setMoreOpen(false);
+                }}
+              >
+                Summary / Print A4
+              </button>
+              <button
+                type="button"
+                className="btn compact"
+                onClick={() => {
+                  setTheme(theme === 'light' ? 'dark' : 'light');
+                  setMoreOpen(false);
+                }}
+              >
+                Theme: {theme === 'light' ? 'Switch to Dark' : 'Switch to Light'}
+              </button>
+              <button
+                type="button"
+                className="btn compact"
+                onClick={() => {
+                  openLandingView();
+                  setMoreOpen(false);
+                }}
+              >
+                Overview / Home
+              </button>
             </div>
           )}
         </div>

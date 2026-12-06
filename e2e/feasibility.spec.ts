@@ -290,7 +290,10 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByRole('complementary', { name: 'Feasibility inspector' }).getByTestId('road-sensitivity-table')).toBeVisible();
     await page.getByTestId('edge-editor-card').getByTestId('sensitivity-row-10').click();
     await expect(page.getByTestId('kpi-max-road')).toContainText('10.0 m');
-    // Setback conflict live toggle on <23m plot
+    await expect(page.getByTestId('verdict-card')).toBeVisible();
+    // Collapsed accordion expands on click for setback & basement legal conflict toggles
+    await expect(page.getByTestId('key-assumptions-strip')).toBeHidden();
+    await page.getByTestId('assumptions-accordion-toggle').click();
     await expect(page.getByTestId('key-assumptions-strip')).toBeVisible();
     await page.getByTestId('setback-per-wall').click();
     await expect(page.getByTestId('setback-conflict-delta')).toBeVisible();
@@ -306,6 +309,9 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     // Return to L-Sukhumvit for Basement FAR toggle, Assumptions bounds clamping, Share Link, Print Summary, Binding Constraint & Data Quality
     await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
     await expect(page.getByTestId('road-confidence-badge')).toContainText(/verified \(BMA\)/i);
+    if (await page.getByTestId('key-assumptions-strip').isHidden()) {
+      await page.getByTestId('assumptions-accordion-toggle').click();
+    }
     await expect(page.getByTestId('basement-far-delta')).toBeVisible();
     await page.getByTestId('basement-far-no').click();
     await expect(page.getByTestId('parking-basement')).toContainText(/FAR Exempt/i);
@@ -436,7 +442,24 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
     expect(overflow).toBe(false);
+    // Verify <1100px More menu and <720px mobile bottom-sheet snaps leaving >=55vh map space
+    await expect(page.getByTestId('header-more-btn')).toBeVisible();
+    await page.getByTestId('header-more-btn').click();
+    await expect(page.getByTestId('header-more-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('mobile-sheet-handle')).toBeVisible();
+    const sheetHalfBox = await page.getByLabel('Feasibility inspector').boundingBox();
+    expect(sheetHalfBox).not.toBeNull();
+    expect(844 - (sheetHalfBox?.height ?? 844)).toBeGreaterThanOrEqual(464); // >= 55vh of 844px
     await page.screenshot({ path: `${SCREENSHOT_DIR}/06-mobile-viewport.png` });
+    await page.getByTestId('mobile-sheet-handle').click(); // half -> full
+    await page.waitForTimeout(260);
+    const sheetFullBox = await page.getByLabel('Feasibility inspector').boundingBox();
+    expect(sheetFullBox!.height).toBeGreaterThan(sheetHalfBox!.height + 80);
+    await page.getByTestId('mobile-sheet-handle').click(); // full -> peek
+    await page.waitForTimeout(260);
+    const sheetPeekBox = await page.getByLabel('Feasibility inspector').boundingBox();
+    expect(sheetPeekBox!.height).toBeLessThan(180);
 
     expect(errors).toEqual([]);
   });

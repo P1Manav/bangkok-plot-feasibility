@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
 import { formatDelta, formatNumber, normalizeZero } from '../utils/format';
 import { formatStatusLabel, getStatusTooltip } from '../utils/statusFormat';
@@ -41,6 +41,8 @@ export function InspectorPanel() {
   const selectEdge = useAppStore((s) => s.selectEdge);
   const updateEdge = useAppStore((s) => s.updateEdge);
   const markNearestEdgeAsRoad = useAppStore((s) => s.markNearestEdgeAsRoad);
+  const applyPreset = useAppStore((s) => s.applyPreset);
+  const setDrawMode = useAppStore((s) => s.setDrawMode);
   const siteData = useAppStore((s) => s.siteData);
   const showDataQuality = useAppStore((s) => s.showDataQuality);
   const toggleDataQuality = useAppStore((s) => s.toggleDataQuality);
@@ -89,6 +91,13 @@ export function InspectorPanel() {
   );
 
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+  const [assumptionsAccordionOpen, setAssumptionsAccordionOpen] = useState(false);
+  const [sheetSnap, setSheetSnap] = useState<'peek' | 'half' | 'full'>('half');
+  const dragStartYRef = useRef<number | null>(null);
+
+  const cycleSheetSnap = () => {
+    setSheetSnap((cur) => (cur === 'peek' ? 'half' : cur === 'half' ? 'full' : 'peek'));
+  };
 
   const bindingConstraint = useMemo(() => {
     if (!result || !result.valid) return null;
@@ -173,6 +182,11 @@ export function InspectorPanel() {
     return [...entries, ...btEntries];
   }, [pack, buildingTypeId]);
 
+  const activeBtCfg = useMemo(
+    () => pack.buildingTypes.find((b) => b.id === buildingTypeId) ?? pack.buildingTypes[0],
+    [pack, buildingTypeId]
+  );
+
   const ruleStatusCounts = useMemo(() => {
     const items = [...allRulesEntries, ...pack.bonuses];
     let verified = 0;
@@ -207,10 +221,43 @@ export function InspectorPanel() {
     return [...rulesItems, ...pack.bonuses, ...btItems].filter((x) => x.status === 'verified').length;
   }, [pack]);
 
-  const activeBtCfg = useMemo(
-    () => pack.buildingTypes.find((b) => b.id === buildingTypeId) ?? pack.buildingTypes[0],
-    [pack, buildingTypeId]
-  );
+  const verdictSummary = useMemo(() => {
+    if (!result || !result.valid) return null;
+    const btShort = activeBtCfg?.label.split(' ')[0] ?? 'Building';
+    if (result.noRoadFrontage) {
+      return {
+        tone: 'fail' as const,
+        headline: 'Not buildable — no public road frontage',
+        detail: 'Mark at least one plot edge facing a public road to compute statutory setbacks and permit access.',
+      };
+    }
+    if (result.infeasible) {
+      return {
+        tone: 'fail' as const,
+        headline: 'Not buildable as drawn',
+        detail: result.infeasibleReasons[0] ?? 'Setbacks or height caps reduce buildable core to zero.',
+      };
+    }
+    const maxConcept = selectedConcept;
+    if (!result.highRiseAllowed) {
+      return {
+        tone: maxConcept?.overallPass ? ('warn' as const) : ('fail' as const),
+        headline: `Low-rise only (<23 m) on ${result.effectiveMaxRoadWidthM.toFixed(1)} m road`,
+        detail: maxConcept
+          ? `${maxConcept.name}: ${formatNumber(maxConcept.totalGfaSqm)} m² GFA · ${maxConcept.maxHeightM.toFixed(1)} m (${maxConcept.floorCount}F)`
+          : `Allowed up to ${result.envelopeMaxHeightM.toFixed(1)} m (${formatNumber(result.envelopeCappedGfaSqm)} m² env).`,
+      };
+    }
+    return {
+      tone: maxConcept?.overallPass || selectedConceptId === 'envelope' ? ('pass' as const) : ('warn' as const),
+      headline: maxConcept?.overallPass
+        ? `Feasible for high-rise ${btShort.toLowerCase()}`
+        : `High-rise envelope unlocked (${result.effectiveMaxRoadWidthM.toFixed(1)} m road)`,
+      detail: maxConcept
+        ? `Design ${maxConcept.id}: ${formatNumber(maxConcept.totalGfaSqm)} m² GFA · FAR ${maxConcept.farUsed.toFixed(2)}:1 · ${maxConcept.maxHeightM.toFixed(1)} m (${maxConcept.floorCount}F)`
+        : `Max envelope: ${formatNumber(result.envelopeCappedGfaSqm)} m² · ${result.envelopeMaxHeightM.toFixed(1)} m (${result.allowedEnvelopeSlices.length}F).`,
+    };
+  }, [result, activeBtCfg, selectedConcept, selectedConceptId]);
 
   // DataQualityPanel is lazy-loaded when toggled to keep initial main entry chunk < 500 kB.
 
@@ -235,7 +282,50 @@ export function InspectorPanel() {
   }
 
   return (
-    <aside className="inspector" aria-label="Feasibility inspector">
+    <aside
+      className={`inspector sheet-${sheetSnap}`}
+      aria-label="Feasibility inspector"
+    >
+      <div
+        className="sheet-handle-bar"
+        onPointerDown={(e) => {
+          dragStartYRef.current = e.clientY;
+        }}
+        onPointerUp={(e) => {
+          if (dragStartYRef.current !== null) {
+            const dy = e.clientY - dragStartYRef.current;
+            dragStartYRef.current = null;
+            if (Math.abs(dy) > 30) {
+              setSheetSnap((cur) => {
+                if (dy < 0) return cur === 'peek' ? 'half' : 'full';
+                return cur === 'full' ? 'half' : 'peek';
+              });
+              return;
+            }
+          }
+          cycleSheetSnap();
+        }}
+      >
+        <button
+          type="button"
+          className="sheet-handle-btn"
+          data-testid="mobile-sheet-handle"
+          aria-label={`Toggle mobile panel height (currently ${sheetSnap})`}
+        >
+          <span className="sheet-pill" aria-hidden="true" />
+          <span className="sheet-handle-label">
+            {verdictSummary ? verdictSummary.headline : 'Feasibility panel'} ·{' '}
+            {sheetSnap === 'peek' ? 'Expand' : sheetSnap === 'half' ? 'Full' : 'Collapse'}
+          </span>
+        </button>
+      </div>
+      <div className="sr-only" aria-live="polite" data-testid="inspector-live-summary">
+        {verdictSummary
+          ? `${verdictSummary.headline}. ${verdictSummary.detail}`
+          : result?.outsideZone
+            ? 'Outside study area.'
+            : 'Plot cleared — select a preset or draw a parcel.'}
+      </div>
       <div className="inspector-scroll">
         {/* Zone header block */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -349,13 +439,43 @@ export function InspectorPanel() {
         {computeError && <div className="banner error">{computeError}</div>}
 
         {!result && (
-          <div className="banner warn">
-            No active plot. Use <strong>Draw Plot</strong> or select a <strong>Preset</strong> in the top bar.
+          <div className="banner warn" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div>
+              <strong>No active plot.</strong> Draw a polygon directly on the map, or load a Sukhumvit / Soi preset to inspect zoning limits.
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn primary compact"
+                onClick={() => applyPreset('l-sukhumvit')}
+              >
+                Load Sukhumvit 31m
+              </button>
+              <button
+                type="button"
+                className="btn compact"
+                onClick={() => setDrawMode('polygon')}
+              >
+                Draw polygon
+              </button>
+            </div>
           </div>
         )}
 
         {result && !result.valid && (
-          <div className="banner error">{result.errorMessage ?? 'Invalid plot geometry.'}</div>
+          <div className="banner error" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div>{result.errorMessage ?? 'Invalid plot geometry.'}</div>
+            {result.outsideZone && (
+              <button
+                type="button"
+                className="btn compact"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => applyPreset('l-sukhumvit')}
+              >
+                Jump back to Phra Khanong parcel
+              </button>
+            )}
+          </div>
         )}
 
         {result && result.valid && (
@@ -403,6 +523,21 @@ export function InspectorPanel() {
                 <strong>Result depends on estimated road width</strong> (Edge{' '}
                 {result.estimatedRoadEdgesAffecting.map((i) => `#${i + 1}`).join(', ')}). Check the{' '}
                 <strong>Sensitivity Table</strong> or click <strong>Confirm width</strong> in Edge Editor / Edges tab.
+              </div>
+            )}
+
+            {verdictSummary && (
+              <div
+                className={`section-card verdict-card tone-${verdictSummary.tone}`}
+                data-testid="verdict-card"
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontWeight: 600, fontSize: 13.5 }}>{verdictSummary.headline}</span>
+                  <span className={`badge ${verdictSummary.tone}`}>
+                    {verdictSummary.tone === 'pass' ? 'FEASIBLE' : verdictSummary.tone === 'warn' ? 'LIMITED' : 'BLOCKED'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{verdictSummary.detail}</div>
               </div>
             )}
 
@@ -462,176 +597,7 @@ export function InspectorPanel() {
               </div>
             </div>
 
-            {/* Key Assumptions & Unsettled Setback Conflict Strip (Tasks C.1 & C.2) */}
-            <div data-testid="key-assumptions-strip" className="section-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Key assumptions & legal conflicts
-                </span>
-                <div className="seg-group" role="radiogroup" aria-label="Setback band mode">
-                  <button
-                    type="button"
-                    className={`seg-btn ${setbackBandMode === 'whole_building' ? 'active' : ''}`}
-                    style={{ fontSize: 11, padding: '4px 8px' }}
-                    onClick={() => setSetbackBandMode('whole_building')}
-                    data-testid="setback-whole-building"
-                    title="Conservative MR 55 Cl. 50 reading: building height band governs all floors"
-                  >
-                    Setback: Whole bldg
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${setbackBandMode === 'per_wall' ? 'active' : ''}`}
-                    style={{ fontSize: 11, padding: '4px 8px' }}
-                    onClick={() => setSetbackBandMode('per_wall')}
-                    data-testid="setback-per-wall"
-                    title="Stepped BMA 2544 Cl. 54 reading: 2 m <=9 m floors, 3 m >9 m"
-                  >
-                    Per wall
-                  </button>
-                </div>
-              </div>
-
-              {result.setbackConflictDelta && (
-                <div
-                  className="mono"
-                  style={{ fontSize: 11, color: 'var(--text-secondary)' }}
-                  data-testid="setback-conflict-delta"
-                >
-                  {normalizeZero(result.setbackConflictDelta.gfaDeltaSqm, 0) === 0 &&
-                  normalizeZero(result.setbackConflictDelta.heightDeltaM, 1) === 0
-                    ? `Whole vs Per-wall delta: 0 m² / 0.0 m (${result.setbackRegimeUsed === 'high_rise_xl_6m' ? 'MR33 6 m all-sides governs >=23 m' : 'identical footprint'})`
-                    : `Per-wall vs Whole delta: ${formatDelta(result.setbackConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.setbackConflictDelta.heightDeltaM, 1, 'm ht')}`}
-                </div>
-              )}
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                  paddingTop: 8,
-                  borderTop: '1px solid var(--border)',
-                }}
-              >
-                <span style={{ fontSize: 11, fontWeight: 500 }} title="Unverified legal question: Plan/Draft sum all floors without an explicit private basement parking exemption.">
-                  Basement parking counts toward FAR{' '}
-                  <span className="badge unverified">unverified</span>
-                </span>
-                <div className="seg-group" role="radiogroup" aria-label="Basement parking counts toward FAR">
-                  <button
-                    type="button"
-                    className={`seg-btn ${result.basementParkingCountsTowardFar ? 'active' : ''}`}
-                    style={{ fontSize: 11, padding: '4px 8px' }}
-                    onClick={() => updateAssumptions({ basementParkingCountsTowardFar: true })}
-                    data-testid="basement-far-yes"
-                  >
-                    Yes
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn ${!result.basementParkingCountsTowardFar ? 'active' : ''}`}
-                    style={{ fontSize: 11, padding: '4px 8px' }}
-                    onClick={() => updateAssumptions({ basementParkingCountsTowardFar: false })}
-                    data-testid="basement-far-no"
-                  >
-                    No
-                  </button>
-                </div>
-              </div>
-
-              {result.basementFarConflictDelta && (
-                <div
-                  className="mono"
-                  style={{ fontSize: 11, color: 'var(--text-secondary)' }}
-                  data-testid="basement-far-delta"
-                >
-                  {normalizeZero(result.basementFarConflictDelta.gfaDeltaSqm, 0) === 0 &&
-                  normalizeZero(result.basementFarConflictDelta.heightDeltaM, 1) === 0
-                    ? `Basement FAR Exempt vs Counted delta: 0 m² / 0.0 m (FAR headroom not saturated)`
-                    : `Basement Exempt vs Counted delta: ${formatDelta(result.basementFarConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.basementFarConflictDelta.heightDeltaM, 1, 'm ht')}`}
-                </div>
-              )}
-
-              {result.assumptionWarnings.length > 0 && !showAssumptionsPanel && (
-                <div
-                  className="banner warn"
-                  data-testid="assumption-warnings"
-                  style={{ fontSize: 11, padding: '4px 8px' }}
-                >
-                  <span style={{ fontWeight: 600 }}>Clamped assumptions:</span>{' '}
-                  {result.assumptionWarnings
-                    .map((w) => `${w.label} (${w.inputValue} → ${w.appliedValue})`)
-                    .join(' · ')}
-                </div>
-              )}
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
-                {result.keyAssumptions.map((ka) => (
-                  <div
-                    key={ka.ruleId}
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
-                    title={ka.sourceNote}
-                  >
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <span style={{ fontWeight: 500, color: 'var(--text)' }}>{ka.label}:</span> {ka.valueSummary} ({ka.clause})
-                    </span>
-                    <span className={`badge ${ka.status}`}>{ka.status}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Binding Constraint & One-Click Rules Applied Drawer */}
-            {bindingConstraint && (
-              <div data-testid="binding-constraint-card" className="section-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
-                      Binding constraint
-                    </div>
-                    <div style={{ fontSize: 13, fontWeight: 600 }} data-testid="binding-constraint-label">
-                      {bindingConstraint.label}
-                    </div>
-                  </div>
-                  <span className={`badge ${bindingConstraint.status}`}>{bindingConstraint.status}</span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  {bindingConstraint.detail} · <span className="mono">{bindingConstraint.clause}</span>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn compact"
-                    style={{ flex: 1 }}
-                    onClick={() => setRulesDrawerOpen((v) => !v)}
-                    aria-expanded={rulesDrawerOpen}
-                    data-testid="rules-drawer-toggle"
-                  >
-                    {rulesDrawerOpen
-                      ? 'Hide rules applied'
-                      : `Rules applied (${result.appliedRules.length})`}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn compact"
-                    onClick={() => setInspectorTab('rules')}
-                    data-testid="open-rules-tab-btn"
-                  >
-                    Full pack
-                  </button>
-                </div>
-                {rulesDrawerOpen && (
-                  <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading rules…</div>}>
-                    <RulesAppliedDrawer appliedRules={result.appliedRules} />
-                  </Suspense>
-                )}
-              </div>
-            )}
-
-            {/* Concept Switcher */}
+            {/* Concept Switcher & Details Tabs FIRST for client scanning */}
             <div>
               <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span>Concept designs & envelope</span>
@@ -771,7 +737,7 @@ export function InspectorPanel() {
               )}
             </div>
 
-            {/* Parking Strategy (Explicit Basement vs Podium FAR toggle) */}
+            {/* Parking Strategy & FAR Bonuses */}
             <div>
               <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span>Parking strategy</span>
@@ -798,6 +764,53 @@ export function InspectorPanel() {
                 </button>
               </div>
             </div>
+
+            {/* Binding Constraint & One-Click Rules Applied Drawer */}
+            {bindingConstraint && (
+              <div data-testid="binding-constraint-card" className="section-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+                      Binding constraint
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }} data-testid="binding-constraint-label">
+                      {bindingConstraint.label}
+                    </div>
+                  </div>
+                  <span className={`badge ${bindingConstraint.status}`}>{bindingConstraint.status}</span>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {bindingConstraint.detail} · <span className="mono">{bindingConstraint.clause}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn compact"
+                    style={{ flex: 1 }}
+                    onClick={() => setRulesDrawerOpen((v) => !v)}
+                    aria-expanded={rulesDrawerOpen}
+                    data-testid="rules-drawer-toggle"
+                  >
+                    {rulesDrawerOpen
+                      ? 'Hide rules applied'
+                      : `Rules applied (${result.appliedRules.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn compact"
+                    onClick={() => setInspectorTab('rules')}
+                    data-testid="open-rules-tab-btn"
+                  >
+                    Full pack
+                  </button>
+                </div>
+                {rulesDrawerOpen && (
+                  <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading rules…</div>}>
+                    <RulesAppliedDrawer appliedRules={result.appliedRules} />
+                  </Suspense>
+                )}
+              </div>
+            )}
 
             {/* FAR Bonus Toggles */}
             <div>
@@ -845,6 +858,154 @@ export function InspectorPanel() {
                   );
                 })}
               </div>
+            </div>
+
+            {/* Collapsed Key Assumptions & Open Legal Questions Accordion */}
+            <div className="section-card" style={{ padding: 0 }}>
+              <button
+                type="button"
+                className="accordion-trigger"
+                aria-expanded={assumptionsAccordionOpen}
+                onClick={() => setAssumptionsAccordionOpen((v) => !v)}
+                data-testid="assumptions-accordion-toggle"
+              >
+                <span style={{ fontWeight: 600, fontSize: 12 }}>
+                  Assumptions and open legal questions ({result.keyAssumptions.length})
+                </span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  {assumptionsAccordionOpen ? 'Hide ▴' : 'Show ▾'}
+                </span>
+              </button>
+              {assumptionsAccordionOpen && (
+                <div
+                  data-testid="key-assumptions-strip"
+                  style={{
+                    padding: '0 12px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    borderTop: '1px solid var(--border)',
+                    paddingTop: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11, fontWeight: 500 }}>Setback band reading</span>
+                    <div className="seg-group" role="radiogroup" aria-label="Setback band mode">
+                      <button
+                        type="button"
+                        className={`seg-btn ${setbackBandMode === 'whole_building' ? 'active' : ''}`}
+                        style={{ fontSize: 11, padding: '4px 8px' }}
+                        onClick={() => setSetbackBandMode('whole_building')}
+                        data-testid="setback-whole-building"
+                        title="Conservative MR 55 Cl. 50 reading: building height band governs all floors"
+                      >
+                        Setback: Whole bldg
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-btn ${setbackBandMode === 'per_wall' ? 'active' : ''}`}
+                        style={{ fontSize: 11, padding: '4px 8px' }}
+                        onClick={() => setSetbackBandMode('per_wall')}
+                        data-testid="setback-per-wall"
+                        title="Stepped BMA 2544 Cl. 54 reading: 2 m <=9 m floors, 3 m >9 m"
+                      >
+                        Per wall
+                      </button>
+                    </div>
+                  </div>
+
+                  {result.setbackConflictDelta && (
+                    <div
+                      className="mono"
+                      style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+                      data-testid="setback-conflict-delta"
+                    >
+                      {normalizeZero(result.setbackConflictDelta.gfaDeltaSqm, 0) === 0 &&
+                      normalizeZero(result.setbackConflictDelta.heightDeltaM, 1) === 0
+                        ? `Whole vs Per-wall delta: 0 m² / 0.0 m (${result.setbackRegimeUsed === 'high_rise_xl_6m' ? 'MR33 6 m all-sides governs >=23 m' : 'identical footprint'})`
+                        : `Per-wall vs Whole delta: ${formatDelta(result.setbackConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.setbackConflictDelta.heightDeltaM, 1, 'm ht')}`}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      paddingTop: 8,
+                      borderTop: '1px solid var(--border)',
+                    }}
+                  >
+                    <span style={{ fontSize: 11, fontWeight: 500 }} title="Unverified legal question: Plan/Draft sum all floors without an explicit private basement parking exemption.">
+                      Basement parking counts toward FAR{' '}
+                      <span className="badge unverified">unverified</span>
+                    </span>
+                    <div className="seg-group" role="radiogroup" aria-label="Basement parking counts toward FAR">
+                      <button
+                        type="button"
+                        className={`seg-btn ${result.basementParkingCountsTowardFar ? 'active' : ''}`}
+                        style={{ fontSize: 11, padding: '4px 8px' }}
+                        onClick={() => updateAssumptions({ basementParkingCountsTowardFar: true })}
+                        data-testid="basement-far-yes"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-btn ${!result.basementParkingCountsTowardFar ? 'active' : ''}`}
+                        style={{ fontSize: 11, padding: '4px 8px' }}
+                        onClick={() => updateAssumptions({ basementParkingCountsTowardFar: false })}
+                        data-testid="basement-far-no"
+                      >
+                        No
+                      </button>
+                    </div>
+                  </div>
+
+                  {result.basementFarConflictDelta && (
+                    <div
+                      className="mono"
+                      style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+                      data-testid="basement-far-delta"
+                    >
+                      {normalizeZero(result.basementFarConflictDelta.gfaDeltaSqm, 0) === 0 &&
+                      normalizeZero(result.basementFarConflictDelta.heightDeltaM, 1) === 0
+                        ? `Basement FAR Exempt vs Counted delta: 0 m² / 0.0 m (FAR headroom not saturated)`
+                        : `Basement Exempt vs Counted delta: ${formatDelta(result.basementFarConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.basementFarConflictDelta.heightDeltaM, 1, 'm ht')}`}
+                    </div>
+                  )}
+
+                  {result.assumptionWarnings.length > 0 && !showAssumptionsPanel && (
+                    <div
+                      className="banner warn"
+                      data-testid="assumption-warnings"
+                      style={{ fontSize: 11, padding: '4px 8px' }}
+                    >
+                      <span style={{ fontWeight: 600 }}>Clamped assumptions:</span>{' '}
+                      {result.assumptionWarnings
+                        .map((w) => `${w.label} (${w.inputValue} → ${w.appliedValue})`)
+                        .join(' · ')}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
+                    {result.keyAssumptions.map((ka) => (
+                      <div
+                        key={ka.ruleId}
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                        title={ka.sourceNote}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <span style={{ fontWeight: 500, color: 'var(--text)' }}>{ka.label}:</span> {ka.valueSummary} ({ka.clause})
+                        </span>
+                        <span className={`badge ${ka.status}`}>{ka.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Sub-Tabs */}
