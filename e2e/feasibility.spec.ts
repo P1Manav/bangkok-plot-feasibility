@@ -24,10 +24,15 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('landing-page')).toContainText(/2,430 m²/);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/00-landing-page.png` });
 
-    // Launch into 3D workbench via primary CTA
+    // Launch into 3D workbench via primary CTA -> verify globe cinematic intro + Skip intro
     await page.getByTestId('landing-cta-launch').click();
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     expect(page.url()).toContain('#app');
+    const skipBtn = page.getByTestId('skip-intro-btn');
+    if (await skipBtn.isVisible().catch(() => false)) {
+      await skipBtn.click();
+      await expect(skipBtn).toBeHidden();
+    }
 
     // Modify preset & navigate back to landing via clickable brand logo without losing plot
     await page.getByLabel('Plot preset').selectOption('soi-6m');
@@ -64,6 +69,11 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.goto('/');
     await expect(page.getByTestId('landing-page')).toBeVisible();
     await page.getByTestId('landing-cta-launch').click();
+    await expect(page.getByTestId('skip-intro-btn')).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-globe-intro.png` });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('skip-intro-btn')).toBeHidden();
     await page.evaluate(() => {
       (window as unknown as { __noReloadToken: string }).__noReloadToken = 'alive';
     });
@@ -618,5 +628,23 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('kpi-far')).toContainText(afterAll.far);
 
     expect(errors).toEqual([]);
+  });
+
+  test('Phase 2 Globe & Reduced-Motion: reduced-motion skips intro and desktop landing shows lazy SVG fallback', async ({
+    browser,
+  }) => {
+    const rmCtx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: 'reduce',
+    });
+    const rmPage = await rmCtx.newPage();
+    await rmPage.goto('/');
+    await expect(rmPage.getByTestId('landing-page')).toBeVisible();
+    await rmPage.waitForTimeout(300);
+    await expect(rmPage.locator('.maplibregl-canvas')).toHaveCount(0);
+    await rmPage.getByTestId('landing-cta-launch').click();
+    await expect(rmPage.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await expect(rmPage.getByTestId('skip-intro-btn')).toHaveCount(0);
+    await rmCtx.close();
   });
 });

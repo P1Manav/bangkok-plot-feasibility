@@ -71,6 +71,11 @@ export function App() {
 
       if (e.key === 'Escape') {
         const st = useAppStore.getState();
+        if (st.introPlaying) {
+          st.skipIntro();
+          showToast('Skipped globe intro');
+          return;
+        }
         if (st.showPrintSummary) {
           st.togglePrintSummary();
           return;

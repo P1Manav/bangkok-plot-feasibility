@@ -141,6 +141,8 @@ export function resolveInitialView(hash = '', search = ''): AppView {
 interface AppState {
   view: AppView;
   hasEnteredApp: boolean;
+  introPlaying: boolean;
+  shouldPlayIntroOnEnter: boolean;
   siteData: SiteContextData | null;
   siteLoading: boolean;
   siteError: string | null;
@@ -187,8 +189,10 @@ interface AppState {
   cancelDrawHandler: (() => boolean) | null;
 
   loadSiteData: () => Promise<void>;
-  openAppView: (opts?: { presetId?: string; pushHistory?: boolean }) => void;
+  openAppView: (opts?: { presetId?: string; pushHistory?: boolean; skipIntro?: boolean }) => void;
   openLandingView: (pushHistory?: boolean) => void;
+  setIntroPlaying: (playing: boolean) => void;
+  skipIntro: () => void;
   initFromUrlHash: (rawHash: string) => boolean;
   clearShareWarning: () => void;
   clearPresetError: () => void;
@@ -364,6 +368,8 @@ const initialView: AppView =
 export const useAppStore = create<AppState>((set, get) => ({
   view: initialView,
   hasEnteredApp: initialView === 'app',
+  introPlaying: false,
+  shouldPlayIntroOnEnter: false,
   siteData: null,
   siteLoading: false,
   siteError: null,
@@ -418,10 +424,21 @@ export const useAppStore = create<AppState>((set, get) => ({
   cancelDrawHandler: null,
 
   openAppView: (opts) => {
+    const st = get();
+    const isFreshFromLanding = st.view === 'landing' && !st.hasEnteredApp;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const playIntro =
+      Boolean(isFreshFromLanding && !opts?.skipIntro && !reducedMotion);
     if (opts?.presetId) {
       get().applyPreset(opts.presetId, { source: 'landing_chip', frameCamera: true });
     }
-    set({ view: 'app', hasEnteredApp: true });
+    set({
+      view: 'app',
+      hasEnteredApp: true,
+      shouldPlayIntroOnEnter: playIntro,
+    });
     if (opts?.pushHistory !== false && typeof window !== 'undefined') {
       if (!window.location.hash.startsWith('#bkk1_') && window.location.hash !== '#app') {
         window.history.pushState({ view: 'app' }, '', '#app');
@@ -430,13 +447,26 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   openLandingView: (pushHistory = true) => {
-    set({ view: 'landing' });
+    set({ view: 'landing', introPlaying: false, shouldPlayIntroOnEnter: false });
     if (pushHistory && typeof window !== 'undefined') {
       if (window.location.hash) {
         window.history.pushState({ view: 'landing' }, '', window.location.pathname || '/');
       }
     }
   },
+
+  setIntroPlaying: (introPlaying) =>
+    set({
+      introPlaying,
+      ...(introPlaying ? {} : { shouldPlayIntroOnEnter: false }),
+    }),
+
+  skipIntro: () =>
+    set({
+      introPlaying: false,
+      shouldPlayIntroOnEnter: false,
+      cameraFrameCounter: get().cameraFrameCounter + 1,
+    }),
 
   initFromUrlHash: (rawHash) => {
     const trimmed = rawHash.trim();
@@ -445,7 +475,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (trimmed === '#landing') set({ view: 'landing' });
       return false;
     }
-    set({ view: 'app', hasEnteredApp: true });
+    set({
+      view: 'app',
+      hasEnteredApp: true,
+      introPlaying: false,
+      shouldPlayIntroOnEnter: false,
+    });
     const decoded = decodeShareStateToken(trimmed);
     if (!decoded.ok) {
       set({

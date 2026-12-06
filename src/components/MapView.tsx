@@ -70,20 +70,22 @@ function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark'): void {
       mapWithSky.setSky(
         theme === 'dark'
           ? {
-              'sky-color': '#0b111c',
-              'sky-horizon-blend': 0.5,
-              'horizon-color': '#182233',
-              'horizon-fog-blend': 0.7,
-              'fog-color': '#141923',
-              'fog-ground-blend': 0.45,
+              'sky-color': '#080e1a',
+              'sky-horizon-blend': 0.55,
+              'horizon-color': '#182438',
+              'horizon-fog-blend': 0.72,
+              'fog-color': '#111827',
+              'fog-ground-blend': 0.48,
+              'atmosphere-blend': 0.85,
             }
           : {
-              'sky-color': '#cfe2f6',
-              'sky-horizon-blend': 0.45,
-              'horizon-color': '#eef4fa',
+              'sky-color': '#93c5fd',
+              'sky-horizon-blend': 0.5,
+              'horizon-color': '#e0f2fe',
               'horizon-fog-blend': 0.65,
               'fog-color': '#f2efe9',
               'fog-ground-blend': 0.35,
+              'atmosphere-blend': 0.85,
             }
       );
     } catch {
@@ -189,8 +191,13 @@ export function MapView() {
   const clearCounter = useAppStore((s) => s.clearCounter);
   const plotSyncCounter = useAppStore((s) => s.plotSyncCounter);
   const cameraFrameCounter = useAppStore((s) => s.cameraFrameCounter);
+  const introPlaying = useAppStore((s) => s.introPlaying);
+  const setIntroPlaying = useAppStore((s) => s.setIntroPlaying);
+  const skipIntro = useAppStore((s) => s.skipIntro);
   const plotRingLngLat = useAppStore((s) => s.plotRingLngLat);
   const lastFramedCounterRef = useRef(-1);
+  const introActiveRef = useRef(false);
+  const introStartCounterRef = useRef(-1);
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const ghostVisibility = useAppStore((s) => s.ghostVisibility);
@@ -212,26 +219,78 @@ export function MapView() {
     [result, selectedConceptId]
   );
 
-  // Initialize MapLibre + TerraDraw once
+  // Initialize MapLibre (globe projection + NASA GIBS space-to-street) + TerraDraw once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+
+    const st0 = useAppStore.getState();
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const wantsIntro = st0.shouldPlayIntroOnEnter && !reducedMotion;
+    introActiveRef.current = wantsIntro;
+    introStartCounterRef.current = st0.cameraFrameCounter;
+    if (wantsIntro) {
+      st0.setIntroPlaying(true);
+    }
+
+    const startRing = st0.plotRingLngLat.length >= 3 ? st0.plotRingLngLat : PLOT_PRESETS[0].ring;
+    const startCenter: [number, number] = [
+      startRing.reduce((s, p) => s + p[0], 0) / startRing.length,
+      startRing.reduce((s, p) => s + p[1], 0) / startRing.length,
+    ];
 
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: OPENFREEMAP_STYLE,
-      center: PLOT_PRESETS[0].center,
-      zoom: 17.5,
-      pitch: 58,
-      bearing: -22,
+      center: wantsIntro ? [72, 16] : startCenter,
+      zoom: wantsIntro ? 1.85 : 17.5,
+      pitch: wantsIntro ? 14 : 58,
+      bearing: wantsIntro ? -8 : -22,
       maxPitch: 75,
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     mapRef.current = map;
 
+    const interruptIntroFromUser = () => {
+      if (!introActiveRef.current) return;
+      introActiveRef.current = false;
+      useAppStore.getState().setIntroPlaying(false);
+    };
+    const canvasEl = map.getCanvas();
+    canvasEl.addEventListener('pointerdown', interruptIntroFromUser, { passive: true });
+    canvasEl.addEventListener('wheel', interruptIntroFromUser, { passive: true });
+    canvasEl.addEventListener('touchstart', interruptIntroFromUser, { passive: true });
+
     map.on('load', () => {
       mapLoadedRef.current = true;
+      try {
+        map.setProjection({ type: 'globe' });
+      } catch {
+        // Fallback to Mercator on unsupported contexts
+      }
       applyBasemapTheme(map, useAppStore.getState().theme);
+
+      // NASA GIBS Blue Marble free global raster for space zoom (cross-fades out by z=11.5)
+      map.addSource('nasa-gibs-bluemarble', {
+        type: 'raster',
+        tiles: [
+          'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
+        ],
+        tileSize: 256,
+        maxzoom: 8,
+        attribution: 'NASA Earth Observatory / GIBS',
+      });
+      map.addLayer({
+        id: 'nasa-gibs-earth',
+        type: 'raster',
+        source: 'nasa-gibs-bluemarble',
+        paint: {
+          'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6, 1, 9.2, 0.35, 11.5, 0],
+          'raster-fade-duration': 200,
+        },
+      });
 
       // Static site context sources
       const emptyFC: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -641,6 +700,33 @@ export function MapView() {
       });
 
       setMapLoaded(true);
+
+      if (introActiveRef.current) {
+        const curRing = useAppStore.getState().plotRingLngLat;
+        const flyRing = curRing.length >= 3 ? curRing : PLOT_PRESETS[0].ring;
+        const targetCenter: [number, number] = [
+          flyRing.reduce((s, p) => s + p[0], 0) / flyRing.length,
+          flyRing.reduce((s, p) => s + p[1], 0) / flyRing.length,
+        ];
+        map.flyTo({
+          center: targetCenter,
+          zoom: 17.35,
+          pitch: 56,
+          bearing: -22,
+          duration: 3800,
+          curve: 1.55,
+          essential: false,
+        });
+        map.once('moveend', () => {
+          if (!introActiveRef.current) return;
+          introActiveRef.current = false;
+          useAppStore.getState().setIntroPlaying(false);
+          const latestRing = useAppStore.getState().plotRingLngLat;
+          if (latestRing.length >= 3) {
+            frameRingOnMap(map, latestRing, 320);
+          }
+        });
+      }
     });
 
     const onWindowPointerUp = () => {
@@ -670,6 +756,9 @@ export function MapView() {
     );
 
     return () => {
+      canvasEl.removeEventListener('pointerdown', interruptIntroFromUser);
+      canvasEl.removeEventListener('wheel', interruptIntroFromUser);
+      canvasEl.removeEventListener('touchstart', interruptIntroFromUser);
       window.removeEventListener('pointerup', onWindowPointerUp);
       registerDrawHandlers(null, null);
       for (const m of edgeMarkersRef.current) m.remove();
@@ -770,15 +859,32 @@ export function MapView() {
     suppressDrawSyncRef.current = false;
   }, [plotRingLngLat, clearCounter, plotSyncCounter, drawMode, mapLoaded]);
 
+  // React to store Skip Intro (Esc or Skip button)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded || introPlaying || !introActiveRef.current) return;
+    introActiveRef.current = false;
+    map.stop();
+    if (plotRingLngLat.length >= 3) {
+      frameRingOnMap(map, plotRingLngLat, 0);
+    }
+  }, [introPlaying, mapLoaded, plotRingLngLat]);
+
   // Auto-frame camera whenever a preset, reset, or share link bumps cameraFrameCounter (works even if queued before mapLoaded)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded || plotRingLngLat.length < 3) return;
+    if (introActiveRef.current) {
+      if (cameraFrameCounter <= introStartCounterRef.current) return;
+      introActiveRef.current = false;
+      setIntroPlaying(false);
+      map.stop();
+    }
     if (cameraFrameCounter > 0 && lastFramedCounterRef.current !== cameraFrameCounter) {
       lastFramedCounterRef.current = cameraFrameCounter;
-      frameRingOnMap(map, plotRingLngLat, 550);
+      frameRingOnMap(map, plotRingLngLat, introPlaying ? 0 : 480);
     }
-  }, [cameraFrameCounter, mapLoaded, plotRingLngLat]);
+  }, [cameraFrameCounter, mapLoaded, plotRingLngLat, introPlaying, setIntroPlaying]);
 
   // Push FeasibilityResult ghost slices, concept slices, architectural trim & outward HTML edge markers
   useEffect(() => {
@@ -972,6 +1078,19 @@ export function MapView() {
         className={`map-canvas ${theme === 'dark' ? 'is-dark' : 'is-light'}`}
         aria-label="3D Bangkok Zoning Map"
       />
+      {introPlaying && (
+        <div className="map-intro-overlay">
+          <span className="map-intro-tag mono">Globe → Bangkok · Phra Khanong</span>
+          <button
+            type="button"
+            className="btn primary compact"
+            onClick={() => skipIntro()}
+            data-testid="skip-intro-btn"
+          >
+            Skip intro (Esc)
+          </button>
+        </div>
+      )}
       {plotRingLngLat.length >= 3 && (
         <button
           type="button"
@@ -980,7 +1099,9 @@ export function MapView() {
           title="Re-center camera on active plot"
           onClick={() => {
             const map = mapRef.current;
-            if (map && plotRingLngLat.length >= 3) {
+            if (introActiveRef.current) {
+              skipIntro();
+            } else if (map && plotRingLngLat.length >= 3) {
               frameRingOnMap(map, plotRingLngLat, 450);
             }
           }}
