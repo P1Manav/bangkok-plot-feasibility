@@ -117,13 +117,14 @@ export function buildEnvelopeDecorations(farSlices: FloorSlice[]): FeatureCollec
   const features: Feature<Polygon>[] = [];
   const topSlice = farSlices[farSlices.length - 1];
 
-  // Collect tier-top slices whenever height/footprint changes, always including topSlice
-  const tierTops: FloorSlice[] = [];
-  for (let i = 0; i < farSlices.length; i++) {
+  // Emit top rim only on the overall crown and major podium-to-tower transitions (>= 25% area jump), never per-floor stripes
+  const tierTops: FloorSlice[] = [topSlice];
+  for (let i = 0; i + 1 < farSlices.length; i++) {
     const cur = farSlices[i];
     const next = farSlices[i + 1];
-    if (!next || Math.abs(next.footprintAreaSqm - cur.footprintAreaSqm) > 2.5) {
+    if (cur.footprintAreaSqm > 0 && (cur.footprintAreaSqm - next.footprintAreaSqm) / cur.footprintAreaSqm > 0.25) {
       tierTops.push(cur);
+      if (tierTops.length >= 2) break;
     }
   }
 

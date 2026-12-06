@@ -16,8 +16,21 @@ import {
   prepareContextBuildings,
 } from '../utils/massDecorations';
 
+import type { ThreeSiteLayerController } from './threeSiteLayer';
+
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-const CUSTOM_LAYER_PREFIXES = ['nasa-', 'study-zone', 'context-', 'ghost-', 'concept-', 'envelope-', 'plot-', 'td-'];
+const CUSTOM_LAYER_PREFIXES = ['nasa-', 'three-', 'study-zone', 'context-', 'ghost-', 'concept-', 'envelope-', 'plot-', 'td-'];
+const MAPLIBRE_SITE_LAYER_IDS = [
+  'concept-shadow-fill',
+  'ghost-plot-3d',
+  'ghost-setbacks-3d',
+  'ghost-height_plane-3d',
+  'ghost-caps-3d',
+  'ghost-far_mass-3d',
+  'concept-trim-3d',
+  'concept-slices-3d',
+  'envelope-decorations-3d',
+];
 
 function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark'): void {
   const style = map.getStyle();
@@ -204,9 +217,16 @@ export function MapView() {
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const ghostVisibility = useAppStore((s) => s.ghostVisibility);
+  const dataLayers = useAppStore((s) => s.dataLayers);
+  const resolvedLowPower = useAppStore((s) => s.resolvedLowPower);
+  const reportFpsDrop = useAppStore((s) => s.reportFpsDrop);
   const sunAzimuthDeg = useAppStore((s) => s.sunAzimuthDeg);
   const packId = useAppStore((s) => s.packId);
   const result = useAppStore((s) => s.result);
+  const threeCtrlRef = useRef<ThreeSiteLayerController | null>(null);
+  const [threeReady, setThreeReady] = useState(false);
+  const nearBuildingsRef = useRef<FeatureCollection<Polygon>>({ type: 'FeatureCollection', features: [] });
+  const [nearBuildingsTick, setNearBuildingsTick] = useState(0);
 
   const updatePlotFromDraw = useAppStore((s) => s.updatePlotFromDraw);
   const captureSnapshot = useAppStore((s) => s.captureSnapshot);
@@ -420,7 +440,28 @@ export function MapView() {
         },
       });
 
-      // 3. Context 3D buildings (near opaque height-ramped + far subdued)
+      // 3. Context 3D buildings (ground contact AO + estimated dashed outline + vertical gradient near/far)
+      map.addLayer({
+        id: 'context-buildings-ground-ao',
+        type: 'fill',
+        source: 'context-buildings',
+        paint: {
+          'fill-color': '#0f172a',
+          'fill-opacity': 0.12,
+        },
+      });
+      map.addLayer({
+        id: 'context-buildings-estimated-outline',
+        type: 'line',
+        source: 'context-buildings',
+        filter: ['==', ['get', 'heightSource'], 'heuristic_continuous'],
+        paint: {
+          'line-color': '#d97706',
+          'line-width': 1.25,
+          'line-dasharray': [2, 2],
+          'line-opacity': 0.55,
+        },
+      });
       map.addLayer({
         id: 'context-buildings-far-3d',
         type: 'fill-extrusion',
@@ -430,6 +471,7 @@ export function MapView() {
           'fill-extrusion-height': ['number', ['get', 'height'], 9],
           'fill-extrusion-base': ['number', ['get', 'minHeight'], 0],
           'fill-extrusion-opacity': 0.56,
+          'fill-extrusion-vertical-gradient': true,
         },
       });
       map.addLayer({
@@ -441,6 +483,7 @@ export function MapView() {
           'fill-extrusion-height': ['number', ['get', 'height'], 9],
           'fill-extrusion-base': ['number', ['get', 'minHeight'], 0],
           'fill-extrusion-opacity': 0.94,
+          'fill-extrusion-vertical-gradient': true,
         },
       });
 
@@ -773,6 +816,26 @@ export function MapView() {
       };
       map.on('zoom', updateMarkersByZoom);
 
+      // Lazy-load Three.js site model custom layer (falls back automatically to MapLibre fill-extrusion if unavailable)
+      void import('./threeSiteLayer')
+        .then(({ ThreeSiteLayerController }) => {
+          if (!mapLoadedRef.current || mapRef.current !== map) return;
+          const ctrl = new ThreeSiteLayerController();
+          map.addLayer(ctrl, 'plot-edges-hit');
+          if (ctrl.isHealthy()) {
+            threeCtrlRef.current = ctrl;
+            for (const lid of MAPLIBRE_SITE_LAYER_IDS) {
+              if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', 'none');
+            }
+            setThreeReady(true);
+          } else {
+            if (map.getLayer(ctrl.id)) map.removeLayer(ctrl.id);
+          }
+        })
+        .catch(() => {
+          // Keep MapLibre fill-extrusion site layers active as automatic fallback
+        });
+
       setMapLoaded(true);
 
       if (introActiveRef.current) {
@@ -880,9 +943,11 @@ export function MapView() {
     if (!map || !mapLoaded || !siteData) return;
     const pushBuildings = () => {
       const { near, far } = prepareContextBuildings(siteData.buildings, plotRingLngLat);
+      nearBuildingsRef.current = near;
       (map.getSource('context-buildings') as maplibregl.GeoJSONSource | undefined)?.setData(near);
       (map.getSource('context-buildings-far') as maplibregl.GeoJSONSource | undefined)?.setData(far);
       initialBuildingsPushedRef.current = true;
+      setNearBuildingsTick((t) => t + 1);
     };
     if (!initialBuildingsPushedRef.current) {
       pushBuildings();
@@ -997,37 +1062,58 @@ export function MapView() {
       return;
     }
 
-    for (const st of stages) {
-      const data = ghostVisibility[st]
-        ? slicesToGeoJSON(coalesceGhostSlices(result.ghostLayers[st].slices))
-        : emptyFC;
-      (map.getSource(`ghost-${st}`) as maplibregl.GeoJSONSource | undefined)?.setData(data);
-    }
-
     const mutedNoRoad = Boolean(result.noRoadFrontage || result.infeasible || selectedConcept?.infeasible);
 
-    const envDeco =
-      ghostVisibility.far_mass && !mutedNoRoad && result.ghostLayers.far_mass.slices.length > 0
-        ? buildEnvelopeDecorations(result.ghostLayers.far_mass.slices)
-        : emptyFC;
-    (map.getSource('envelope-decorations') as maplibregl.GeoJSONSource | undefined)?.setData(envDeco);
+    if (threeReady && threeCtrlRef.current) {
+      threeCtrlRef.current.updateScene({
+        plotRingLngLat,
+        ghostSlices: {
+          plot: result.ghostLayers.plot.slices,
+          setbacks: result.ghostLayers.setbacks.slices,
+          height_plane: result.ghostLayers.height_plane.slices,
+          caps: result.ghostLayers.caps.slices,
+          far_mass: result.ghostLayers.far_mass.slices,
+        },
+        ghostVisibility,
+        conceptSlices: selectedConcept?.slices ?? [],
+        nearbyBuildings: nearBuildingsRef.current,
+        theme,
+        sunAzimuthDeg,
+        shadowsEnabled: dataLayers.shadows,
+        performanceMode: resolvedLowPower,
+        mutedNoRoad,
+      });
+    } else {
+      for (const st of stages) {
+        const data = ghostVisibility[st]
+          ? slicesToGeoJSON(coalesceGhostSlices(result.ghostLayers[st].slices))
+          : emptyFC;
+        (map.getSource(`ghost-${st}`) as maplibregl.GeoJSONSource | undefined)?.setData(data);
+      }
 
-    const hasConcept = Boolean(ghostVisibility.concept && selectedConcept && selectedConcept.slices.length > 0);
-    const archLayers =
-      hasConcept
-        ? buildConceptArchitecturalLayers(selectedConcept!.slices)
-        : { facade: emptyFC, trim: emptyFC };
-    const conceptData = hasConcept ? archLayers.facade : emptyFC;
-    const trimData = hasConcept && !mutedNoRoad ? archLayers.trim : emptyFC;
-    const shadowData = hasConcept ? slicesToGeoJSON([selectedConcept!.slices[0]]) : emptyFC;
+      const envDeco =
+        ghostVisibility.far_mass && !mutedNoRoad && result.ghostLayers.far_mass.slices.length > 0
+          ? buildEnvelopeDecorations(result.ghostLayers.far_mass.slices)
+          : emptyFC;
+      (map.getSource('envelope-decorations') as maplibregl.GeoJSONSource | undefined)?.setData(envDeco);
 
-    (map.getSource('concept-shadow') as maplibregl.GeoJSONSource | undefined)?.setData(shadowData);
-    (map.getSource('concept-slices') as maplibregl.GeoJSONSource | undefined)?.setData(conceptData);
-    (map.getSource('concept-trim') as maplibregl.GeoJSONSource | undefined)?.setData(trimData);
+      const hasConcept = Boolean(ghostVisibility.concept && selectedConcept && selectedConcept.slices.length > 0);
+      const archLayers =
+        hasConcept
+          ? buildConceptArchitecturalLayers(selectedConcept!.slices)
+          : { facade: emptyFC, trim: emptyFC };
+      const conceptData = hasConcept ? archLayers.facade : emptyFC;
+      const trimData = hasConcept && !mutedNoRoad ? archLayers.trim : emptyFC;
+      const shadowData = hasConcept ? slicesToGeoJSON([selectedConcept!.slices[0]]) : emptyFC;
 
-    map.setPaintProperty('concept-slices-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.3 : 0.96);
-    map.setPaintProperty('concept-trim-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.25 : 0.98);
-    map.setPaintProperty('ghost-far_mass-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.05 : 0.1);
+      (map.getSource('concept-shadow') as maplibregl.GeoJSONSource | undefined)?.setData(shadowData);
+      (map.getSource('concept-slices') as maplibregl.GeoJSONSource | undefined)?.setData(conceptData);
+      (map.getSource('concept-trim') as maplibregl.GeoJSONSource | undefined)?.setData(trimData);
+
+      map.setPaintProperty('concept-slices-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.3 : 0.96);
+      map.setPaintProperty('concept-trim-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.25 : 0.98);
+      map.setPaintProperty('ghost-far_mass-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.05 : 0.1);
+    }
 
     const edgeLines: FeatureCollection<LineString> = {
       type: 'FeatureCollection',
@@ -1077,18 +1163,108 @@ export function MapView() {
         .addTo(map);
       edgeMarkersRef.current.push(marker);
     }
-  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility, mapLoaded, plotRingLngLat, introPlaying]);
+  }, [
+    result,
+    selectedConcept,
+    selectedEdgeIndex,
+    ghostVisibility,
+    mapLoaded,
+    plotRingLngLat,
+    introPlaying,
+    threeReady,
+    nearBuildingsTick,
+    theme,
+    sunAzimuthDeg,
+    dataLayers.shadows,
+    resolvedLowPower,
+  ]);
 
-  // Toggle context buildings visibility, tonal palette, basemap theme & map-anchored sun light
+  // Clear Three.js scene when plot cleared/invalid
+  useEffect(() => {
+    if (!threeReady || !threeCtrlRef.current) return;
+    if (plotRingLngLat.length < 3 || !result || !result.valid) {
+      threeCtrlRef.current.updateScene({
+        plotRingLngLat: [],
+        ghostSlices: { plot: [], setbacks: [], height_plane: [], caps: [], far_mass: [] },
+        ghostVisibility,
+        conceptSlices: [],
+        nearbyBuildings: { type: 'FeatureCollection', features: [] },
+        theme,
+        sunAzimuthDeg,
+        shadowsEnabled: dataLayers.shadows,
+        performanceMode: resolvedLowPower,
+        mutedNoRoad: false,
+      });
+    }
+  }, [threeReady, plotRingLngLat, result, ghostVisibility, theme, sunAzimuthDeg, dataLayers.shadows, resolvedLowPower]);
+
+  // Auto-detect sustained FPS drops during interaction & step down to Performance mode in 'auto'
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoaded || dataLayers.performanceMode !== 'auto' || resolvedLowPower) return;
+    let slowStreak = 0;
+    let lastTs = 0;
+    const onRender = () => {
+      const now = performance.now();
+      if (lastTs > 0 && now - lastTs < 1500) {
+        const dt = now - lastTs;
+        if (dt > 90) {
+          slowStreak++;
+          if (slowStreak >= 6) {
+            reportFpsDrop();
+          }
+        } else {
+          slowStreak = 0;
+        }
+      }
+      lastTs = now;
+    };
+    map.on('render', onRender);
+    return () => {
+      map.off('render', onRender);
+    };
+  }, [mapLoaded, dataLayers.performanceMode, resolvedLowPower, reportFpsDrop]);
+
+  // Sync dataLayers visibility/opacity, tonal palette, basemap theme & map-anchored sun light
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded) return;
 
     applyBasemapTheme(map, theme);
 
-    const bldgVis = ghostVisibility.contextBuildings ? 'visible' : 'none';
+    const bldgVis = ghostVisibility.contextBuildings && dataLayers.buildings.visible ? 'visible' : 'none';
     map.setLayoutProperty('context-buildings-3d', 'visibility', bldgVis);
     map.setLayoutProperty('context-buildings-far-3d', 'visibility', bldgVis);
+    map.setLayoutProperty('context-buildings-ground-ao', 'visibility', bldgVis);
+    map.setLayoutProperty('context-buildings-estimated-outline', 'visibility', bldgVis);
+    map.setPaintProperty('context-buildings-3d', 'fill-extrusion-opacity', dataLayers.buildings.opacity);
+    map.setPaintProperty(
+      'context-buildings-far-3d',
+      'fill-extrusion-opacity',
+      Math.min(0.6, dataLayers.buildings.opacity * 0.6)
+    );
+
+    const zoneVis = dataLayers.zoning.visible ? 'visible' : 'none';
+    map.setLayoutProperty('study-zone-fill', 'visibility', zoneVis);
+    map.setLayoutProperty('study-zone-line', 'visibility', zoneVis);
+    map.setPaintProperty('study-zone-fill', 'fill-opacity', 0.08 * dataLayers.zoning.opacity);
+    map.setPaintProperty('study-zone-line', 'line-opacity', 0.9 * dataLayers.zoning.opacity);
+
+    const roadVis = dataLayers.roads.visible ? 'visible' : 'none';
+    map.setLayoutProperty('context-roads-line', 'visibility', roadVis);
+    map.setLayoutProperty('context-roads-estimated', 'visibility', roadVis);
+    map.setPaintProperty('context-roads-line', 'line-opacity', 0.85 * dataLayers.roads.opacity);
+    map.setPaintProperty('context-roads-estimated', 'line-opacity', 0.7 * dataLayers.roads.opacity);
+
+    const luVis = dataLayers.landuse.visible ? 'visible' : 'none';
+    map.setLayoutProperty('context-landuse-fill', 'visibility', luVis);
+    map.setPaintProperty('context-landuse-fill', 'fill-opacity', dataLayers.landuse.opacity);
+
+    const todVis = dataLayers.todRings.visible ? 'visible' : 'none';
+    map.setLayoutProperty('context-stations-tod-fill', 'visibility', todVis);
+    map.setLayoutProperty('context-stations-tod-line', 'visibility', todVis);
+    map.setPaintProperty('context-stations-tod-fill', 'fill-opacity', 0.09 * dataLayers.todRings.opacity);
+    map.setPaintProperty('context-stations-tod-line', 'line-opacity', 0.78 * dataLayers.todRings.opacity);
 
     // Height-ramped + per-ID variant tonal palette (warm limestone in light, legible cool slate in dark)
     const nearColorExpr =
@@ -1128,11 +1304,6 @@ export function MapView() {
       theme === 'dark' ? '#60a5fa' : '#1d4ed8'
     );
     map.setPaintProperty(
-      'context-landuse-fill',
-      'fill-opacity',
-      theme === 'dark' ? 0.28 : 0.22
-    );
-    map.setPaintProperty(
       'context-stations-label',
       'text-color',
       theme === 'dark' ? '#6ee7b7' : '#065f46'
@@ -1159,7 +1330,20 @@ export function MapView() {
       intensity: theme === 'dark' ? 0.55 : 0.68,
       color: theme === 'dark' ? '#dbeafe' : '#fff7ed',
     });
-  }, [ghostVisibility.contextBuildings, theme, sunAzimuthDeg, mapLoaded]);
+    threeCtrlRef.current?.updateLighting(
+      sunAzimuthDeg,
+      theme,
+      dataLayers.shadows,
+      resolvedLowPower
+    );
+  }, [
+    ghostVisibility.contextBuildings,
+    dataLayers,
+    resolvedLowPower,
+    theme,
+    sunAzimuthDeg,
+    mapLoaded,
+  ]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>

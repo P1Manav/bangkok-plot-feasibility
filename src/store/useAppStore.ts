@@ -95,6 +95,80 @@ export interface SiteContextData {
 export type DrawMode = 'select' | 'polygon';
 export type SelectedConceptId = 'A' | 'B' | 'C' | 'envelope';
 export type InspectorTab = 'checklist' | 'floors' | 'edges' | 'rules';
+export type PerformanceModePreference = 'auto' | 'quality' | 'performance';
+
+export interface DataLayerConfig {
+  visible: boolean;
+  opacity: number;
+}
+
+export interface MapDataLayersState {
+  zoning: DataLayerConfig;
+  roads: DataLayerConfig;
+  buildings: DataLayerConfig;
+  landuse: DataLayerConfig;
+  todRings: DataLayerConfig;
+  shadows: boolean;
+  performanceMode: PerformanceModePreference;
+}
+
+const LAYER_SESSION_KEY = 'bkk_layers_v1';
+
+const DEFAULT_DATA_LAYERS: MapDataLayersState = {
+  zoning: { visible: true, opacity: 1.0 },
+  roads: { visible: true, opacity: 0.85 },
+  buildings: { visible: true, opacity: 0.94 },
+  landuse: { visible: true, opacity: 0.24 },
+  todRings: { visible: true, opacity: 0.7 },
+  shadows: true,
+  performanceMode: 'auto',
+};
+
+function loadSessionDataLayers(): MapDataLayersState {
+  if (typeof window === 'undefined' || !window.sessionStorage) return DEFAULT_DATA_LAYERS;
+  try {
+    const raw = window.sessionStorage.getItem(LAYER_SESSION_KEY);
+    if (!raw) return DEFAULT_DATA_LAYERS;
+    const parsed = JSON.parse(raw) as Partial<MapDataLayersState>;
+    return {
+      zoning: { ...DEFAULT_DATA_LAYERS.zoning, ...parsed.zoning },
+      roads: { ...DEFAULT_DATA_LAYERS.roads, ...parsed.roads },
+      buildings: { ...DEFAULT_DATA_LAYERS.buildings, ...parsed.buildings },
+      landuse: { ...DEFAULT_DATA_LAYERS.landuse, ...parsed.landuse },
+      todRings: { ...DEFAULT_DATA_LAYERS.todRings, ...parsed.todRings },
+      shadows: typeof parsed.shadows === 'boolean' ? parsed.shadows : DEFAULT_DATA_LAYERS.shadows,
+      performanceMode:
+        parsed.performanceMode === 'quality' || parsed.performanceMode === 'performance'
+          ? parsed.performanceMode
+          : 'auto',
+    };
+  } catch {
+    return DEFAULT_DATA_LAYERS;
+  }
+}
+
+function saveSessionDataLayers(layers: MapDataLayersState): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) return;
+  try {
+    window.sessionStorage.setItem(LAYER_SESSION_KEY, JSON.stringify(layers));
+  } catch {
+    // Ignore storage quota errors in hardened private sessions
+  }
+}
+
+export function detectAutoLowPower(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.matchMedia?.('(max-width: 719px)').matches) return true;
+  if (typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 4) <= 2) return true;
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2');
+    if (!gl) return true;
+  } catch {
+    return true;
+  }
+  return false;
+}
 
 export interface GhostVisibility {
   plot: boolean;
@@ -169,6 +243,9 @@ interface AppState {
   selectedConceptId: SelectedConceptId;
   inspectorTab: InspectorTab;
   ghostVisibility: GhostVisibility;
+  dataLayers: MapDataLayersState;
+  resolvedLowPower: boolean;
+  fpsDroppedLowPower: boolean;
   sunAzimuthDeg: number;
   showDataQuality: boolean;
   showAssumptionsPanel: boolean;
@@ -245,6 +322,13 @@ interface AppState {
   setSelectedConceptId: (id: SelectedConceptId) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
+  updateDataLayer: (
+    key: 'zoning' | 'roads' | 'buildings' | 'landuse' | 'todRings',
+    patch: Partial<DataLayerConfig>
+  ) => void;
+  setShadowsEnabled: (shadows: boolean) => void;
+  setPerformanceMode: (mode: PerformanceModePreference) => void;
+  reportFpsDrop: () => void;
   setSunAzimuthDeg: (deg: number) => void;
   toggleDataQuality: () => void;
   toggleAssumptionsPanel: () => void;
@@ -365,6 +449,19 @@ const initialView: AppView =
     ? resolveInitialView(window.location.hash, window.location.search)
     : 'landing';
 
+const initialSessionLayers = loadSessionDataLayers();
+const initialAutoLowPower = detectAutoLowPower();
+
+function computeResolvedLowPower(
+  pref: PerformanceModePreference,
+  autoLowPower: boolean,
+  fpsDropped: boolean
+): boolean {
+  if (pref === 'performance') return true;
+  if (pref === 'quality') return false;
+  return autoLowPower || fpsDropped;
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   view: initialView,
   hasEnteredApp: initialView === 'app',
@@ -402,8 +499,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     caps: false,
     far_mass: true,
     concept: true,
-    contextBuildings: true,
+    contextBuildings: initialSessionLayers.buildings.visible,
   },
+  dataLayers: initialSessionLayers,
+  resolvedLowPower: computeResolvedLowPower(initialSessionLayers.performanceMode, initialAutoLowPower, false),
+  fpsDroppedLowPower: false,
   sunAzimuthDeg: 135,
   showDataQuality: false,
   showAssumptionsPanel: false,
@@ -1089,11 +1189,74 @@ export const useAppStore = create<AppState>((set, get) => ({
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
 
   toggleGhostLayer: (key) => {
+    const st = get();
+    const nextVal = !st.ghostVisibility[key];
+    const nextLayers =
+      key === 'contextBuildings'
+        ? { ...st.dataLayers, buildings: { ...st.dataLayers.buildings, visible: nextVal } }
+        : st.dataLayers;
+    if (key === 'contextBuildings') saveSessionDataLayers(nextLayers);
     set({
       ghostVisibility: {
-        ...get().ghostVisibility,
-        [key]: !get().ghostVisibility[key],
+        ...st.ghostVisibility,
+        [key]: nextVal,
       },
+      dataLayers: nextLayers,
+    });
+  },
+
+  updateDataLayer: (key, patch) => {
+    const st = get();
+    const nextLayer = {
+      ...st.dataLayers[key],
+      ...patch,
+    };
+    const nextLayers: MapDataLayersState = {
+      ...st.dataLayers,
+      [key]: nextLayer,
+    };
+    saveSessionDataLayers(nextLayers);
+    set({
+      dataLayers: nextLayers,
+      ...(key === 'buildings' && patch.visible !== undefined
+        ? {
+            ghostVisibility: {
+              ...st.ghostVisibility,
+              contextBuildings: patch.visible,
+            },
+          }
+        : {}),
+    });
+  },
+
+  setShadowsEnabled: (shadows) => {
+    const st = get();
+    const nextLayers = { ...st.dataLayers, shadows };
+    saveSessionDataLayers(nextLayers);
+    set({ dataLayers: nextLayers });
+  },
+
+  setPerformanceMode: (performanceMode) => {
+    const st = get();
+    const nextLayers = { ...st.dataLayers, performanceMode };
+    saveSessionDataLayers(nextLayers);
+    set({
+      dataLayers: nextLayers,
+      fpsDroppedLowPower: performanceMode === 'quality' ? false : st.fpsDroppedLowPower,
+      resolvedLowPower: computeResolvedLowPower(
+        performanceMode,
+        detectAutoLowPower(),
+        performanceMode === 'quality' ? false : st.fpsDroppedLowPower
+      ),
+    });
+  },
+
+  reportFpsDrop: () => {
+    const st = get();
+    if (st.fpsDroppedLowPower || st.dataLayers.performanceMode !== 'auto') return;
+    set({
+      fpsDroppedLowPower: true,
+      resolvedLowPower: true,
     });
   },
 

@@ -647,4 +647,45 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(rmPage.getByTestId('skip-intro-btn')).toHaveCount(0);
     await rmCtx.close();
   });
+
+  test('Phase 4 Layers & Performance Mode: toggles, opacity session persistence, shadows & FPS fallback work', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.goto('/#app');
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(900);
+
+    // Open Layers panel & test layer toggles + Performance Mode + sessionStorage persistence
+    await page.getByTestId('layers-panel-toggle').click();
+    await expect(page.getByTestId('layers-panel')).toBeVisible();
+    await page.getByTestId('perf-mode-quality').click();
+    await expect(page.getByTestId('performance-status-badge')).toContainText(/Shadows \+ Edges/i);
+    await expect(page.getByTestId('layer-shadows-toggle')).toBeEnabled();
+
+    await page.getByTestId('layer-toggle-landuse').click();
+    await page.getByTestId('layer-toggle-todRings').click();
+    await page.getByTestId('perf-mode-performance').click();
+    await expect(page.getByTestId('performance-status-badge')).toContainText(/Performance fallback/i);
+    await expect(page.getByTestId('layer-shadows-toggle')).toBeDisabled();
+
+    // Reload preserves layer settings in sessionStorage cleanly
+    await page.reload();
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('layers-panel-toggle').click();
+    await expect(page.getByTestId('layer-toggle-landuse')).not.toBeChecked();
+    await page.getByTestId('layer-toggle-landuse').click();
+    await page.getByTestId('layer-toggle-todRings').click();
+    await page.getByTestId('perf-mode-quality').click();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/05b-layers-panel.png` });
+    await page.getByTestId('layers-panel-close').click();
+
+    expect(errors).toEqual([]);
+  });
 });
