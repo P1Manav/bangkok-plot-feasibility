@@ -125,7 +125,7 @@ export default function LandingPage() {
         <section className="landing-hero">
           <div className="landing-hero-copy">
             <div className="landing-eyebrow mono">
-              BMA 2556 (ย.7-21) &amp; 4TH DRAFT (ย.10-5 / ย.9-26) · CLIENT-SIDE CLIPPER2 GEOMETRY
+              BANGKOK ZONING FEASIBILITY · PHRA KHANONG (SUKHUMVIT SOI 81–101/1)
             </div>
             <h1 className="landing-h1">
               Test Bangkok zoning massing &amp; GFA budgets in 3D before drafting.
@@ -311,10 +311,17 @@ export default function LandingPage() {
             <div className="landing-card">
               <h3 className="landing-h3">Honesty vocabulary &amp; caveats</h3>
               <p>
-                <strong>141 rule parameters</strong> carry verified Thai Gazette/regulation quotes checked automatically at build time (`verify:quotes`). Unresolved legal questions (whole-building vs per-wall setback band, private basement/podium parking FAR exclusion) and engineering assumptions carry visible <span className="badge unverified">unverified</span> or <span className="badge assumption">assumption</span> badges and live delta toggles. Concept feasibility only — not a statutory permit submission.
+                <strong>141 rule parameters</strong> carry verified Thai Gazette/regulation quotes checked automatically at build time. Unresolved legal questions (whole-building vs per-wall setback band, private basement/podium parking FAR exclusion) and engineering assumptions carry visible <span className="badge unverified">unverified</span> or <span className="badge assumption">assumption</span> badges and live delta toggles. Concept feasibility only — not a statutory permit submission.
               </p>
             </div>
           </div>
+
+          <details className="landing-tech-details" data-testid="landing-tech-details">
+            <summary>How it&apos;s built &amp; technical specs</summary>
+            <div className="landing-tech-body">
+              Polygon setback offsetting, height planes, and floor reconciliation run client-side in TypeScript inside a Comlink Web Worker via <code>clipper2-ts</code> projected in <code>EPSG:32647</code> (UTM Zone 47N metres), keeping 320-plot fuzz evaluation under <code>45 ms</code> p95 with zero runtime backend or API keys. 3D rendering combines MapLibre GL JS 5.24 globe projection, NASA Earth Observatory / GIBS Blue Marble space imagery, OpenFreeMap Liberty vector tiles, Google Open Buildings 2.5D Temporal (<code>2023-06-30</code>, CC BY 4.0), BMA <code>ROAD_BMA</code> road widths calibrated via Leave-One-Out Cross-Validation (<code>MAE 0.93 m</code>), and a lazy-loaded <code>three.js</code> soft-shadow architectural site layer. Automated build verification runs <code>verify:quotes</code>, semantic <code>build:presets</code>, 45 Vitest specs, and 8 Playwright WebGL E2E suites.
+            </div>
+          </details>
         </section>
       </main>
     </div>

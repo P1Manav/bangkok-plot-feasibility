@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { RULES_PACKS, useAppStore } from '../store/useAppStore';
+import { PLOT_PRESETS } from '../utils/presets';
 import { HeaderBar } from './HeaderBar';
 import { EdgeEditorOverlay } from './EdgeEditorOverlay';
 import { GhostLayersControl } from './GhostLayersControl';
@@ -22,6 +23,12 @@ export default function WorkbenchShell() {
   const buildingTypeId = useAppStore((s) => s.buildingTypeId);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const toastMessage = useAppStore((s) => s.toastMessage);
+  const sheetSnap = useAppStore((s) => s.sheetSnap);
+  const drawMode = useAppStore((s) => s.drawMode);
+  const setDrawMode = useAppStore((s) => s.setDrawMode);
+  const clearPlot = useAppStore((s) => s.clearPlot);
+  const activePresetId = useAppStore((s) => s.activePresetId);
+  const applyPreset = useAppStore((s) => s.applyPreset);
 
   const activePack =
     packId === 'plan4thDraft' && result?.valid && result.activeZoneCode.includes('ย.9')
@@ -33,7 +40,7 @@ export default function WorkbenchShell() {
     result?.concepts.find((c) => c.id === selectedConceptId && c.available) ?? null;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell mobile-sheet-${sheetSnap}`}>
       <HeaderBar />
       {shareDecodeWarning && (
         <div
@@ -105,6 +112,44 @@ export default function WorkbenchShell() {
           </div>
           <div className="map-overlay-bl">
             <GhostLayersControl />
+          </div>
+          <div className="mobile-bottom-toolbar" role="toolbar" aria-label="Mobile plot tools" data-testid="mobile-bottom-toolbar">
+            <div className="seg-group">
+              <button
+                type="button"
+                className={`seg-btn ${drawMode === 'select' ? 'active' : ''}`}
+                onClick={() => setDrawMode('select')}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${drawMode === 'polygon' ? 'active' : ''}`}
+                onClick={() => setDrawMode('polygon')}
+              >
+                Draw
+              </button>
+              <button type="button" className="seg-btn" onClick={clearPlot}>
+                Clear
+              </button>
+            </div>
+            <select
+              className="select-ctrl compact"
+              aria-label="Quick parcel selector"
+              value={activePresetId ?? ''}
+              onChange={(e) => {
+                if (e.target.value) applyPreset(e.target.value, { source: 'dropdown', frameCamera: true });
+              }}
+            >
+              <option value="" disabled>
+                Custom
+              </option>
+              {PLOT_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
         <InspectorPanel />

@@ -98,7 +98,7 @@ export function HeaderBar() {
       </a>
 
       <div className="header-controls">
-        <div className="seg-group" role="group" aria-label="Plot editing mode">
+        <div className="seg-group header-desktop-only" role="group" aria-label="Plot editing mode">
           <button
             type="button"
             className={`seg-btn ${drawMode === 'select' ? 'active' : ''}`}
@@ -150,7 +150,7 @@ export function HeaderBar() {
           </button>
         </div>
 
-        <label className="header-label">
+        <label className="header-label header-desktop-only">
           <span className="header-label-text">Preset</span>
           <select
             className="select-ctrl"
@@ -172,7 +172,7 @@ export function HeaderBar() {
         </label>
         <button
           type="button"
-          className="btn compact"
+          className="btn compact header-desktop-only"
           onClick={() => resetToActivePreset()}
           title={`Reset plot to ${PLOT_PRESETS.find((p) => p.id === (activePresetId ?? lastPresetId ?? 'l-sukhumvit'))?.label ?? 'preset'} & center view`}
           data-testid="reset-preset-btn"
@@ -180,7 +180,7 @@ export function HeaderBar() {
           Reset to preset
         </button>
 
-        <label className="header-label">
+        <label className="header-label header-desktop-only">
           <span className="header-label-text">Type</span>
           <select
             className="select-ctrl"
@@ -197,7 +197,7 @@ export function HeaderBar() {
           </select>
         </label>
 
-        <div className="seg-group" role="group" aria-label="Zoning rules pack">
+        <div className="seg-group header-desktop-only" role="group" aria-label="Zoning rules pack">
           <button
             type="button"
             className={`seg-btn ${packId === 'plan2013' ? 'active' : ''}`}
@@ -307,7 +307,59 @@ export function HeaderBar() {
             More ▾
           </button>
           {moreOpen && (
-            <div className="shortcuts-popover" style={{ width: 200 }} role="menu" data-testid="header-more-menu">
+            <div className="shortcuts-popover" style={{ width: 220 }} role="menu" data-testid="header-more-menu">
+              <div className="mobile-menu-section">
+                <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-muted)' }}>Zoning Plan</div>
+                <div className="seg-group" style={{ width: '100%' }}>
+                  <button
+                    type="button"
+                    className={`seg-btn ${packId === 'plan2013' ? 'active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setPackId('plan2013');
+                      setMoreOpen(false);
+                    }}
+                  >
+                    2013 (ย.7-21)
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${packId === 'plan4thDraft' ? 'active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setPackId('plan4thDraft');
+                      setMoreOpen(false);
+                    }}
+                  >
+                    4th Draft
+                  </button>
+                </div>
+                <select
+                  className="select-ctrl compact"
+                  aria-label="Program selector"
+                  value={buildingTypeId}
+                  onChange={(e) => {
+                    setBuildingTypeId(e.target.value);
+                    setMoreOpen(false);
+                  }}
+                >
+                  {RULES_PACKS[packId].buildingTypes.map((bt) => (
+                    <option key={bt.id} value={bt.id}>
+                      {bt.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn compact"
+                  onClick={() => {
+                    resetToActivePreset();
+                    setMoreOpen(false);
+                  }}
+                >
+                  Reset to preset
+                </button>
+              </div>
               <button
                 type="button"
                 className="btn compact"

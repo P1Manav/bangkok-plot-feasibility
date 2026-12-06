@@ -22,6 +22,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.locator('h1')).toContainText(/Bangkok|Phra Khanong/i);
     await expect(page.locator('.maplibregl-canvas')).toHaveCount(0);
     await expect(page.getByTestId('landing-page')).toContainText(/2,430 m²/);
+    await expect(page.getByTestId('landing-tech-details')).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/00-landing-page.png` });
 
     // Launch into 3D workbench via primary CTA -> verify globe cinematic intro + Skip intro
@@ -458,6 +459,9 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('header-more-menu')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('mobile-sheet-handle')).toBeVisible();
+    const mobileHeaderBox = await page.locator('.header-bar').boundingBox();
+    expect(mobileHeaderBox!.height).toBeLessThanOrEqual(68);
+    await expect(page.getByTestId('mobile-bottom-toolbar')).toBeVisible();
     const sheetHalfBox = await page.getByLabel('Feasibility inspector').boundingBox();
     expect(sheetHalfBox).not.toBeNull();
     expect(844 - (sheetHalfBox?.height ?? 844)).toBeGreaterThanOrEqual(464); // >= 55vh of 844px
@@ -685,6 +689,13 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/05b-layers-panel.png` });
     await page.getByTestId('layers-panel-close').click();
+
+    // Phase 5 P6/P7: Concept utilisation %, bottleneck reason, Max-Yield Design D, & active assumptions
+    await expect(page.getByTestId('concept-utilization')).toContainText(/% FAR/i);
+    await expect(page.getByTestId('concept-active-assumptions')).toContainText(/Active inputs:/i);
+    await page.getByTestId('concept-tab-D').click();
+    await expect(page.getByTestId('concept-summary-metrics')).toContainText(/GFA:/i);
+    await expect(page.getByTestId('concept-utilization')).toContainText(/Limited by|FAR/i);
 
     expect(errors).toEqual([]);
   });

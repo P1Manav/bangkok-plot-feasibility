@@ -32,6 +32,8 @@ export function InspectorPanel() {
   const resetAssumptions = useAppStore((s) => s.resetAssumptions);
   const showAssumptionsPanel = useAppStore((s) => s.showAssumptionsPanel);
   const toggleAssumptionsPanel = useAppStore((s) => s.toggleAssumptionsPanel);
+  const sheetSnap = useAppStore((s) => s.sheetSnap);
+  const setSheetSnap = useAppStore((s) => s.setSheetSnap);
   const confirmEdgeWidth = useAppStore((s) => s.confirmEdgeWidth);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const setSelectedConceptId = useAppStore((s) => s.setSelectedConceptId);
@@ -92,7 +94,6 @@ export function InspectorPanel() {
 
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [assumptionsAccordionOpen, setAssumptionsAccordionOpen] = useState(false);
-  const [sheetSnap, setSheetSnap] = useState<'peek' | 'half' | 'full'>('half');
   const dragStartYRef = useRef<number | null>(null);
 
   const cycleSheetSnap = () => {
@@ -609,9 +610,9 @@ export function InspectorPanel() {
                 )}
               </div>
               <div className="seg-group" style={{ width: '100%' }} role="tablist" aria-label="Concept designs">
-                {(['A', 'B', 'C', 'envelope'] as SelectedConceptId[]).map((cid) => {
+                {(['A', 'B', 'C', 'D', 'envelope'] as SelectedConceptId[]).map((cid) => {
                   const c = result.concepts.find((x) => x.id === cid);
-                  if (cid === 'C' && (!c || !c.available)) return null;
+                  if ((cid === 'C' || cid === 'D') && (!c || !c.available)) return null;
                   const label =
                     cid === 'envelope'
                       ? 'Envelope'
@@ -619,7 +620,9 @@ export function InspectorPanel() {
                         ? 'Design A'
                         : cid === 'B'
                           ? 'Design B'
-                          : 'Design C';
+                          : cid === 'C'
+                            ? 'Design C'
+                            : 'Max-Yield';
                   return (
                     <button
                       key={cid}
@@ -695,6 +698,24 @@ export function InspectorPanel() {
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
                     {selectedConcept.subtitle}
+                  </div>
+                  <div
+                    style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 3 }}
+                    data-testid="concept-active-assumptions"
+                  >
+                    Active inputs: {(assumptionOverrides.floorToFloorMeters ?? activeBtCfg?.floorToFloorMeters.value ?? 3.2).toFixed(1)} m/F ·{' '}
+                    {assumptionOverrides.avgCondoUnitSizeSqm ?? activeBtCfg?.avgUnitOrKeySizeSqm?.value ?? pack.rules.assumedAvgCondoUnitSizeSqm?.value ?? 35} m²/unit ·{' '}
+                    {assumptionOverrides.parkingSpaceAreaAllowanceSqm ?? pack.rules.parkingSpaceAreaAllowanceSqm?.value ?? 28} m²/car
+                    {Object.keys(assumptionOverrides).length > 0 ? ' (modified)' : ''}
+                  </div>
+                  <div
+                    style={{ fontSize: 11, marginTop: 4, color: 'var(--text-secondary)' }}
+                    data-testid="concept-utilization"
+                  >
+                    <strong className="mono">{selectedConcept.farUtilizationPercent.toFixed(0)}% FAR</strong>{' '}
+                    <span className="mono">({selectedConcept.gfaUtilizationPercent.toFixed(0)}% envelope GFA)</span>
+                    {' · '}
+                    <span>{selectedConcept.utilizationLimitingReason}</span>
                   </div>
                   {selectedConcept.infeasible && selectedConcept.infeasibleReasons.length > 0 && (
                     <div

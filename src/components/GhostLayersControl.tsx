@@ -70,7 +70,7 @@ export function GhostLayersControl() {
             <button
               key={item.key}
               type="button"
-              className={`ghost-chip ${active ? 'active' : ''}`}
+              className={`ghost-chip ghost-chip-rule ${active ? 'active' : ''}`}
               onClick={() => toggleGhostLayer(item.key)}
               aria-pressed={active}
               data-testid={`ghost-toggle-${item.key}`}

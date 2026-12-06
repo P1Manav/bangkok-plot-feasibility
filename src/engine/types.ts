@@ -237,7 +237,7 @@ export interface ChecklistItem {
 }
 
 export interface ConceptDesign {
-  id: 'A' | 'B' | 'C';
+  id: 'A' | 'B' | 'C' | 'D';
   name: string;
   subtitle: string;
   available: boolean;
@@ -247,6 +247,9 @@ export interface ConceptDesign {
   farTotalGfaSqm: number;
   basementGfaCountedSqm: number;
   podiumParkingGfaExcludedSqm: number;
+  gfaUtilizationPercent: number;
+  farUtilizationPercent: number;
+  utilizationLimitingReason: string;
   netSaleableAreaSqm: number;
   coreAreaSqm: number;
   estimatedUnitCount: number;

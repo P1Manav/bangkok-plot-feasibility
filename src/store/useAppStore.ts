@@ -93,7 +93,7 @@ export interface SiteContextData {
 }
 
 export type DrawMode = 'select' | 'polygon';
-export type SelectedConceptId = 'A' | 'B' | 'C' | 'envelope';
+export type SelectedConceptId = 'A' | 'B' | 'C' | 'D' | 'envelope';
 export type InspectorTab = 'checklist' | 'floors' | 'edges' | 'rules';
 export type PerformanceModePreference = 'auto' | 'quality' | 'performance';
 
@@ -321,6 +321,8 @@ interface AppState {
   ) => void;
   setSelectedConceptId: (id: SelectedConceptId) => void;
   setInspectorTab: (tab: InspectorTab) => void;
+  sheetSnap: 'peek' | 'half' | 'full';
+  setSheetSnap: (snap: 'peek' | 'half' | 'full' | ((cur: 'peek' | 'half' | 'full') => 'peek' | 'half' | 'full')) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
   updateDataLayer: (
     key: 'zoning' | 'roads' | 'buildings' | 'landuse' | 'todRings',
@@ -492,6 +494,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   assumptionOverrides: {},
   selectedConceptId: 'B',
   inspectorTab: 'checklist',
+  sheetSnap: 'half',
   ghostVisibility: {
     plot: false,
     setbacks: false,
@@ -1187,6 +1190,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setSelectedConceptId: (selectedConceptId) => set({ selectedConceptId }),
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+  setSheetSnap: (snap) =>
+    set({
+      sheetSnap: typeof snap === 'function' ? snap(get().sheetSnap) : snap,
+    }),
 
   toggleGhostLayer: (key) => {
     const st = get();
