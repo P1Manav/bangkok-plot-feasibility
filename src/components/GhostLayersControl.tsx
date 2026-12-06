@@ -21,8 +21,8 @@ export function GhostLayersControl() {
 
   return (
     <div className="floating-card ghost-strip" role="group" aria-label="3D rule layer toggles">
-      <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', marginRight: 2 }}>
-        3D LAYERS:
+      <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)', marginRight: 4, whiteSpace: 'nowrap', flexShrink: 0 }}>
+        3D layers
       </span>
       {GHOST_ITEMS.map((item) => {
         const active = ghostVisibility[item.key];
@@ -47,20 +47,20 @@ export function GhostLayersControl() {
         aria-expanded={showDataQuality}
         title="Only 0.04% carry explicit OSM height and 0.96% carry tagged levels; ~96.8% use Google Open Buildings 2.5D Temporal (CC BY 4.0) satellite heights and ~2.2% continuous heuristics. Click for full Data Quality breakdown."
         data-testid="estimated-heights-legend"
-        style={{ background: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(217, 119, 6, 0.45)', color: 'var(--warn)' }}
       >
+        <span className="swatch" style={{ background: 'var(--warn)' }} />
         <span>Est./2.5D heights{siteData ? ` (${siteData.buildings.features.length.toLocaleString()})` : ''}</span>
       </button>
       <label
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 5,
+          gap: 8,
           marginLeft: 4,
-          paddingLeft: 6,
+          paddingLeft: 8,
           borderLeft: '1px solid var(--border)',
-          fontSize: 10.5,
-          fontWeight: 600,
+          fontSize: 11,
+          fontWeight: 500,
           color: 'var(--text-secondary)',
         }}
         title="Rotate MapLibre 3D directional sun shading"
@@ -75,9 +75,9 @@ export function GhostLayersControl() {
           onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
           aria-label="Sun light angle"
           data-testid="sun-angle-slider"
-          style={{ width: 58, accentColor: 'var(--accent)', cursor: 'pointer' }}
+          style={{ width: 60, accentColor: 'var(--accent)', cursor: 'pointer' }}
         />
-        <span className="mono" style={{ minWidth: 28 }}>
+        <span className="mono" style={{ minWidth: 32 }}>
           {sunAzimuthDeg}°
         </span>
       </label>

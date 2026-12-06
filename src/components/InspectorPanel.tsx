@@ -221,27 +221,27 @@ export function InspectorPanel() {
   return (
     <aside className="inspector" aria-label="Feasibility inspector">
       <div className="inspector-scroll">
-        {/* Zone header badge */}
+        {/* Zone header block */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span
                 className="swatch"
-                style={{ background: pack.zone.colorHex, width: 11, height: 11 }}
+                style={{ background: pack.zone.colorHex, width: 10, height: 10 }}
               />
-              <span style={{ fontWeight: 700, fontSize: 13 }} data-testid="active-zone-code">
+              <span style={{ fontWeight: 600, fontSize: 14 }} data-testid="active-zone-code">
                 Zone {result?.valid ? result.activeZoneCode : pack.zone.code} ({pack.zone.category})
               </span>
               <span className={`badge ${pack.legalStatus === 'enacted' ? 'verified' : 'draft'}`}>
                 {pack.legalStatus}
               </span>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
               {pack.zone.district} · {pack.zone.studyCorridor}
             </div>
             {pack.legalStatus === 'draft' && (
               <div
-                style={{ fontSize: 10.5, color: 'var(--warn)', marginTop: 3, fontWeight: 500 }}
+                style={{ fontSize: 11, color: 'var(--warn)', marginTop: 4, fontWeight: 500 }}
                 data-testid="draft-status-timeline"
               >
                 {pack.draftStatusTimeline ??
@@ -249,11 +249,10 @@ export function InspectorPanel() {
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <button
               type="button"
-              className="btn"
-              style={{ fontSize: 10.5, padding: '3px 7px' }}
+              className="btn compact"
               onClick={toggleAssumptionsPanel}
               aria-expanded={showAssumptionsPanel}
               data-testid="assumptions-toggle-btn"
@@ -262,8 +261,7 @@ export function InspectorPanel() {
             </button>
             <button
               type="button"
-              className="btn"
-              style={{ fontSize: 10.5, padding: '3px 7px' }}
+              className="btn compact"
               onClick={toggleDataQuality}
               aria-expanded={showDataQuality}
               data-testid="data-quality-toggle"
@@ -271,7 +269,7 @@ export function InspectorPanel() {
               Data Quality
             </button>
             {result?.valid && (
-              <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {result.computeTimeMs.toFixed(1)} ms
               </span>
             )}
@@ -342,17 +340,17 @@ export function InspectorPanel() {
               <div
                 className="banner error"
                 data-testid="no-road-banner"
-                style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               >
                 <div>
-                  <strong>No road frontage - not buildable as drawn.</strong> All plot edges are
-                  marked Neighbour (`0 m`). Building Control requires public road access; concepts
-                  below are <em>illustrative only (fail road frontage)</em>.
+                  <span style={{ fontWeight: 600 }}>No road frontage — not buildable as drawn.</span> All plot edges are
+                  marked Neighbour (0 m). Building Control requires public road access; concepts
+                  below are illustrative only (fail road frontage).
                 </div>
                 <button
                   type="button"
-                  className="btn primary"
-                  style={{ alignSelf: 'flex-start', fontSize: 11.5, padding: '4px 10px' }}
+                  className="btn primary compact"
+                  style={{ alignSelf: 'flex-start' }}
                   onClick={markNearestEdgeAsRoad}
                   data-testid="mark-nearest-road-btn"
                 >
@@ -384,80 +382,73 @@ export function InspectorPanel() {
               </div>
             )}
 
-            {/* KPI Summary Grid */}
-            <div className="kpi-grid">
-              <div className="kpi-card">
-                <div className="kpi-label">Plot Area</div>
-                <div className="kpi-value mono" data-testid="kpi-plot-area">
-                  {Math.round(result.plotAreaSqm).toLocaleString()} m²
+            {/* KPI Summary Deck: Primary Regulatory Limits over Site/Road Parameters */}
+            <div className="kpi-deck">
+              <div className="kpi-grid-primary">
+                <div className="kpi-card">
+                  <div className="kpi-label">Allowed FAR</div>
+                  <div className="kpi-value mono" data-testid="kpi-far">
+                    {result.effectiveFarCap.toFixed(2)}:1
+                  </div>
+                  <div className="kpi-sub">
+                    Base {result.baseFar} {result.bonusFarPercent > 0 ? `+ ${result.bonusFarPercent}%` : ''}
+                  </div>
                 </div>
-                <div className="kpi-sub">{Math.round(result.plotPerimeterM)} m perimeter</div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Max GFA</div>
+                  <div className="kpi-value mono" data-testid="kpi-max-gfa">
+                    {Math.round(result.maxAllowedGfaSqm).toLocaleString()} m²
+                  </div>
+                  <div className="kpi-sub">
+                    Env {Math.round(result.envelopeCappedGfaSqm).toLocaleString()} m²
+                  </div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-label">Envelope ht</div>
+                  <div className="kpi-value mono" data-testid="kpi-env-height">
+                    {result.envelopeMaxHeightM.toFixed(1)} m
+                  </div>
+                  <div className="kpi-sub">{result.allowedEnvelopeSlices.length} floors</div>
+                </div>
               </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Allowed FAR</div>
-                <div className="kpi-value mono" data-testid="kpi-far">
-                  {result.effectiveFarCap.toFixed(2)}:1
+              <div className="kpi-grid-secondary">
+                <div className="kpi-card compact">
+                  <div className="kpi-label">Plot area</div>
+                  <div className="kpi-value mono" data-testid="kpi-plot-area">
+                    {Math.round(result.plotAreaSqm).toLocaleString()} m²
+                  </div>
+                  <div className="kpi-sub">{Math.round(result.plotPerimeterM)} m perim</div>
                 </div>
-                <div className="kpi-sub">
-                  Base {result.baseFar} {result.bonusFarPercent > 0 ? `+ ${result.bonusFarPercent}%` : ''}
+                <div className="kpi-card compact">
+                  <div className="kpi-label">Max road</div>
+                  <div className="kpi-value mono" data-testid="kpi-max-road">
+                    {result.effectiveMaxRoadWidthM.toFixed(1)} m
+                  </div>
+                  <div className="kpi-sub">{result.highRiseAllowed ? '>=23 m unlocked' : '<23 m capped'}</div>
                 </div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Max GFA</div>
-                <div className="kpi-value mono" data-testid="kpi-max-gfa">
-                  {Math.round(result.maxAllowedGfaSqm).toLocaleString()} m²
-                </div>
-                <div className="kpi-sub">
-                  Env: {Math.round(result.envelopeCappedGfaSqm).toLocaleString()} m²
-                </div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Max Road</div>
-                <div className="kpi-value mono" data-testid="kpi-max-road">
-                  {result.effectiveMaxRoadWidthM.toFixed(1)} m
-                </div>
-                <div className="kpi-sub">{result.highRiseAllowed ? '>=23 m unlocked' : '<23 m capped'}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Envelope Ht</div>
-                <div className="kpi-value mono" data-testid="kpi-env-height">
-                  {result.envelopeMaxHeightM.toFixed(1)} m
-                </div>
-                <div className="kpi-sub">{result.allowedEnvelopeSlices.length} floors</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">Nearest BTS</div>
-                <div className="kpi-value mono">
-                  {result.nearestStationM !== null ? `${result.nearestStationM} m` : 'N/A'}
-                </div>
-                <div className="kpi-sub">
-                  {result.withinTransitRadius ? '<= 500 m (TOD/10k OK)' : '> 500 m'}
+                <div className="kpi-card compact">
+                  <div className="kpi-label">Nearest BTS</div>
+                  <div className="kpi-value mono">
+                    {result.nearestStationM !== null ? `${result.nearestStationM} m` : 'N/A'}
+                  </div>
+                  <div className="kpi-sub">
+                    {result.withinTransitRadius ? '<= 500 m TOD/10k' : '> 500 m'}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Key Assumptions & Unsettled Setback Conflict Strip (Tasks C.1 & C.2) */}
-            <div
-              data-testid="key-assumptions-strip"
-              style={{
-                padding: '8px 10px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-muted)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                  Key Assumptions & Legal Conflicts
+            <div data-testid="key-assumptions-strip" className="section-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  Key assumptions & legal conflicts
                 </span>
                 <div className="seg-group" role="radiogroup" aria-label="Setback band mode">
                   <button
                     type="button"
                     className={`seg-btn ${setbackBandMode === 'whole_building' ? 'active' : ''}`}
-                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    style={{ fontSize: 11, padding: '4px 8px' }}
                     onClick={() => setSetbackBandMode('whole_building')}
                     data-testid="setback-whole-building"
                     title="Conservative MR 55 Cl. 50 reading: building height band governs all floors"
@@ -467,7 +458,7 @@ export function InspectorPanel() {
                   <button
                     type="button"
                     className={`seg-btn ${setbackBandMode === 'per_wall' ? 'active' : ''}`}
-                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    style={{ fontSize: 11, padding: '4px 8px' }}
                     onClick={() => setSetbackBandMode('per_wall')}
                     data-testid="setback-per-wall"
                     title="Stepped BMA 2544 Cl. 54 reading: 2 m <=9 m floors, 3 m >9 m"
@@ -480,7 +471,7 @@ export function InspectorPanel() {
               {result.setbackConflictDelta && (
                 <div
                   className="mono"
-                  style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}
+                  style={{ fontSize: 11, color: 'var(--text-secondary)' }}
                   data-testid="setback-conflict-delta"
                 >
                   {result.setbackConflictDelta.gfaDeltaSqm === 0 &&
@@ -495,13 +486,13 @@ export function InspectorPanel() {
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  gap: 6,
+                  gap: 8,
                   flexWrap: 'wrap',
-                  paddingTop: 2,
-                  borderTop: '1px dashed var(--border)',
+                  paddingTop: 8,
+                  borderTop: '1px solid var(--border)',
                 }}
               >
-                <span style={{ fontSize: 10.5, fontWeight: 600 }} title="Unverified legal question: Plan/Draft sum all floors without an explicit private basement parking exemption.">
+                <span style={{ fontSize: 11, fontWeight: 500 }} title="Unverified legal question: Plan/Draft sum all floors without an explicit private basement parking exemption.">
                   Basement parking counts toward FAR{' '}
                   <span className="badge unverified">unverified</span>
                 </span>
@@ -509,7 +500,7 @@ export function InspectorPanel() {
                   <button
                     type="button"
                     className={`seg-btn ${result.basementParkingCountsTowardFar ? 'active' : ''}`}
-                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    style={{ fontSize: 11, padding: '4px 8px' }}
                     onClick={() => updateAssumptions({ basementParkingCountsTowardFar: true })}
                     data-testid="basement-far-yes"
                   >
@@ -518,7 +509,7 @@ export function InspectorPanel() {
                   <button
                     type="button"
                     className={`seg-btn ${!result.basementParkingCountsTowardFar ? 'active' : ''}`}
-                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    style={{ fontSize: 11, padding: '4px 8px' }}
                     onClick={() => updateAssumptions({ basementParkingCountsTowardFar: false })}
                     data-testid="basement-far-no"
                   >
@@ -530,7 +521,7 @@ export function InspectorPanel() {
               {result.basementFarConflictDelta && (
                 <div
                   className="mono"
-                  style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}
+                  style={{ fontSize: 11, color: 'var(--text-secondary)' }}
                   data-testid="basement-far-delta"
                 >
                   {result.basementFarConflictDelta.gfaDeltaSqm === 0 &&
@@ -544,24 +535,24 @@ export function InspectorPanel() {
                 <div
                   className="banner warn"
                   data-testid="assumption-warnings"
-                  style={{ fontSize: 10, padding: '4px 6px' }}
+                  style={{ fontSize: 11, padding: '4px 8px' }}
                 >
-                  <strong>Clamped assumptions:</strong>{' '}
+                  <span style={{ fontWeight: 600 }}>Clamped assumptions:</span>{' '}
                   {result.assumptionWarnings
                     .map((w) => `${w.label} (${w.inputValue} → ${w.appliedValue})`)
                     .join(' · ')}
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 10.5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
                 {result.keyAssumptions.map((ka) => (
                   <div
                     key={ka.ruleId}
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
                     title={ka.sourceNote}
                   >
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      <strong>{ka.label}:</strong> {ka.valueSummary} ({ka.clause})
+                      <span style={{ fontWeight: 500, color: 'var(--text)' }}>{ka.label}:</span> {ka.valueSummary} ({ka.clause})
                     </span>
                     <span className={`badge ${ka.status}`}>{ka.status}</span>
                   </div>
@@ -571,57 +562,45 @@ export function InspectorPanel() {
 
             {/* Binding Constraint & One-Click Rules Applied Drawer */}
             {bindingConstraint && (
-              <div
-                data-testid="binding-constraint-card"
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-muted)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <div data-testid="binding-constraint-card" className="section-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                      Binding Constraint
+                    <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+                      Binding constraint
                     </div>
-                    <div style={{ fontSize: 12, fontWeight: 700 }} data-testid="binding-constraint-label">
+                    <div style={{ fontSize: 13, fontWeight: 600 }} data-testid="binding-constraint-label">
                       {bindingConstraint.label}
                     </div>
                   </div>
                   <span className={`badge ${bindingConstraint.status}`}>{bindingConstraint.status}</span>
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   {bindingConstraint.detail} · <span className="mono">{bindingConstraint.clause}</span>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
                   <button
                     type="button"
-                    className="btn"
-                    style={{ fontSize: 11, padding: '4px 8px', flex: 1 }}
+                    className="btn compact"
+                    style={{ flex: 1 }}
                     onClick={() => setRulesDrawerOpen((v) => !v)}
                     aria-expanded={rulesDrawerOpen}
                     data-testid="rules-drawer-toggle"
                   >
                     {rulesDrawerOpen
-                      ? 'Hide Rules Applied'
-                      : `Rules Applied (${result.appliedRules.length})`}
+                      ? 'Hide rules applied'
+                      : `Rules applied (${result.appliedRules.length})`}
                   </button>
                   <button
                     type="button"
-                    className="btn"
-                    style={{ fontSize: 11, padding: '4px 8px' }}
+                    className="btn compact"
                     onClick={() => setInspectorTab('rules')}
                     data-testid="open-rules-tab-btn"
                   >
-                    Full Pack →
+                    Full pack
                   </button>
                 </div>
                 {rulesDrawerOpen && (
-                  <Suspense fallback={<div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Loading Rules...</div>}>
+                  <Suspense fallback={<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Loading rules…</div>}>
                     <RulesAppliedDrawer appliedRules={result.appliedRules} />
                   </Suspense>
                 )}
@@ -630,8 +609,8 @@ export function InspectorPanel() {
 
             {/* Concept Switcher */}
             <div>
-              <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                <span>Concept Designs & Envelope</span>
+              <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span>Concept designs & envelope</span>
                 {(result.noRoadFrontage || result.infeasible) && (
                   <span className="badge fail" data-testid="illustrative-no-road-badge">
                     Illustrative — not buildable as drawn
@@ -657,21 +636,21 @@ export function InspectorPanel() {
                       role="tab"
                       aria-selected={selectedConceptId === cid}
                       className={`seg-btn ${selectedConceptId === cid ? 'active' : ''}`}
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
                       onClick={() => setSelectedConceptId(cid)}
                       data-testid={`concept-tab-${cid}`}
                     >
-                      {label}
+                      <span>{label}</span>
                       {c && c.available && (
                         <span
+                          aria-hidden="true"
                           style={{
-                            marginLeft: 5,
-                            color: c.overallPass ? 'var(--pass)' : 'var(--fail)',
-                            fontWeight: 700,
+                            width: 6,
+                            height: 6,
+                            borderRadius: 999,
+                            background: c.overallPass ? 'var(--pass)' : 'var(--fail)',
                           }}
-                        >
-                          {c.overallPass ? '✓' : '!'}
-                        </span>
+                        />
                       )}
                     </button>
                   );
@@ -770,8 +749,8 @@ export function InspectorPanel() {
 
             {/* Parking Strategy (Explicit Basement vs Podium FAR toggle) */}
             <div>
-              <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>Parking Strategy</span>
+              <div className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>Parking strategy</span>
                 <span className="badge unverified">unverified</span>
               </div>
               <div className="seg-group" style={{ width: '100%' }} role="radiogroup" aria-label="Parking strategy">
@@ -799,9 +778,9 @@ export function InspectorPanel() {
             {/* FAR Bonus Toggles */}
             <div>
               <div className="section-title">
-                FAR Bonus Measures (Cap +{pack.rules.bonusCombinedTotalCapPercent.value}%)
+                FAR bonus measures (cap +{pack.rules.bonusCombinedTotalCapPercent.value}%)
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {pack.bonuses.map((b) => {
                   const checked = activeBonusIds.includes(b.id);
                   const activeBt =
@@ -971,8 +950,8 @@ export function InspectorPanel() {
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr style={{ fontWeight: 700, background: 'var(--surface-muted)' }}>
-                        <td colSpan={3}>Total Reconciled</td>
+                      <tr style={{ fontWeight: 600, background: 'var(--surface-muted)' }}>
+                        <td colSpan={3}>Total reconciled</td>
                         <td className="num mono" data-testid="floor-gfa-total">
                           {activeFloorSum.toFixed(1)}
                         </td>
@@ -1082,12 +1061,12 @@ export function InspectorPanel() {
       </div>
       <div
         style={{
-          padding: '6px 12px',
+          padding: '8px 16px',
           borderTop: '1px solid var(--border)',
           background: 'var(--surface-muted)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 3,
+          gap: 4,
           flexShrink: 0,
         }}
       >
@@ -1101,25 +1080,25 @@ export function InspectorPanel() {
             gap: 8,
           }}
         >
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-            Rule Provenance ({pack.zone.code})
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+            Rule provenance ({pack.zone.code})
           </span>
           <span className="mono">
-            <strong style={{ color: 'var(--pass)' }}>
+            <span style={{ color: 'var(--pass)', fontWeight: 500 }}>
               {ruleStatusCounts.verified} verified ({ruleStatusCounts.verified - ruleStatusCounts.lenient} strict, {ruleStatusCounts.lenient} lenient)
-            </strong>
+            </span>
             {' · '}
-            <strong style={{ color: 'var(--warn)' }}>{ruleStatusCounts.unverified} unverified</strong>
+            <span style={{ color: 'var(--warn)', fontWeight: 500 }}>{ruleStatusCounts.unverified} unverified</span>
             {' · '}
-            <strong style={{ color: 'var(--assumption)' }}>{ruleStatusCounts.assumption} assumption</strong>
+            <span style={{ color: 'var(--assumption)', fontWeight: 500 }}>{ruleStatusCounts.assumption} assumption</span>
           </span>
         </div>
         <div
           data-testid="data-attributions-footer"
           style={{
-            fontSize: 9.5,
+            fontSize: 11,
             color: 'var(--text-muted)',
-            lineHeight: 1.3,
+            lineHeight: 1.35,
           }}
         >
           Data: ©{' '}

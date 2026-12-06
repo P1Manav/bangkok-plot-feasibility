@@ -24,20 +24,20 @@ export default function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props
       data-testid="road-sensitivity-table"
       style={{
         marginTop: 8,
-        paddingTop: 7,
+        paddingTop: 8,
         borderTop: '1px solid var(--border)',
       }}
     >
-      <div style={{ fontSize: 10.5, fontWeight: 700, marginBottom: 4 }}>
-        What if Edge #{edgeIndex + 1} road width is X m?
+      <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
+        Sensitivity along Edge #{edgeIndex + 1} road width
       </div>
-      <table className="data-table" style={{ fontSize: 10.5 }}>
+      <table className="data-table" style={{ fontSize: 11 }}>
         <thead>
           <tr>
             <th>ROW</th>
             <th className="num">Max GFA</th>
-            <th className="num">Max Ht</th>
-            <th>Gate Flips</th>
+            <th className="num">Max ht</th>
+            <th>Gate flips</th>
           </tr>
         </thead>
         <tbody>
@@ -50,7 +50,7 @@ export default function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props
                 style={{
                   cursor: 'pointer',
                   background: isCurrent ? 'var(--accent-soft)' : undefined,
-                  fontWeight: isCurrent ? 700 : 400,
+                  fontWeight: isCurrent ? 600 : 400,
                 }}
                 title={`Click to apply ${r.widthM} m width`}
                 data-testid={`sensitivity-row-${r.widthM}`}

@@ -57,8 +57,8 @@ function NumericDraftInput({
         }
         onCommit(Number(raw));
       }}
-      className="select-ctrl mono"
-      style={{ width: 70, textAlign: 'right' }}
+      className="select-ctrl compact mono"
+      style={{ width: 72, textAlign: 'right' }}
       data-testid={testId}
     />
   );
@@ -94,27 +94,18 @@ export default function AssumptionsPanel({
   return (
     <div
       data-testid="assumptions-panel"
-      style={{
-        padding: '10px',
-        borderRadius: 8,
-        border: '1px solid var(--border)',
-        background: 'var(--surface-muted)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-      }}
+      className="section-card"
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <strong style={{ fontSize: 12 }}>Engineering & Market Assumptions</strong>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>Engineering & market assumptions</span>
           <span className="badge assumption" title="Engineering or market practice, not law">
             assumption
           </span>
         </div>
         <button
           type="button"
-          className="btn"
-          style={{ fontSize: 10.5, padding: '2px 7px' }}
+          className="btn compact"
           onClick={onReset}
           data-testid="reset-assumptions-btn"
         >
@@ -122,8 +113,8 @@ export default function AssumptionsPanel({
         </button>
       </div>
 
-      <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-        Editable inputs that reflect market or engineering practice (not law). Statutory minimums (MR 55 Cl. 22 & BMA 2544 Cl. 86) clamp out-of-range edits automatically.
+      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+        Editable inputs reflecting engineering practice rather than statute. Statutory minimums clamp out-of-range values
       </div>
 
       {assumptionWarnings.length > 0 && (
@@ -131,13 +122,13 @@ export default function AssumptionsPanel({
           className="banner warn"
           data-testid="assumption-warnings"
           role="status"
-          style={{ fontSize: 10.5 }}
+          style={{ fontSize: 11 }}
         >
-          <strong>Out-of-range assumption clamped:</strong>
+          <span style={{ fontWeight: 600 }}>Out-of-range assumption clamped</span>
           <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
             {assumptionWarnings.map((w) => (
               <li key={w.field}>
-                <strong>{w.label}:</strong> {String(w.inputValue)} → {w.appliedValue} ({w.reason})
+                <span style={{ fontWeight: 500 }}>{w.label}:</span> {String(w.inputValue)} → {w.appliedValue} ({w.reason})
               </li>
             ))}
           </ul>
@@ -145,13 +136,13 @@ export default function AssumptionsPanel({
       )}
 
       {(buildingCfg.id === 'condo' || buildingCfg.id === 'mixed_use') && (
-        <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11 }}>
+        <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
           <div>
-            <div>Avg Condo Unit Size (m²)</div>
-            <div style={{ fontSize: 10, color: unitBracketFlipped ? 'var(--warn)' : 'var(--text-muted)' }}>
+            <div>Avg condo unit size (m²)</div>
+            <div style={{ fontSize: 11, color: unitBracketFlipped ? 'var(--warn)' : 'var(--text-muted)' }}>
               {unitBracketFlipped
-                ? '>= 60 m² -> BMA 2544 Cl. 83(3) 1 stall/unit bracket active'
-                : '< 60 m² -> uses Large Building 1 stall / 120 m²'}
+                ? '>= 60 m² · BMA 2544 Cl. 83(3) 1 stall/unit bracket active'
+                : '< 60 m² · Large building 1 stall / 120 m²'}
             </div>
           </div>
           <NumericDraftInput
@@ -165,10 +156,10 @@ export default function AssumptionsPanel({
         </label>
       )}
 
-      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11 }}>
+      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
-          <div>Tower Floor-to-Floor (m)</div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+          <div>Tower floor-to-floor (m)</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             {bounds.floorToFloorMeters.minReason} (range {bounds.floorToFloorMeters.min.toFixed(1)}–{bounds.floorToFloorMeters.max.toFixed(1)} m)
           </div>
         </div>
@@ -182,10 +173,10 @@ export default function AssumptionsPanel({
         />
       </label>
 
-      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11 }}>
+      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
-          <div>Podium Floor-to-Floor (m)</div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+          <div>Podium floor-to-floor (m)</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             {bounds.podiumFloorToFloorMeters.minReason} (range {bounds.podiumFloorToFloorMeters.min.toFixed(1)}–{bounds.podiumFloorToFloorMeters.max.toFixed(1)} m)
           </div>
         </div>
@@ -199,11 +190,11 @@ export default function AssumptionsPanel({
         />
       </label>
 
-      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11 }}>
+      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
-          <div>Gross Parking Allowance (m²/car)</div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            Range {bounds.parkingSpaceAreaAllowanceSqm.min}–{bounds.parkingSpaceAreaAllowanceSqm.max} m²/car incl. aisle/ramp; statutory net stall is 2.40 x 5.00 m
+          <div>Gross parking allowance (m²/car)</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            Range {bounds.parkingSpaceAreaAllowanceSqm.min}–{bounds.parkingSpaceAreaAllowanceSqm.max} m²/car incl. aisle; net stall 2.40 × 5.00 m
           </div>
         </div>
         <NumericDraftInput
@@ -216,10 +207,10 @@ export default function AssumptionsPanel({
         />
       </label>
 
-      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11 }}>
+      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
-          <div>Basement Level Cap (levels)</div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+          <div>Basement level cap (levels)</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             Soft-clay / groundwater engineering practice ({bounds.maxBasementParkingLevels.min}–{bounds.maxBasementParkingLevels.max})
           </div>
         </div>

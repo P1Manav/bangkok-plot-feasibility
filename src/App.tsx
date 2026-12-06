@@ -51,7 +51,7 @@ export function App() {
           className="banner warn"
           data-testid="share-decode-warning"
           style={{
-            margin: '6px 12px 0',
+            margin: '8px 16px 0',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -61,8 +61,7 @@ export function App() {
           <span>{shareDecodeWarning}</span>
           <button
             type="button"
-            className="btn"
-            style={{ fontSize: 10.5, padding: '2px 7px' }}
+            className="btn compact"
             onClick={clearShareWarning}
           >
             Dismiss

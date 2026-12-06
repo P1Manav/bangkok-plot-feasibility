@@ -60,7 +60,7 @@ export default function PrintSummaryModal({
         <div className="print-content">
           <div className="print-header">
             <div>
-              <h1 style={{ margin: 0, fontSize: 16 }}>Bangkok Plot Feasibility Summary</h1>
+              <h1 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Bangkok Plot Feasibility Summary</h1>
               <div style={{ fontSize: 10.5, color: '#4b5563' }}>
                 {pack.name} · Zone {result.activeZoneCode} ({pack.legalStatus.toUpperCase()}) · {buildingTypeLabel}
               </div>
@@ -97,7 +97,7 @@ export default function PrintSummaryModal({
             </div>
           </div>
 
-          <h2 className="print-h2">Edge Road ROW & Confirmation Status</h2>
+          <h2 className="print-h2">Edge road ROW & confirmation status</h2>
           <div className="print-list mono" style={{ fontSize: 9.5 }}>
             {result.edges.map((e) => (
               <div key={e.index}>
@@ -106,7 +106,7 @@ export default function PrintSummaryModal({
             ))}
           </div>
 
-          <h2 className="print-h2">Applied Regulatory Rules & Status</h2>
+          <h2 className="print-h2">Applied regulatory rules & status</h2>
           <table className="print-table">
             <thead>
               <tr>
@@ -128,11 +128,11 @@ export default function PrintSummaryModal({
             </tbody>
           </table>
 
-          <h2 className="print-h2">Concept Designs & Compliance Checklists</h2>
+          <h2 className="print-h2">Concept designs & compliance checklists</h2>
           <div className="print-concepts">
             {(primaryConcepts.length > 0 ? primaryConcepts : selectedConcept ? [selectedConcept] : []).map((c) => (
               <div key={c.id} className="print-concept-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 10 }}>
                   <span>{c.name}</span>
                   <span>
                     {Math.round(c.totalGfaSqm).toLocaleString()} m²

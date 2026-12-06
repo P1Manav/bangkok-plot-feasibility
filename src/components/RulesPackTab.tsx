@@ -8,28 +8,20 @@ interface Props {
 
 export default function RulesPackTab({ appliedRules, allRulesEntries }: Props) {
   return (
-    <div className="check-list" style={{ marginTop: 10 }}>
+    <div className="check-list" style={{ marginTop: 12 }}>
       <div
         data-testid="status-legend"
-        style={{
-          padding: '7px 8px',
-          borderRadius: 6,
-          background: 'var(--surface-muted)',
-          border: '1px solid var(--border)',
-          fontSize: 10.5,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 3,
-        }}
+        className="section-card"
+        style={{ fontSize: 11, gap: 4 }}
       >
         <div>
-          <span className="badge verified">verified</span> Primary Thai clause quote + numeric value confirmed (strict Tier-1).
+          <span className="badge verified">verified</span> Primary Thai clause quote + numeric value confirmed (strict Tier-1)
         </div>
         <div>
-          <span className="badge unverified">unverified</span> Legal ambiguity or statutory silence pending municipal/architect ruling.
+          <span className="badge unverified">unverified</span> Legal ambiguity or statutory silence pending municipal ruling
         </div>
         <div>
-          <span className="badge assumption">assumption</span> Engineering or market practice benchmark (not law; editable in Assumptions).
+          <span className="badge assumption">assumption</span> Engineering or market benchmark (editable in Assumptions)
         </div>
       </div>
 

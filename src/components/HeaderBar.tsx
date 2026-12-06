@@ -22,7 +22,20 @@ export function HeaderBar() {
     <header className="header-bar">
       <div className="brand-block">
         <div className="brand-mark" aria-hidden="true">
-          BKK
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path
+              d="M3 3h10v4H7v6H3V3z"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M7 7l6-4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
         </div>
         <div>
           <div className="brand-title">Bangkok Plot Feasibility</div>
@@ -61,8 +74,8 @@ export function HeaderBar() {
           </button>
         </div>
 
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Preset:</span>
+        <label className="header-label">
+          <span className="header-label-text">Preset</span>
           <select
             className="select-ctrl"
             aria-label="Plot preset"
@@ -82,8 +95,8 @@ export function HeaderBar() {
           </select>
         </label>
 
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Type:</span>
+        <label className="header-label">
+          <span className="header-label-text">Type</span>
           <select
             className="select-ctrl"
             aria-label="Building type"
