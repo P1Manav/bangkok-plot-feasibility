@@ -229,8 +229,14 @@ select:focus-visible {
   transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
 }
 
-.seg-btn:hover {
+.seg-btn:hover:not(:disabled) {
   color: var(--text);
+}
+
+.seg-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+  color: var(--text-muted);
 }
 
 .seg-btn.active {

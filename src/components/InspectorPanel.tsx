@@ -447,7 +447,8 @@ export function InspectorPanel() {
               <button
                 type="button"
                 className="btn primary compact"
-                onClick={() => applyPreset('l-sukhumvit')}
+                data-testid="empty-load-preset-btn"
+                onClick={() => applyPreset('l-sukhumvit', { source: 'empty_btn', frameCamera: true })}
               >
                 Load Sukhumvit 31m
               </button>
@@ -470,7 +471,7 @@ export function InspectorPanel() {
                 type="button"
                 className="btn compact"
                 style={{ alignSelf: 'flex-start' }}
-                onClick={() => applyPreset('l-sukhumvit')}
+                onClick={() => applyPreset('l-sukhumvit', { source: 'empty_btn', frameCamera: true })}
               >
                 Jump back to Phra Khanong parcel
               </button>

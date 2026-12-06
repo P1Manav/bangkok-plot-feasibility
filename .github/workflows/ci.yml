@@ -20,6 +20,8 @@ jobs:
       - name: Check tracked text files for local paths or usernames
         run: npm run check:paths
       - run: npm run verify:quotes
+      - name: Verify semantic preset derivation from roads.geojson
+        run: npm run build:presets
       - run: npx tsc --noEmit
       - run: npm run build
       - run: npm test

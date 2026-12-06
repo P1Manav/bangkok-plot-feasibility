@@ -17,7 +17,12 @@ import {
   prefillEdgesFromOsm,
   roadMatchThresholdM,
 } from '../src/utils/osmRoadPrefill';
-import { buildPresetsFromRoads, PLOT_PRESETS } from '../src/utils/presets';
+import {
+  buildPresetsFromRoads,
+  getPresetsFromRoadsMemoized,
+  PLOT_PRESETS,
+  resolvePresetWithStatus,
+} from '../src/utils/presets';
 import { formatDelta, formatNumber } from '../src/utils/format';
 import { HISTORY_LIMIT, resolveInitialView, useAppStore } from '../src/store/useAppStore';
 import landingSample from '../src/utils/landingSample.json';
@@ -1961,5 +1966,45 @@ describe('Bangkok Zoning Geometry Engine', () => {
         expect(Math.hypot(dx, dy)).toBeGreaterThan(10);
       }
     }
+  });
+
+  it('41. Phase 1 (v2 P1/P2): semantic preset derivation survives stripped OSM IDs, memoizes cleanly, surfaces errors, and isolates coalesce keys', () => {
+    const roads = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../public/data/roads.geojson'), 'utf8')
+    );
+    const idStripped = {
+      type: 'FeatureCollection' as const,
+      features: roads.features.map((f: GeoJSON.Feature<GeoJSON.LineString>) => ({
+        ...f,
+        id: undefined,
+        properties: { ...f.properties, id: undefined },
+      })),
+    };
+    const m1 = getPresetsFromRoadsMemoized(idStripped);
+    const m2 = getPresetsFromRoadsMemoized(idStripped);
+    expect(m1.derivedFromRoads).toBe(true);
+    expect(m1.error).toBeNull();
+    expect(m1.presets.map((p) => p.id)).toEqual(['l-sukhumvit', 'soi-6m', 'corner-unequal']);
+    expect(m2.presets).toBe(m1.presets); // Memoized per GeoJSON reference
+
+    const emptyRes = resolvePresetWithStatus('l-sukhumvit', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'Other Rd', highway: 'residential', width: 6 }, geometry: { type: 'LineString', coordinates: [[100.6, 13.7], [100.601, 13.7]] } }] });
+    expect(emptyRes.derivedFromRoads).toBe(false);
+    expect(emptyRes.error).toMatch(/not found/i);
+    expect(emptyRes.preset?.id).toBe('l-sukhumvit'); // Fallback still supplied
+
+    // Different coalesce keys (range vs number vs different edge) must never merge
+    useAppStore.setState({
+      historyPast: [],
+      historyFuture: [],
+      activePresetId: 'corner-unequal',
+      plotRingLngLat: PLOT_PRESETS[2].ring,
+      edges: PLOT_PRESETS[2].edges,
+    });
+    const st = useAppStore;
+    st.getState().updateEdge(0, { roadWidthM: 28, confirmedWidth: true }, { coalesceKey: 'edge-range-0-width' });
+    st.getState().updateEdge(0, { roadWidthM: 26, confirmedWidth: true }, { coalesceKey: 'edge-range-0-width' });
+    st.getState().updateEdge(0, { roadWidthM: 24, confirmedWidth: true }, { coalesceKey: 'edge-num-0-width' });
+    st.getState().updateEdge(3, { roadWidthM: 12, confirmedWidth: true }, { coalesceKey: 'edge-range-3-width' });
+    expect(st.getState().historyPast).toHaveLength(3);
   });
 });

@@ -7,7 +7,7 @@ import type { Feature, FeatureCollection, LineString, Polygon } from 'geojson';
 import type { FloorSlice, GhostStage, LngLatRing } from '../engine';
 import { useAppStore, type HistorySnapshot } from '../store/useAppStore';
 import { normalizePlotRingCcw } from '../utils/osmRoadPrefill';
-import { PLOT_PRESETS, resolvePreset } from '../utils/presets';
+import { PLOT_PRESETS } from '../utils/presets';
 import {
   buildConceptArchitecturalLayers,
   buildEnvelopeDecorations,
@@ -187,8 +187,10 @@ export function MapView() {
   const theme = useAppStore((s) => s.theme);
   const drawMode = useAppStore((s) => s.drawMode);
   const clearCounter = useAppStore((s) => s.clearCounter);
-  const activePresetId = useAppStore((s) => s.activePresetId);
+  const plotSyncCounter = useAppStore((s) => s.plotSyncCounter);
+  const cameraFrameCounter = useAppStore((s) => s.cameraFrameCounter);
   const plotRingLngLat = useAppStore((s) => s.plotRingLngLat);
+  const lastFramedCounterRef = useRef(-1);
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const ghostVisibility = useAppStore((s) => s.ghostVisibility);
@@ -729,21 +731,27 @@ export function MapView() {
     }
   }, [drawMode]);
 
-  // Sync store plotRingLngLat -> TerraDraw (when presets or clearPlot trigger externally)
+  // Sync store plotRingLngLat -> TerraDraw (when presets, reset, undo/redo, share or clear trigger)
   useEffect(() => {
     const draw = drawRef.current;
     if (!draw) return;
     const key = ringKey(plotRingLngLat);
     if (plotRingLngLat.length === 0) {
       suppressDrawSyncRef.current = true;
+      dragStartSnapshotRef.current = null;
+      if (draw.getMode() !== drawMode) draw.setMode(drawMode);
       draw.clear();
       lastSyncedKeyRef.current = '';
       suppressDrawSyncRef.current = false;
       return;
     }
-    if (key === lastSyncedKeyRef.current) return;
+    if (key === lastSyncedKeyRef.current && draw.getMode() === drawMode) return;
 
     suppressDrawSyncRef.current = true;
+    dragStartSnapshotRef.current = null;
+    if (draw.getMode() !== 'select') {
+      draw.setMode('select');
+    }
     draw.clear();
     lastSyncedKeyRef.current = key;
     if (plotRingLngLat.length >= 3) {
@@ -755,22 +763,22 @@ export function MapView() {
           properties: { mode: 'polygon' },
         },
       ]);
-      if (added[0]?.id && draw.getMode() === 'select') {
+      if (added[0]?.id && (drawMode === 'select' || draw.getMode() === 'select')) {
         draw.selectFeature(added[0].id);
       }
     }
     suppressDrawSyncRef.current = false;
-  }, [plotRingLngLat, clearCounter]);
+  }, [plotRingLngLat, clearCounter, plotSyncCounter, drawMode, mapLoaded]);
 
-  // Auto-frame camera when preset changes
+  // Auto-frame camera whenever a preset, reset, or share link bumps cameraFrameCounter (works even if queued before mapLoaded)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapLoaded || !activePresetId) return;
-    const preset = resolvePreset(activePresetId, siteData?.roads);
-    if (preset) {
-      frameRingOnMap(map, preset.ring, 550);
+    if (!map || !mapLoaded || plotRingLngLat.length < 3) return;
+    if (cameraFrameCounter > 0 && lastFramedCounterRef.current !== cameraFrameCounter) {
+      lastFramedCounterRef.current = cameraFrameCounter;
+      frameRingOnMap(map, plotRingLngLat, 550);
     }
-  }, [activePresetId, siteData, mapLoaded]);
+  }, [cameraFrameCounter, mapLoaded, plotRingLngLat]);
 
   // Push FeasibilityResult ghost slices, concept slices, architectural trim & outward HTML edge markers
   useEffect(() => {

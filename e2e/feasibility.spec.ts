@@ -463,4 +463,160 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('P1 Preset Matrix: all entry points, mid-draw, throttled load, re-select reset & post-undo work reliably', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    // 1. Throttled landing preset chip before GeoJSON finishes + immediate edge edit preservation
+    await page.route('**/data/*.geojson', async (route) => {
+      await new Promise((r) => setTimeout(r, 700));
+      await route.continue();
+    });
+    await page.goto('/');
+    await page.getByTestId('landing-preset-soi-6m').click();
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('kpi-max-road')).toContainText('6.0 m');
+    await expect(page.getByTestId('map-edge-pill-0')).toBeVisible();
+    await page.waitForTimeout(900);
+    await expect(page.getByTestId('kpi-plot-area')).toContainText('1,280');
+    await page.unroute('**/data/*.geojson');
+
+    // 2. Dropdown preset switch to Corner Plot
+    await page.getByLabel('Plot preset').selectOption('corner-unequal');
+    await expect(page.getByTestId('kpi-plot-area')).toContainText('2,075', { timeout: 10_000 });
+    await expect(page.locator('[data-testid^="map-edge-pill-"]')).toHaveCount(4);
+
+    // 3. Re-frame active preset after panning / resetting via Reset to preset
+    await page.getByTestId('reset-preset-btn').click();
+    await expect(page.getByTestId('kpi-plot-area')).toContainText('2,075');
+
+    // 4. Empty state button from Draw Plot mode (after Clear) and mid-draw with 2 placed vertices
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await expect(page.getByText(/No active plot/i)).toBeVisible();
+    const box = await page.locator('.maplibregl-canvas').first().boundingBox();
+    if (box) {
+      await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.45);
+      await page.waitForTimeout(60);
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.45);
+      await page.waitForTimeout(60);
+    }
+    await page.getByTestId('empty-load-preset-btn').click();
+    await expect(page.getByTestId('kpi-plot-area')).toContainText('2,430', { timeout: 10_000 });
+    await expect(page.locator('[data-testid^="map-edge-pill-"]')).toHaveCount(6);
+    await expect(page.getByRole('button', { name: 'Edit Vertices' })).toHaveClass(/active/);
+
+    // 5. Preset loads cleanly after Undo
+    await page.getByTestId('undo-btn').click();
+    await expect(page.getByText(/No active plot/i)).toBeVisible();
+    await page.getByLabel('Plot preset').selectOption('soi-6m');
+    await expect(page.getByTestId('kpi-max-road')).toContainText('6.0 m');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('P2 Undo Matrix: 8 distinct actions undo step-by-step via Ctrl+Z and redo via Ctrl+Y / Ctrl+Shift+Z', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.goto('/#app');
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+
+    const undoBtn = page.getByTestId('undo-btn');
+    const redoBtn = page.getByTestId('redo-btn');
+    await expect(undoBtn).toBeDisabled();
+    await expect(redoBtn).toBeDisabled();
+    expect(Number(await undoBtn.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.5);
+
+    const statesBefore: Array<{ far: string; gfa: string; road: string }> = [];
+    const snap = async () => ({
+      far: (await page.getByTestId('kpi-far').innerText()).trim(),
+      gfa: (await page.getByTestId('kpi-max-gfa').innerText()).trim(),
+      road: (await page.getByTestId('kpi-max-road').innerText()).trim(),
+    });
+
+    // Step 1: Apply Corner preset
+    statesBefore.push(await snap());
+    await page.getByLabel('Plot preset').selectOption('corner-unequal');
+    await expect(page.getByTestId('kpi-plot-area')).toContainText('2,075', { timeout: 10_000 });
+
+    // Step 2: Change Edge #4 (6m) road width to 16m
+    statesBefore.push(await snap());
+    await page.getByTestId('map-edge-pill-3').click();
+    await expect(page.getByTestId('edge-editor-card')).toBeVisible();
+    await page.getByTestId('quick-width-16').click();
+    await expect(page.getByTestId('map-edge-pill-3')).toContainText('16m');
+
+    // Step 3: Toggle Edge #4 to Neighbour role
+    statesBefore.push(await snap());
+    await page.getByTestId('edge-role-neighbour').click();
+    await expect(page.getByTestId('map-edge-pill-3')).toContainText('N4');
+
+    // Step 4: Change Building Type to Office
+    statesBefore.push(await snap());
+    await page.getByTestId('building-type-select').selectOption('office');
+    await expect(page.getByLabel('Feasibility inspector').getByText(/Office Tower/i)).toBeVisible();
+
+    // Step 5: Switch Pack to 4th Draft
+    statesBefore.push(await snap());
+    await page.getByTestId('pack-4th').click();
+    await expect(page.getByTestId('kpi-far')).toContainText('5.50:1');
+
+    // Step 6: Toggle Stormwater FAR bonus
+    statesBefore.push(await snap());
+    await page.getByTestId('bonus-toggle-stormwater_retention').click();
+    await expect(page.getByTestId('kpi-far')).toContainText('6.60:1');
+
+    // Step 7: Change Parking strategy to Podium
+    statesBefore.push(await snap());
+    await page.getByTestId('parking-podium').click();
+
+    // Ensure Ctrl+Z inside focused input does NOT trigger global app undo
+    await page.getByTestId('assumptions-toggle-btn').click();
+    await page.getByTestId('assumption-f2f').focus();
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('history-toast')).toHaveCount(0);
+
+    // Step 8: Edit tower floor-to-floor height in Assumptions to 4.1 m
+    statesBefore.push(await snap());
+    await page.getByTestId('assumption-f2f').fill('4.1');
+    await page.getByTestId('assumption-f2f').blur();
+    await expect(page.getByTestId('concept-summary-metrics')).toContainText(/4\.1|Ht:/);
+
+    await expect(undoBtn).toBeEnabled();
+    const afterAll = await snap();
+
+    // Undo all 8 steps one at a time
+    for (let i = statesBefore.length - 1; i >= 0; i--) {
+      await page.keyboard.press('Control+z');
+      await expect(page.getByTestId('history-toast')).toContainText(/Undid:/i);
+      const expected = statesBefore[i];
+      await expect(page.getByTestId('kpi-far')).toContainText(expected.far);
+      await expect(page.getByTestId('kpi-max-gfa')).toContainText(expected.gfa);
+      await expect(page.getByTestId('kpi-max-road')).toContainText(expected.road);
+    }
+
+    await expect(undoBtn).toBeDisabled();
+    await expect(redoBtn).toBeEnabled();
+
+    // Redo step-by-step mixing Ctrl+Y and Ctrl+Shift+Z
+    for (let i = 0; i < statesBefore.length; i++) {
+      await page.keyboard.press(i % 2 === 0 ? 'Control+y' : 'Control+Shift+z');
+      await expect(page.getByTestId('history-toast')).toContainText(/Redid:/i);
+    }
+    await expect(redoBtn).toBeDisabled();
+    await expect(page.getByTestId('kpi-far')).toContainText(afterAll.far);
+
+    expect(errors).toEqual([]);
+  });
 });

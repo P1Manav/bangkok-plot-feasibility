@@ -23,7 +23,7 @@ import {
   normalizePlotRingCcw,
   prefillEdgesFromOsm,
 } from '../utils/osmRoadPrefill';
-import { PLOT_PRESETS, resolvePreset } from '../utils/presets';
+import { PLOT_PRESETS, resolvePresetWithStatus } from '../utils/presets';
 import { decodeShareStateToken, encodeShareStateToken } from '../utils/shareState';
 
 export type ActivePackId = 'plan2013' | 'plan4thDraft';
@@ -148,7 +148,12 @@ interface AppState {
   theme: 'light' | 'dark';
   drawMode: DrawMode;
   clearCounter: number;
+  plotSyncCounter: number;
+  cameraFrameCounter: number;
   activePresetId: string | null;
+  lastPresetId: string | null;
+  queuedPresetId: string | null;
+  presetError: string | null;
   plotRingLngLat: LngLatRing;
   edges: PlotEdgeInput[];
   selectedEdgeIndex: number | null;
@@ -186,10 +191,15 @@ interface AppState {
   openLandingView: (pushHistory?: boolean) => void;
   initFromUrlHash: (rawHash: string) => boolean;
   clearShareWarning: () => void;
+  clearPresetError: () => void;
   generateShareUrl: () => Promise<string | null>;
   setTheme: (theme: 'light' | 'dark') => void;
   setDrawMode: (mode: DrawMode) => void;
-  applyPreset: (presetId: string) => void;
+  applyPreset: (
+    presetId: string,
+    opts?: { source?: 'dropdown' | 'landing_chip' | 'empty_btn' | 'reset'; frameCamera?: boolean }
+  ) => void;
+  resetToActivePreset: () => void;
   updatePlotFromDraw: (
     ring: LngLatRing,
     preserveEdgesIfSameCount?: boolean,
@@ -256,6 +266,52 @@ function cloneSnapshotFromState(st: AppState): HistorySnapshot {
   };
 }
 
+function snapshotsEqual(a: HistorySnapshot, b: HistorySnapshot): boolean {
+  if (
+    a.activePresetId !== b.activePresetId ||
+    a.packId !== b.packId ||
+    a.buildingTypeId !== b.buildingTypeId ||
+    a.parkingStrategy !== b.parkingStrategy ||
+    a.setbackBandMode !== b.setbackBandMode ||
+    a.plotRingLngLat.length !== b.plotRingLngLat.length ||
+    a.edges.length !== b.edges.length ||
+    a.activeBonusIds.length !== b.activeBonusIds.length
+  ) {
+    return false;
+  }
+  const bA = [...a.activeBonusIds].sort();
+  const bB = [...b.activeBonusIds].sort();
+  for (let i = 0; i < bA.length; i++) {
+    if (bA[i] !== bB[i]) return false;
+  }
+  const keysA = Object.keys(a.assumptionOverrides) as Array<keyof AssumptionOverrides>;
+  const keysB = Object.keys(b.assumptionOverrides) as Array<keyof AssumptionOverrides>;
+  const allKeys = new Set([...keysA, ...keysB]);
+  for (const k of allKeys) {
+    if (a.assumptionOverrides[k] !== b.assumptionOverrides[k]) return false;
+  }
+  for (let i = 0; i < a.plotRingLngLat.length; i++) {
+    if (
+      Math.abs(a.plotRingLngLat[i][0] - b.plotRingLngLat[i][0]) > 1e-7 ||
+      Math.abs(a.plotRingLngLat[i][1] - b.plotRingLngLat[i][1]) > 1e-7
+    ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < a.edges.length; i++) {
+    const ea = a.edges[i];
+    const eb = b.edges[i];
+    if (
+      ea.role !== eb.role ||
+      ea.roadWidthM !== eb.roadWidthM ||
+      Boolean(ea.confirmedWidth) !== Boolean(eb.confirmedWidth)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function appendHistoryEntry(
   past: HistoryEntry[],
   before: HistorySnapshot,
@@ -315,7 +371,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: 'light',
   drawMode: 'select',
   clearCounter: 0,
+  plotSyncCounter: 0,
+  cameraFrameCounter: 0,
   activePresetId: initialPreset.id,
+  lastPresetId: initialPreset.id,
+  queuedPresetId: null,
+  presetError: null,
   plotRingLngLat: normalizePlotRingCcw(initialPreset.ring),
   edges: initialPreset.edges,
   selectedEdgeIndex: null,
@@ -358,7 +419,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   openAppView: (opts) => {
     if (opts?.presetId) {
-      get().applyPreset(opts.presetId);
+      get().applyPreset(opts.presetId, { source: 'landing_chip', frameCamera: true });
     }
     set({ view: 'app', hasEnteredApp: true });
     if (opts?.pushHistory !== false && typeof window !== 'undefined') {
@@ -402,10 +463,13 @@ export const useAppStore = create<AppState>((set, get) => ({
             .map((w) => `${w.label} (${w.inputValue} -> ${w.appliedValue})`)
             .join('; ')}`
         : null;
+    const normalizedShareRing = normalizePlotRingCcw(s.plotRingLngLat);
     set({
       activePresetId: null,
+      queuedPresetId: null,
+      presetError: null,
       drawMode: 'select',
-      plotRingLngLat: normalizePlotRingCcw(s.plotRingLngLat),
+      plotRingLngLat: normalizedShareRing,
       edges: s.edges,
       buildingTypeId: s.buildingTypeId,
       packId: s.packId,
@@ -415,12 +479,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       assumptionOverrides: s.assumptionOverrides,
       shareDecodeWarning: warningMsg,
       selectedEdgeIndex: null,
+      plotSyncCounter: get().plotSyncCounter + 1,
+      cameraFrameCounter: get().cameraFrameCounter + 1,
     });
     if (get().siteData) get().runEvaluate();
     return true;
   },
 
   clearShareWarning: () => set({ shareDecodeWarning: null }),
+  clearPresetError: () => set({ presetError: null }),
 
   generateShareUrl: async () => {
     const st = get();
@@ -474,22 +541,46 @@ export const useAppStore = create<AppState>((set, get) => ({
         metaRes.ok ? metaRes.json() : null,
       ]);
       const cur = get();
-      const presetRefresh =
-        cur.activePresetId && roads
-          ? resolvePreset(cur.activePresetId, roads)
-          : undefined;
-      set({
+      let nextPatch: Partial<AppState> = {
         siteData: { buildings, roads, landuse, stations, zones, qualityMeta },
         siteLoading: false,
-        ...(presetRefresh
-          ? {
-              plotRingLngLat: normalizePlotRingCcw(presetRefresh.ring),
-              edges: auditEdgeRoadAdjacency(presetRefresh.ring, presetRefresh.edges, roads),
-            }
-          : {
-              edges: auditEdgeRoadAdjacency(cur.plotRingLngLat, cur.edges, roads),
-            }),
-      });
+      };
+      if (cur.queuedPresetId && roads) {
+        const resolved = resolvePresetWithStatus(cur.queuedPresetId, roads);
+        if (resolved.error) {
+          nextPatch.presetError = resolved.error;
+        }
+        if (resolved.preset) {
+          const nextRing = normalizePlotRingCcw(resolved.preset.ring);
+          const nextEdges = auditEdgeRoadAdjacency(nextRing, resolved.preset.edges, roads);
+          const sameRing =
+            nextRing.length === cur.plotRingLngLat.length &&
+            nextRing.every(
+              (pt, idx) =>
+                Math.abs(pt[0] - cur.plotRingLngLat[idx][0]) < 1e-7 &&
+                Math.abs(pt[1] - cur.plotRingLngLat[idx][1]) < 1e-7
+            );
+          const sameEdges =
+            nextEdges.length === cur.edges.length &&
+            nextEdges.every(
+              (e, idx) =>
+                e.role === cur.edges[idx].role &&
+                e.roadWidthM === cur.edges[idx].roadWidthM &&
+                Boolean(e.notAdjacentToMappedRoad) === Boolean(cur.edges[idx].notAdjacentToMappedRoad)
+            );
+          if (!sameRing || !sameEdges) {
+            nextPatch = {
+              ...nextPatch,
+              plotRingLngLat: nextRing,
+              edges: nextEdges,
+              plotSyncCounter: cur.plotSyncCounter + 1,
+              cameraFrameCounter: cur.cameraFrameCounter + 1,
+            };
+          }
+        }
+        nextPatch.queuedPresetId = null;
+      }
+      set(nextPatch);
       get().runEvaluate();
     } catch (err) {
       set({
@@ -508,23 +599,56 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setDrawMode: (drawMode) => set({ drawMode }),
 
-  applyPreset: (presetId) => {
+  applyPreset: (presetId, opts) => {
     const st = get();
+    cancelPendingEvaluation();
     const roads = st.siteData?.roads ?? null;
-    const preset = resolvePreset(presetId, roads);
-    if (!preset) return;
+    const resolved = resolvePresetWithStatus(presetId, roads);
+    if (!resolved.preset) {
+      set({
+        presetError: resolved.error ?? `Preset "${presetId}" could not be loaded.`,
+      });
+      return;
+    }
+    const preset = resolved.preset;
+    const nextRing = normalizePlotRingCcw(preset.ring);
+    const nextEdges = roads
+      ? auditEdgeRoadAdjacency(nextRing, preset.edges, roads)
+      : preset.edges.map((e) => ({ ...e }));
+
     const before = cloneSnapshotFromState(st);
-    set({
-      historyPast: appendHistoryEntry(st.historyPast, before, `Preset: ${preset.label}`),
-      historyFuture: [],
+    const after: HistorySnapshot = {
+      ...before,
+      plotRingLngLat: nextRing,
+      edges: nextEdges,
       activePresetId: preset.id,
+    };
+    const changed = !snapshotsEqual(before, after);
+    const label = opts?.source === 'reset' ? `Reset: ${preset.label}` : `Preset: ${preset.label}`;
+
+    set({
+      historyPast: changed ? appendHistoryEntry(st.historyPast, before, label) : st.historyPast,
+      historyFuture: changed ? [] : st.historyFuture,
+      activePresetId: preset.id,
+      lastPresetId: preset.id,
+      queuedPresetId: roads ? null : preset.id,
+      presetError: resolved.error,
       drawMode: 'select',
-      plotRingLngLat: normalizePlotRingCcw(preset.ring),
-      edges: auditEdgeRoadAdjacency(preset.ring, preset.edges, roads),
+      plotRingLngLat: nextRing,
+      edges: nextEdges,
       selectedEdgeIndex: null,
       selectedConceptId: 'B',
+      plotSyncCounter: st.plotSyncCounter + 1,
+      cameraFrameCounter:
+        opts?.frameCamera === false ? st.cameraFrameCounter : st.cameraFrameCounter + 1,
     });
     get().runEvaluate();
+  },
+
+  resetToActivePreset: () => {
+    const st = get();
+    const targetId = st.activePresetId ?? st.lastPresetId ?? PLOT_PRESETS[0].id;
+    get().applyPreset(targetId, { source: 'reset', frameCamera: true });
   },
 
   updatePlotFromDraw: (ring, preserveEdgesIfSameCount = true, opts) => {
@@ -544,6 +668,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         result: null,
         computing: false,
         activePresetId: null,
+        queuedPresetId: null,
+        plotSyncCounter: st.plotSyncCounter + 1,
+        clearCounter: st.clearCounter + 1,
       });
       return;
     }
@@ -556,12 +683,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     const nextEdges = auditEdgeRoadAdjacency(normalized, baseEdges, roadsFC);
 
     const record = opts?.recordHistory !== false;
-    set({
-      historyPast: record
-        ? appendHistoryEntry(st.historyPast, before, opts?.label ?? 'Reshape plot')
-        : st.historyPast,
-      historyFuture: record ? [] : st.historyFuture,
+    const after: HistorySnapshot = {
+      ...before,
+      plotRingLngLat: normalized,
+      edges: nextEdges,
       activePresetId: null,
+    };
+    const changed = !snapshotsEqual(before, after);
+    set({
+      historyPast:
+        record && changed
+          ? appendHistoryEntry(st.historyPast, before, opts?.label ?? 'Reshape plot')
+          : st.historyPast,
+      historyFuture: record && changed ? [] : st.historyFuture,
+      activePresetId: null,
+      queuedPresetId: null,
       plotRingLngLat: normalized,
       edges: nextEdges,
       selectedEdgeIndex:
@@ -579,10 +715,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     const before = cloneSnapshotFromState(st);
     set({
       historyPast: hadPlot
-        ? appendHistoryEntry(st.historyPast, before, 'Clear plot')
+        ? appendHistoryEntry(st.historyPast, before, 'Erase plot')
         : st.historyPast,
       historyFuture: hadPlot ? [] : st.historyFuture,
       activePresetId: null,
+      queuedPresetId: null,
       plotRingLngLat: [],
       edges: [],
       selectedEdgeIndex: null,
@@ -591,6 +728,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       sensitivityRows: [],
       drawMode: 'polygon',
       clearCounter: st.clearCounter + 1,
+      plotSyncCounter: st.plotSyncCounter + 1,
     });
   },
 
@@ -649,6 +787,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       edges,
       st.siteData?.roads ?? null
     );
+    const after: HistorySnapshot = { ...before, edges: auditedEdges };
+    if (snapshotsEqual(before, after)) return;
+
     const label =
       patch.role !== undefined
         ? `Edge #${index + 1} -> ${patch.role}`
@@ -658,12 +799,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       historyPast: appendHistoryEntry(st.historyPast, before, label, opts?.coalesceKey),
       historyFuture: [],
+      queuedPresetId: null,
       edges: auditedEdges,
     });
     get().runEvaluate();
   },
 
   confirmEdgeWidth: (index) => {
+    const edge = get().edges.find((e) => e.index === index);
+    if (!edge || edge.confirmedWidth) return;
     get().updateEdge(index, { confirmedWidth: true });
   },
 
@@ -689,6 +833,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       historyPast: appendHistoryEntry(state.historyPast, before, 'Mark nearest road'),
       historyFuture: [],
+      queuedPresetId: null,
       edges,
       selectedEdgeIndex: match.index,
     });
@@ -793,6 +938,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   recordHistoryFromSnapshot: (before, label, coalesceKey) => {
     const st = get();
+    const current = cloneSnapshotFromState(st);
+    if (snapshotsEqual(before, current)) return;
     set({
       historyPast: appendHistoryEntry(st.historyPast, before, label, coalesceKey),
       historyFuture: [],
@@ -836,6 +983,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       historyPast: nextPast,
       historyFuture: nextFuture,
+      queuedPresetId: null,
       plotRingLngLat: normalizePlotRingCcw(restored.plotRingLngLat),
       edges: auditedEdges,
       activePresetId: restored.activePresetId,
@@ -846,6 +994,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       setbackBandMode: restored.setbackBandMode,
       assumptionOverrides: { ...restored.assumptionOverrides },
       drawMode: emptyPlot ? 'polygon' : 'select',
+      plotSyncCounter: st.plotSyncCounter + 1,
       selectedEdgeIndex:
         st.selectedEdgeIndex !== null && st.selectedEdgeIndex < auditedEdges.length
           ? st.selectedEdgeIndex
@@ -876,6 +1025,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       historyPast: nextPast,
       historyFuture: nextFuture,
+      queuedPresetId: null,
       plotRingLngLat: normalizePlotRingCcw(restored.plotRingLngLat),
       edges: auditedEdges,
       activePresetId: restored.activePresetId,
@@ -886,6 +1036,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       setbackBandMode: restored.setbackBandMode,
       assumptionOverrides: { ...restored.assumptionOverrides },
       drawMode: emptyPlot ? 'polygon' : 'select',
+      plotSyncCounter: st.plotSyncCounter + 1,
       selectedEdgeIndex:
         st.selectedEdgeIndex !== null && st.selectedEdgeIndex < auditedEdges.length
           ? st.selectedEdgeIndex

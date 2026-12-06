@@ -174,7 +174,7 @@ export function EdgeEditorOverlay() {
                     updateEdge(
                       edge.index,
                       { roadWidthM: val, confirmedWidth: true },
-                      { coalesceKey: `edge-${edge.index}-width` }
+                      { coalesceKey: `edge-num-${edge.index}-width` }
                     );
                   }
                 }}
@@ -193,7 +193,13 @@ export function EdgeEditorOverlay() {
             max={40}
             step={1}
             value={edge.roadWidthM}
-            onChange={(e) => updateEdge(edge.index, { roadWidthM: Number(e.target.value), confirmedWidth: true })}
+            onChange={(e) =>
+              updateEdge(
+                edge.index,
+                { roadWidthM: Number(e.target.value), confirmedWidth: true },
+                { coalesceKey: `edge-range-${edge.index}-width` }
+              )
+            }
             style={{ width: '100%', marginTop: 8, accentColor: 'var(--accent)' }}
             aria-label="Road width slider"
           />

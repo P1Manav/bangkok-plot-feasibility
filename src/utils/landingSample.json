@@ -3,7 +3,7 @@
   "presetLabel": "L-Shape (Sukhumvit 31m)",
   "plotAreaSqm": 2430,
   "maxRoadWidthM": 31,
-  "nearestStationM": 124,
+  "nearestStationM": 125,
   "packs": [
     {
       "packId": "plan2013",

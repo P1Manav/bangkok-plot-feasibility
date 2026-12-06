@@ -13,6 +13,8 @@ const LazyPrintSummaryModal = lazy(() => import('./PrintSummaryModal'));
 export default function WorkbenchShell() {
   const shareDecodeWarning = useAppStore((s) => s.shareDecodeWarning);
   const clearShareWarning = useAppStore((s) => s.clearShareWarning);
+  const presetError = useAppStore((s) => s.presetError);
+  const clearPresetError = useAppStore((s) => s.clearPresetError);
   const showPrintSummary = useAppStore((s) => s.showPrintSummary);
   const togglePrintSummary = useAppStore((s) => s.togglePrintSummary);
   const result = useAppStore((s) => s.result);
@@ -50,6 +52,28 @@ export default function WorkbenchShell() {
             type="button"
             className="btn compact"
             onClick={clearShareWarning}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+      {presetError && (
+        <div
+          className="banner error"
+          data-testid="preset-error-banner"
+          style={{
+            margin: '8px 16px 0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span>{presetError}</span>
+          <button
+            type="button"
+            className="btn compact"
+            onClick={clearPresetError}
           >
             Dismiss
           </button>

@@ -11,7 +11,9 @@ export function HeaderBar() {
   const setDrawMode = useAppStore((s) => s.setDrawMode);
   const clearPlot = useAppStore((s) => s.clearPlot);
   const activePresetId = useAppStore((s) => s.activePresetId);
+  const lastPresetId = useAppStore((s) => s.lastPresetId);
   const applyPreset = useAppStore((s) => s.applyPreset);
+  const resetToActivePreset = useAppStore((s) => s.resetToActivePreset);
   const packId = useAppStore((s) => s.packId);
   const setPackId = useAppStore((s) => s.setPackId);
   const buildingTypeId = useAppStore((s) => s.buildingTypeId);
@@ -22,8 +24,12 @@ export function HeaderBar() {
   const generateShareUrl = useAppStore((s) => s.generateShareUrl);
   const shareFeedback = useAppStore((s) => s.shareFeedback);
   const togglePrintSummary = useAppStore((s) => s.togglePrintSummary);
-  const canUndo = useAppStore((s) => s.historyPast.length > 0);
-  const canRedo = useAppStore((s) => s.historyFuture.length > 0);
+  const historyPast = useAppStore((s) => s.historyPast);
+  const historyFuture = useAppStore((s) => s.historyFuture);
+  const canUndo = historyPast.length > 0;
+  const canRedo = historyFuture.length > 0;
+  const nextUndoLabel = historyPast[historyPast.length - 1]?.label;
+  const nextRedoLabel = historyFuture[historyFuture.length - 1]?.label;
   const undo = useAppStore((s) => s.undo);
   const redo = useAppStore((s) => s.redo);
   const openLandingView = useAppStore((s) => s.openLandingView);
@@ -125,9 +131,9 @@ export function HeaderBar() {
             className="seg-btn"
             disabled={!canUndo}
             onClick={() => undo()}
-            title="Undo (Ctrl+Z / Cmd+Z)"
+            title={nextUndoLabel ? `Undo: ${nextUndoLabel} (Ctrl+Z / Cmd+Z)` : 'Undo (Ctrl+Z / Cmd+Z)'}
             data-testid="undo-btn"
-            aria-label="Undo"
+            aria-label={nextUndoLabel ? `Undo: ${nextUndoLabel}` : 'Undo (nothing to undo)'}
           >
             Undo
           </button>
@@ -136,9 +142,9 @@ export function HeaderBar() {
             className="seg-btn"
             disabled={!canRedo}
             onClick={() => redo()}
-            title="Redo (Ctrl+Shift+Z / Ctrl+Y)"
+            title={nextRedoLabel ? `Redo: ${nextRedoLabel} (Ctrl+Shift+Z / Ctrl+Y)` : 'Redo (Ctrl+Shift+Z / Ctrl+Y)'}
             data-testid="redo-btn"
-            aria-label="Redo"
+            aria-label={nextRedoLabel ? `Redo: ${nextRedoLabel}` : 'Redo (nothing to redo)'}
           >
             Redo
           </button>
@@ -151,7 +157,7 @@ export function HeaderBar() {
             aria-label="Plot preset"
             value={activePresetId ?? ''}
             onChange={(e) => {
-              if (e.target.value) applyPreset(e.target.value);
+              if (e.target.value) applyPreset(e.target.value, { source: 'dropdown', frameCamera: true });
             }}
           >
             <option value="" disabled>
@@ -164,6 +170,15 @@ export function HeaderBar() {
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          className="btn compact"
+          onClick={() => resetToActivePreset()}
+          title={`Reset plot to ${PLOT_PRESETS.find((p) => p.id === (activePresetId ?? lastPresetId ?? 'l-sukhumvit'))?.label ?? 'preset'} & center view`}
+          data-testid="reset-preset-btn"
+        >
+          Reset to preset
+        </button>
 
         <label className="header-label">
           <span className="header-label-text">Type</span>
