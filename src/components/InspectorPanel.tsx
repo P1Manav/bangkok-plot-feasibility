@@ -1314,6 +1314,23 @@ export function InspectorPanel() {
           </a>{' '}
           (ODbL) · Overture Maps Foundation (ODbL / CDLA-Permissive-2.0) · Google Open Buildings 2.5D Temporal (2023-06-30, CC BY 4.0) · BMA ROAD_BMA · OpenFreeMap © OpenMapTiles · NASA Earth Observatory / GIBS Blue Marble · IMAGO Map (CC0) · Three.js (MIT)
         </div>
+        <div
+          className="mono"
+          data-testid="build-stamp"
+          style={{
+            marginTop: 6,
+            paddingTop: 6,
+            borderTop: '1px solid var(--border)',
+            fontSize: 10.5,
+            color: 'var(--text-muted)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <span>Build {__BUILD_SHA__}</span>
+          <span>{__BUILD_DATE__}</span>
+        </div>
       </div>
     </aside>
   );

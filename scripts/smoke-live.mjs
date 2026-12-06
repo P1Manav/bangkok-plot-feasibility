@@ -1,9 +1,20 @@
+import { execSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 
 const URL = process.env.LIVE_URL || 'https://bangkok-plot-feasibility-seven.vercel.app';
 const FAIL_ERRORS = [];
 
+function resolveExpectedSha() {
+  if (process.env.EXPECTED_SHA) return process.env.EXPECTED_SHA.trim().slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim().slice(0, 7);
+  } catch {
+    return null;
+  }
+}
+
 async function run() {
+  const expectedSha = resolveExpectedSha();
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -20,6 +31,11 @@ async function run() {
     throw new Error(`HTTP ${resp ? resp.status() : 'no response'} loading ${URL}`);
   }
 
+  const landingStamp = await page.getByTestId('build-stamp').innerText();
+  if (expectedSha && !landingStamp.includes(expectedSha)) {
+    throw new Error(`Landing build-stamp mismatch: got "${landingStamp}", expected SHA "${expectedSha}"`);
+  }
+
   const cta = page.getByTestId('landing-cta-launch');
   if ((await cta.count()) > 0 && (await cta.isVisible())) {
     await cta.click();
@@ -27,6 +43,11 @@ async function run() {
 
   await page.waitForSelector('[data-testid="kpi-plot-area"]', { timeout: 20000 });
   await page.waitForSelector('canvas', { timeout: 20000 });
+
+  const workbenchStamp = await page.getByTestId('build-stamp').innerText();
+  if (expectedSha && !workbenchStamp.includes(expectedSha)) {
+    throw new Error(`Workbench build-stamp mismatch: got "${workbenchStamp}", expected SHA "${expectedSha}"`);
+  }
 
   const canvasBox = await page.locator('canvas').first().boundingBox();
   if (!canvasBox || canvasBox.width < 200 || canvasBox.height < 200) {
@@ -51,7 +72,7 @@ async function run() {
     throw new Error(`Runtime errors detected:\n${FAIL_ERRORS.join('\n')}`);
   }
 
-  console.log(`[smoke-live] OK ${URL} (HTTP ${resp.status()}, canvas ${Math.round(canvasBox.width)}x${Math.round(canvasBox.height)}, FAR=${farText}, 0 console errors)`);
+  console.log(`[smoke-live] OK ${URL} (HTTP ${resp.status()}, stamp=${workbenchStamp}, canvas ${Math.round(canvasBox.width)}x${Math.round(canvasBox.height)}, FAR=${farText}, 0 console errors)`);
   await browser.close();
 }
 

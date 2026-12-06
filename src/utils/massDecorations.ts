@@ -1,6 +1,6 @@
 import { booleanIntersects, polygon as turfPolygon } from '@turf/turf';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
-import type { FloorSlice, LngLatRing, ResolvedEdgeInfo, UtmPolygon } from '../engine';
+import type { FloorSlice, LngLatRing, ResolvedEdgeInfo } from '../engine';
 import { differenceUtm, offsetPolygonsUtm } from '../engine/polygonOps';
 import { polygonsUtmToLngLat, ringToUtm, toLngLat } from '../engine/projection';
 
@@ -111,71 +111,55 @@ export function prepareContextBuildings(
  * Generates an architectural 0.22 m inset top rim & 0.14 m corner posts (+0.10 m outside envelope
  * so zero coplanar faces ever z-fight with translucent ghost walls).
  */
-export function buildEnvelopeDecorations(farSlices: FloorSlice[]): FeatureCollection<Polygon> {
+export function buildEnvelopeDecorations(
+  farSlices: FloorSlice[],
+  options: { includeCornerPosts?: boolean } = {}
+): FeatureCollection<Polygon> {
   if (farSlices.length === 0) return { type: 'FeatureCollection', features: [] };
 
   const features: Feature<Polygon>[] = [];
   const topSlice = farSlices[farSlices.length - 1];
+  const includePosts = options.includeCornerPosts ?? true;
 
-  // Emit top rim only on the overall crown and major podium-to-tower transitions (>= 25% area jump), never per-floor stripes
-  const tierTops: FloorSlice[] = [topSlice];
-  for (let i = 0; i + 1 < farSlices.length; i++) {
-    const cur = farSlices[i];
-    const next = farSlices[i + 1];
-    if (cur.footprintAreaSqm > 0 && (cur.footprintAreaSqm - next.footprintAreaSqm) / cur.footprintAreaSqm > 0.25) {
-      tierTops.push(cur);
-      if (tierTops.length >= 2) break;
-    }
+  // Clean roofline silhouette around top envelope crown
+  const outerExpanded = offsetPolygonsUtm(topSlice.polygonsUtm, 0.08);
+  const baseOuter = outerExpanded.length > 0 ? outerExpanded : topSlice.polygonsUtm;
+  const inset = offsetPolygonsUtm(baseOuter, -0.18);
+  const rimPolys = inset.length > 0 ? differenceUtm(baseOuter, inset) : baseOuter;
+  const rimLngLat = polygonsUtmToLngLat(rimPolys);
+  const rimBase = Math.max(0, topSlice.heightM - 0.24);
+  for (const poly of rimLngLat) {
+    if (poly.length === 0 || poly[0].length < 4) continue;
+    features.push({
+      type: 'Feature',
+      properties: { minHeight: rimBase, height: topSlice.heightM + 0.06, kind: 'rim' },
+      geometry: { type: 'Polygon', coordinates: poly },
+    });
   }
 
-  for (const slice of tierTops) {
-    const outerExpanded = offsetPolygonsUtm(slice.polygonsUtm, 0.12);
-    const baseOuter = outerExpanded.length > 0 ? outerExpanded : slice.polygonsUtm;
-    const inset = offsetPolygonsUtm(baseOuter, -0.22);
-    const rimPolys = inset.length > 0 ? differenceUtm(baseOuter, inset) : baseOuter;
-    const rimLngLat = polygonsUtmToLngLat(rimPolys);
-    const rimBase = Math.max(0, slice.heightM - 0.3);
-    for (const poly of rimLngLat) {
-      if (poly.length === 0 || poly[0].length < 4) continue;
-      features.push({
-        type: 'Feature',
-        properties: { minHeight: rimBase, height: slice.heightM + 0.05, kind: 'rim' },
-        geometry: { type: 'Polygon', coordinates: poly },
-      });
-    }
-  }
-
-  // Vertical corner posts pushed cleanly to envelope corners
-  const seenCorners = new Set<string>();
-  const postRadius = 0.13;
-  for (const slice of [farSlices[0], topSlice]) {
-    const expanded = offsetPolygonsUtm(slice.polygonsUtm, 0.08);
-    const postPolys = expanded.length > 0 ? expanded : slice.polygonsUtm;
-    for (const poly of postPolys) {
-      const outer = poly[0];
-      if (!outer || outer.length < 3) continue;
-      for (const [ux, uy] of outer) {
-        const key = `${Math.round(ux * 2)}:${Math.round(uy * 2)}`;
-        if (seenCorners.has(key)) continue;
-        seenCorners.add(key);
-        const sqUtm: UtmPolygon = [[
-          [ux - postRadius, uy - postRadius],
-          [ux + postRadius, uy - postRadius],
-          [ux + postRadius, uy + postRadius],
-          [ux - postRadius, uy + postRadius],
-        ]];
-        const sqLngLat = polygonsUtmToLngLat([sqUtm])[0];
-        if (sqLngLat && sqLngLat[0].length >= 4) {
-          features.push({
-            type: 'Feature',
-            properties: {
-              minHeight: 0,
-              height: slice.heightM + 0.05,
-              kind: 'post',
-            },
-            geometry: { type: 'Polygon', coordinates: sqLngLat },
-          });
-        }
+  if (includePosts && topSlice.polygonsUtm[0]?.[0]) {
+    const outerRing = topSlice.polygonsUtm[0][0];
+    const seen = new Set<string>();
+    for (let i = 0; i < outerRing.length - 1 && seen.size < 8; i++) {
+      const [x, y] = outerRing[i];
+      const key = `${Math.round(x)}:${Math.round(y)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const r = 0.09;
+      const postRing: [number, number][] = [
+        [x - r, y - r],
+        [x + r, y - r],
+        [x + r, y + r],
+        [x - r, y + r],
+        [x - r, y - r],
+      ];
+      const postLngLat = polygonsUtmToLngLat([[postRing]]);
+      for (const poly of postLngLat) {
+        features.push({
+          type: 'Feature',
+          properties: { minHeight: 0, height: topSlice.heightM, kind: 'post' },
+          geometry: { type: 'Polygon', coordinates: poly },
+        });
       }
     }
   }
@@ -275,7 +259,7 @@ export function buildConceptArchitecturalTrim(slices: FloorSlice[]): FeatureColl
  */
 export function computeOutwardEdgeBadgePositions(
   edges: ResolvedEdgeInfo[]
-): Array<{ edge: ResolvedEdgeInfo; lngLat: [number, number] }> {
+): Array<{ edge: ResolvedEdgeInfo; lngLat: [number, number]; compact: boolean }> {
   if (edges.length === 0) return [];
 
   const pointsUtm = edges.map((e) => {
@@ -283,12 +267,12 @@ export function computeOutwardEdgeBadgePositions(
     const my = (e.startUtm[1] + e.endUtm[1]) * 0.5;
     const outX = -e.inwardNormalUtm[0];
     const outY = -e.inwardNormalUtm[1];
-    const offsetM = e.role === 'road' ? 7.0 : 5.5;
+    const offsetM = e.role === 'road' ? 7.5 : Math.min(8.5, Math.max(5.5, 4.5 + e.lengthM * 0.08));
     return [mx + outX * offsetM, my + outY * offsetM] as [number, number];
   });
 
-  const minSepM = 15.0;
-  for (let pass = 0; pass < 4; pass++) {
+  const minSepM = 16.5;
+  for (let pass = 0; pass < 8; pass++) {
     for (let i = 0; i < pointsUtm.length; i++) {
       for (let j = i + 1; j < pointsUtm.length; j++) {
         const dx = pointsUtm[j][0] - pointsUtm[i][0];
@@ -310,5 +294,6 @@ export function computeOutwardEdgeBadgePositions(
   return edges.map((edge, idx) => ({
     edge,
     lngLat: toLngLat(pointsUtm[idx]),
+    compact: edge.lengthM < 14 && edge.role !== 'road',
   }));
 }

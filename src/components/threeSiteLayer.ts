@@ -383,20 +383,39 @@ export class ThreeSiteLayerController {
         this.worldGroup.add(slabMesh);
       }
 
+      const activePalette: Record<string, number> =
+        input.theme === 'dark'
+          ? {
+              Parking: 0x94a3b8,
+              'Retail / Podium': 0xfb923c,
+              Office: 0x38bdf8,
+              Hotel: 0xa78bfa,
+              Residential: 0x2dd4bf,
+              Envelope: 0x60a5fa,
+            }
+          : {
+              Parking: 0x64748b,
+              'Retail / Podium': 0xf97316,
+              Office: 0x0ea5e9,
+              Hotel: 0x8b5cf6,
+              Residential: 0x14b8a6,
+              Envelope: 0x3b82f6,
+            };
+
       for (const [useKey, geoms] of byUse.entries()) {
         const merged = mergeSafe(geoms);
         if (!merged) continue;
         const isPlinth = useKey.startsWith('__plinth_');
         const rawUse = isPlinth ? useKey.replace('__plinth_', '') : useKey;
-        const baseColor = new THREE.Color(palette[rawUse] ?? 0x0f766e);
-        if (isPlinth) baseColor.multiplyScalar(0.82);
+        const baseColor = new THREE.Color(activePalette[rawUse] ?? palette[rawUse] ?? 0x14b8a6);
+        if (isPlinth) baseColor.multiplyScalar(0.9);
 
         const mat = new THREE.MeshStandardMaterial({
           color: baseColor,
-          roughness: input.performanceMode ? 0.8 : 0.4,
-          metalness: input.performanceMode ? 0.02 : 0.14,
+          roughness: input.performanceMode ? 0.72 : 0.34,
+          metalness: input.performanceMode ? 0.04 : 0.16,
           transparent: input.mutedNoRoad,
-          opacity: input.mutedNoRoad ? 0.32 : 0.98,
+          opacity: input.mutedNoRoad ? 0.32 : 0.99,
           side: THREE.DoubleSide,
         });
         const mesh = new THREE.Mesh(merged, mat);
@@ -411,9 +430,9 @@ export class ThreeSiteLayerController {
           const edgesGeom = new THREE.EdgesGeometry(combinedForEdges, 26);
           combinedForEdges.dispose();
           const lineMat = new THREE.LineBasicMaterial({
-            color: input.theme === 'dark' ? 0xe2e8f0 : 0x0f172a,
+            color: input.theme === 'dark' ? 0xf8fafc : 0x0f172a,
             transparent: true,
-            opacity: input.mutedNoRoad ? 0.18 : 0.28,
+            opacity: input.mutedNoRoad ? 0.2 : 0.36,
           });
           const lines = new THREE.LineSegments(edgesGeom, lineMat);
           this.worldGroup.add(lines);
@@ -421,7 +440,8 @@ export class ThreeSiteLayerController {
       }
     }
 
-    // 3. Rule Ghost Layers (coalesced silhouettes + crisp outer EdgesGeometry; zero multi-floor stripes!)
+    // 3. Rule Ghost Layers (clean translucent massing + crown roofline silhouette when concept is visible)
+    const hasConceptShown = input.ghostVisibility.concept && input.conceptSlices.length > 0;
     const ghostOrder: GhostStage[] = ['plot', 'setbacks', 'height_plane', 'caps', 'far_mass'];
     for (const stage of ghostOrder) {
       if (!input.ghostVisibility[stage]) continue;
@@ -441,10 +461,12 @@ export class ThreeSiteLayerController {
       if (!merged) continue;
 
       const stCfg = GHOST_STYLE[stage];
+      const baseGhostOpacity =
+        stage === 'far_mass' && hasConceptShown ? 0.065 : stCfg.opacity;
       const mat = new THREE.MeshStandardMaterial({
         color: stCfg.color,
         transparent: true,
-        opacity: input.mutedNoRoad ? 0.06 : stCfg.opacity,
+        opacity: input.mutedNoRoad ? 0.05 : baseGhostOpacity,
         roughness: 0.65,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -453,24 +475,32 @@ export class ThreeSiteLayerController {
       this.worldGroup.add(mesh);
 
       if (!input.performanceMode) {
-        // Draw crisp outer silhouette only across major height-band transitions (max 3 tiers -> zero multi-floor stripes)
+        // When concept 3D is shown alongside Allowed Mass, keep ONLY a clean top crown roofline outline (no heavy vertical wireframe cage).
         const outlineGeoms: THREE.BufferGeometry[] = [];
         const tierBreaks: FloorSlice[] = [];
-        for (let i = 0; i < coalesced.length; i++) {
-          const cur = coalesced[i];
-          const prev = tierBreaks[tierBreaks.length - 1];
-          const isLast = i === coalesced.length - 1;
-          if (!prev) {
-            tierBreaks.push({ ...cur });
-          } else if (
-            !isLast &&
-            prev.footprintAreaSqm > 0 &&
-            Math.abs(cur.footprintAreaSqm - prev.footprintAreaSqm) / prev.footprintAreaSqm > 0.22
-          ) {
-            prev.heightM = coalesced[i - 1].heightM;
-            tierBreaks.push({ ...cur });
-          } else {
-            prev.heightM = cur.heightM;
+        if (stage === 'far_mass' && hasConceptShown && coalesced.length > 0) {
+          const top = coalesced[coalesced.length - 1];
+          tierBreaks.push({
+            ...top,
+            minHeightM: Math.max(top.minHeightM, top.heightM - 0.18),
+          });
+        } else {
+          for (let i = 0; i < coalesced.length; i++) {
+            const cur = coalesced[i];
+            const prev = tierBreaks[tierBreaks.length - 1];
+            const isLast = i === coalesced.length - 1;
+            if (!prev) {
+              tierBreaks.push({ ...cur });
+            } else if (
+              !isLast &&
+              prev.footprintAreaSqm > 0 &&
+              Math.abs(cur.footprintAreaSqm - prev.footprintAreaSqm) / prev.footprintAreaSqm > 0.22
+            ) {
+              prev.heightM = coalesced[i - 1].heightM;
+              tierBreaks.push({ ...cur });
+            } else {
+              prev.heightM = cur.heightM;
+            }
           }
         }
         for (const s of tierBreaks) {
@@ -484,9 +514,9 @@ export class ThreeSiteLayerController {
           const edgeGeom = new THREE.EdgesGeometry(mergedOutline, 28);
           mergedOutline.dispose();
           const lineMat = new THREE.LineBasicMaterial({
-            color: input.theme === 'dark' && stage === 'far_mass' ? 0x60a5fa : stCfg.edgeColor,
+            color: input.theme === 'dark' && stage === 'far_mass' ? 0x93c5fd : stCfg.edgeColor,
             transparent: true,
-            opacity: stage === 'far_mass' ? 0.88 : 0.72,
+            opacity: stage === 'far_mass' ? (hasConceptShown ? 0.54 : 0.86) : 0.72,
           });
           const lines = new THREE.LineSegments(edgeGeom, lineMat);
           this.worldGroup.add(lines);

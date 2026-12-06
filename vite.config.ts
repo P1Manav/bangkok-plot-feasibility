@@ -1,8 +1,33 @@
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+function resolveBuildSha(): string {
+  const fromEnv =
+    process.env.VITE_BUILD_SHA ||
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.GITHUB_SHA;
+  if (fromEnv && fromEnv.trim().length > 0) {
+    return fromEnv.trim().slice(0, 7);
+  }
+  try {
+    return execSync('git rev-parse --short HEAD', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .trim()
+      .slice(0, 7);
+  } catch {
+    return 'local';
+  }
+}
+
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __BUILD_SHA__: JSON.stringify(resolveBuildSha()),
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),
+  },
   worker: {
     format: 'es',
   },

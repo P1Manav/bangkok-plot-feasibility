@@ -208,9 +208,13 @@ export default function LandingPage() {
                 <polygon points="122,39 190,62 252,34 184,11" fill="url(#landRoof)" stroke="rgba(255,255,255,0.45)" strokeWidth="0.9" />
               </g>
 
-              {/* 2x height plane diagonal guide */}
+              {/* 2x height plane diagonal guide + non-overlapping callout pill */}
               <line x1="24" y1="185" x2="255" y2="28" stroke="var(--pass)" strokeWidth="1.4" strokeDasharray="3 3" />
-              <text x="195" y="25" fill="var(--pass)" fontSize="9.5" fontFamily="IBM Plex Mono, monospace">2x Height Plane</text>
+              <g transform="translate(8, 12)">
+                <rect x="0" y="0" width="98" height="18" rx="4" fill="var(--bg-elevated)" fillOpacity="0.92" stroke="var(--pass)" strokeWidth="0.9" />
+                <text x="7" y="12.5" fill="var(--pass)" fontSize="9" fontWeight="600" fontFamily="IBM Plex Mono, monospace">2x Height Plane</text>
+              </g>
+              <line x1="94" y1="30" x2="122" y2="75" stroke="var(--pass)" strokeWidth="1" strokeDasharray="2 2" strokeOpacity="0.7" />
             </svg>
               {mountGlobe && (
                 <Suspense fallback={null}>
@@ -316,23 +320,26 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="landing-card landing-imago-card" data-testid="landing-imago-card">
-            <div className="landing-imago-head">
+          <details className="landing-card landing-imago-card" data-testid="landing-imago-card">
+            <summary className="landing-imago-head" style={{ cursor: 'pointer', listStyle: 'none' }}>
               <div>
-                <h3 className="landing-h3">Global-to-Bangkok context (CC0 IMAGO Pseudo-AuthaGraph)</h3>
+                <h3 className="landing-h3">Global-to-Bangkok context (CC0 IMAGO Pseudo-AuthaGraph) ▾</h3>
                 <p className="landing-meta" style={{ margin: '2px 0 0' }}>
-                  Equal-area unfolded world context before zooming into Phra Khanong&apos;s OpenFreeMap Liberty + 8,336 Google Open Buildings 2.5D scene.
+                  Equal-area unfolded world projection highlighting Phra Khanong&apos;s OpenFreeMap Liberty + 8,336 Google Open Buildings 2.5D scene (expand to preview).
                 </p>
               </div>
               <button
                 type="button"
                 className="btn compact"
-                onClick={() => openAppView()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openAppView();
+                }}
               >
                 Open 3D Globe →
               </button>
-            </div>
-            <div className="landing-imago-stage">
+            </summary>
+            <div className="landing-imago-stage" style={{ marginTop: 10 }}>
               <img
                 src="/data/world-imago-cc0.svg"
                 width={2048}
@@ -354,14 +361,22 @@ export default function LandingPage() {
             <div className="landing-imago-foot mono">
               IMAGO pseudo-AuthaGraph projection SVG by Justinkunimune (Wikimedia Commons, CC0 1.0 Public Domain · Natural Earth borders)
             </div>
-          </div>
+          </details>
 
           <details className="landing-tech-details" data-testid="landing-tech-details">
             <summary>How it&apos;s built &amp; technical specs</summary>
             <div className="landing-tech-body">
-              Polygon setback offsetting, height planes, and floor reconciliation run client-side in TypeScript inside a Comlink Web Worker via <code>clipper2-ts</code> projected in <code>EPSG:32647</code> (UTM Zone 47N metres), keeping 320-plot fuzz evaluation under <code>45 ms</code> p95 with zero runtime backend or API keys. 3D rendering combines MapLibre GL JS 5.24 globe projection, NASA Earth Observatory / GIBS Blue Marble space imagery, OpenFreeMap Liberty vector tiles, Google Open Buildings 2.5D Temporal (<code>2023-06-30</code>, CC BY 4.0), BMA <code>ROAD_BMA</code> road widths calibrated via Leave-One-Out Cross-Validation (<code>MAE 0.93 m</code>), and a lazy-loaded <code>three.js</code> soft-shadow architectural site layer. Automated build verification runs <code>verify:quotes</code>, semantic <code>build:presets</code>, 45 Vitest specs, and 8 Playwright WebGL E2E suites.
+              Polygon setback offsetting, height planes, and floor reconciliation run client-side in TypeScript inside a Comlink Web Worker via <code>clipper2-ts</code> projected in <code>EPSG:32647</code> (UTM Zone 47N metres), keeping 320-plot fuzz evaluation under <code>45 ms</code> p95 with zero runtime backend or API keys. 3D rendering combines MapLibre GL JS 5.24 globe projection, bundled NASA Earth Observatory Blue Marble imagery (with optional online GIBS enhancement), OpenFreeMap Liberty vector tiles (with offline local vector fallback), Google Open Buildings 2.5D Temporal (<code>2023-06-30</code>, CC BY 4.0), BMA <code>ROAD_BMA</code> road widths calibrated via Leave-One-Out Cross-Validation (<code>MAE 0.93 m</code>), and a lazy-loaded <code>three.js</code> soft-shadow architectural site layer. Automated build verification runs <code>verify:quotes</code>, semantic <code>build:presets</code>, 45 Vitest specs, and 9 Playwright WebGL E2E suites.
             </div>
           </details>
+
+          <footer className="landing-build-footer mono" data-testid="build-stamp">
+            <span>Build {__BUILD_SHA__}</span>
+            <span>·</span>
+            <span>{__BUILD_DATE__}</span>
+            <span>·</span>
+            <span>Free CC0 / CC BY 4.0 / ODbL / NASA Public Domain sources · Concept feasibility only</span>
+          </footer>
         </section>
       </main>
     </div>

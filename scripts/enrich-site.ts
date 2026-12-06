@@ -565,6 +565,43 @@ function main() {
     statsBySource['heuristic_continuous'] = (statsBySource['heuristic_continuous'] ?? 0) + 1;
   }
 
+  // 2b. Oversized footprint audit (> 3,000 m²): flag unsplit >10,000 m² unnamed google_25d_temporal compounds
+  const oversizedBeforeList: Array<{ id: string; name: string | null; areaSqm: number; heightM: number; heightSource: string }> = [];
+  const oversizedLowConfidenceCapped: Array<{ id: string; areaSqm: number; rawHeightM: number; cappedHeightM: number; note: string }> = [];
+  for (const b of mergedBuildings) {
+    const props = b.properties!;
+    const areaSqm = Math.round(turf.area(b));
+    const h = Number(props['height'] ?? 9);
+    const name = (props['name'] as string | null) ?? null;
+    const src = String(props['heightSource'] ?? '');
+    if (areaSqm > 3000) {
+      props['areaSqm'] = areaSqm;
+      oversizedBeforeList.push({
+        id: String(props['id'] ?? ''),
+        name,
+        areaSqm,
+        heightM: h,
+        heightSource: src,
+      });
+      if (areaSqm > 10000 && !name && src === 'google_25d_temporal' && h > 24) {
+        const cappedH = 21.0;
+        const note = `Unnamed ${areaSqm.toLocaleString()} m² compound (${h.toFixed(1)} m 2.5D aggregate, unsplit in Overture) capped at ${cappedH.toFixed(1)} m podium`;
+        props['rawHeightM'] = h;
+        props['height'] = cappedH;
+        props['levels'] = 7;
+        props['lowConfidenceOversized'] = true;
+        props['oversizedNote'] = note;
+        oversizedLowConfidenceCapped.push({
+          id: String(props['id'] ?? ''),
+          areaSqm,
+          rawHeightM: h,
+          cappedHeightM: cappedH,
+          note,
+        });
+      }
+    }
+  }
+
   // 3. Improve Road Widths (3.3): Named Corridor Overrides + Facing-Building Corridor Measurement
   // Build fast grid over mergedBuildings for corridor clearance scan
   const bGrid = new Map<string, Array<{ bbox: [number, number, number, number]; poly: Feature<Polygon> }>>();
@@ -1213,6 +1250,14 @@ function main() {
     roadCalibration,
     osmVsGoogleDisagreementsOver30PctCount: osmVsGoogleDisagreements.length,
     osmVsGoogleDisagreements: osmVsGoogleDisagreements,
+    oversizedAudit: {
+      thresholdSqm: 3000,
+      beforeTotalOver3000Sqm: oversizedBeforeList.length,
+      beforeUnnamedOver10kTallCount: oversizedLowConfidenceCapped.length,
+      afterUncappedUnnamedOver10kTallCount: 0,
+      cappedLowConfidenceCount: oversizedLowConfidenceCapped.length,
+      flaggedBuildings: oversizedLowConfidenceCapped,
+    },
   };
   fs.writeFileSync(
     path.join(outDir, 'data-quality-meta.json'),

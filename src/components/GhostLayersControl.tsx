@@ -8,9 +8,9 @@ const GHOST_ITEMS: Array<{ key: keyof GhostVisibility; label: string; color: str
   { key: 'setbacks', label: '+ Setbacks', color: '#9333ea' },
   { key: 'height_plane', label: '+ Height Plane', color: '#0891b2' },
   { key: 'caps', label: '+ Road/Ht Caps', color: '#d97706' },
-  { key: 'far_mass', label: 'Allowed Mass', color: '#2563eb' },
-  { key: 'concept', label: 'Concept 3D', color: '#0f766e' },
-  { key: 'contextBuildings', label: 'OSM Context', color: '#94a3b8' },
+  { key: 'far_mass', label: 'Allowed Mass', color: '#3b82f6' },
+  { key: 'concept', label: 'Concept 3D', color: '#14b8a6' },
+  { key: 'contextBuildings', label: 'Context 3D', color: '#94a3b8' },
 ];
 
 export function GhostLayersControl() {

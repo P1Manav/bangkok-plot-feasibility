@@ -14,9 +14,9 @@ Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a li
 - **Regulatory Provenance Everywhere:** Every rule in [rules/plan2013.json](rules/plan2013.json), [rules/plan4thDraft.json](rules/plan4thDraft.json), and [rules/plan4thDraftWest.json](rules/plan4thDraftWest.json) validates against [rules/schema.json](rules/schema.json) with a three-tier status model (**`"verified"`**, **`"unverified"`**, **`"assumption"`**), `matchTier` (`strict | lenient`), `supportType` (`explicit | inferred`), interactive **Assumptions** overrides validated against `MR 55 ข้อ 22` minimums (`src/engine/assumptions.ts`), a client-first **Verdict Card** & collapsed **Assumptions and open legal questions** strip with live **`Setback: Whole bldg / Per wall`** and **`Basement parking counts toward FAR: Yes / No`** toggles (`141 verified rules checked across all 3 packs — 45 in plan2013, 48 in plan4thDraft, 48 in plan4thDraftWest, 0 failures; the UI footer also shows active Condo+pack counts 40 / 43`).
 - **Landing Route, 100-Step Undo/Redo, Shareable URL & Printable A4 Summary:** Dedicated editorial `/` landing page with engine-computed sample comparison (`src/utils/landingSample.json`) and zero heavy map bundle download until entering `#app` or opening a `#bkk1_<token>` share link; 100-step undo/redo history (`Ctrl/Cmd+Z` with mid-draw TerraDraw vertex undo, `Ctrl+Shift+Z`, drag/input coalescing); and an A4 printable **Feasibility Summary** view.
 - **Globe-to-Street 3D Rendering & Data Layers:**
-  - MapLibre GL JS `5.24.1` globe projection (`setProjection({ type: 'globe' })` + `setSky` atmosphere), NASA GIBS `BlueMarble_NextGeneration` global texture cross-fading cleanly into OpenFreeMap `liberty` vector tiles, and an interruptible Earth-to-Phra Khanong `flyTo` intro (`Skip intro (Esc)` / `Esc` / pointer, bypassed on `prefers-reduced-motion`, `#bkk1_*`, and Resume).
-  - Semantic road-derived presets (`src/utils/presets.ts` matched dynamically against `roads.geojson` geometry rather than brittle OSM IDs) plus guaranteed atomic map sync (`plotSyncCounter` + `cameraFrameCounter`), inline `Reset to preset`, and `preset-error-banner` alerts.
-  - Lazy-loaded **Three.js** (`MIT`, `568.19 kB` / `144.44 kB` gzip async chunk) MapLibre custom layer (`src/components/threeSiteLayer.ts`) rendering `PCFSoftShadowMap` shadows onto surrounding buildings, banded slabs, and crisp `EdgesGeometry` silhouettes (with automatic fallback to MapLibre `fill-extrusion`, plus `LayersPanel` opacity controls, `500 m` BTS TOD catchments, `Auto / Quality / Perf` mode, and compact `54 px` mobile header + `44 px` bottom action toolbar).
+  - MapLibre GL JS `5.24.1` globe projection (`setProjection({ type: 'globe' })` + `setSky` deep outer-space backdrop), **bundled offline NASA Blue Marble WebP** (`public/data/earth-bluemarble-2k.webp`, `269.2 kB`) with optional online NASA GIBS (`z 6.2..11.8`) + OpenFreeMap `liberty` vector enhancements, and a capped (`<= 2.65 s`), once-per-session Earth-to-Phra Khanong intro (`Skip intro (Esc)` / `Esc` persisted in `sessionStorage`, bypassed on `prefers-reduced-motion`, `?intro=0`, `?preset=...`, and `#bkk1_*`).
+  - Semantic road-derived presets (`src/utils/presets.ts` matched dynamically against `roads.geojson` geometry rather than brittle OSM IDs) plus guaranteed atomic map sync (`plotSyncCounter` + `cameraFrameCounter`), inline `Reset to preset`, unoccluded `Reset view` framing, `60 m` camera-ray occluder fading, `> 3,000 m²` oversized compound auditing (`way/1553932650`), and `preset-error-banner` alerts.
+  - Lazy-loaded **Three.js** (`MIT`) MapLibre custom layer (`src/components/threeSiteLayer.ts`) rendering `PCFSoftShadowMap` shadows, saturated per-use concept floors, crown-only `Allowed Mass` silhouettes, and crisp `EdgesGeometry` envelopes (with automatic fallback to MapLibre `fill-extrusion`, plus `LayersPanel` opacity/sun azimuth controls, `500 m` BTS TOD catchments, `Auto / Quality / Perf` mode, collapsed `<details>` landing IMAGO preview, compact `32vh` mobile sheet with `>= 55%` unobstructed map height, and footer build stamps).
   - Evaluates zone containment **before** size limits (`Outside study area` header pill + vertex straddling count), lazy-loads `WorkbenchShell` (`58.02 kB`) + `MapView` (`113.41 kB`) + `MapLibre` (`1,054.29 kB` / `285.15 kB` gzip) so `/` entry stays `58.20 kB` (`18.60 kB` gzip), and runs `320`-plot fuzz checks under `p95 < 50 ms` local (`< 100 ms` CI).
 
 ---
@@ -36,13 +36,13 @@ Open the URL printed by Vite (typically `http://localhost:5173`).
 
 ## Scripts, Testing & CI
 
-Continuous Integration runs automatically on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `npx tsc --noEmit`, `npm run build`, `npm test`, and Playwright Chromium WebGL `npm run test:e2e`.
+Continuous Integration runs automatically on GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml), Node 24 with `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`): `npm run check:paths`, `npm run verify:quotes`, `npx tsc --noEmit`, `npm run build`, `npm test`, and Playwright Chromium WebGL `npm run test:e2e`.
 
 | Command | Purpose |
 | :--- | :--- |
 | `npm run dev` | Start Vite dev server with hot reload |
-| `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` |
-| `npm test` | Run Vitest suite (`engine.test.ts`: 40 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots = 44 total) |
+| `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` (injecting `__BUILD_SHA__` & `__BUILD_DATE__`) |
+| `npm test` | Run Vitest suite (`engine.test.ts`: 42 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots = 46 total) |
 | `npm run build:presets` | Derive `src/utils/presetsData.json` and `src/utils/landingSample.json` from `public/data/roads.geojson` |
 | `npm run verify:quotes` | Heuristic ASA decode (with per-file audit), Tier-1/2 Thai quote, clause-owner, numeric value & non-numeric claim-support checks (`rules/*.json`) |
 | `npm run ocr:crosscheck` | Offline Tesseract (`-l tha`) cross-check against `30` rendered ASA PDF page samples |
@@ -68,6 +68,14 @@ OVERTURE_BUILDINGS_PATH=/path/to/ov.json.gz GOOGLE_25D_PATH=/path/to/g25d.json B
 ```
 
 ---
+
+## Runtime External Dependencies & Offline Fallbacks
+
+The core geometry engine, regulatory rules packs (`rules/*.json`), presets, bundled Earth globe texture (`public/data/earth-bluemarble-2k.webp`), and Phra Khanong context GeoJSONs (`8,336` buildings, `1,525` roads, `landuse`, `stations`, `zone`) ship inside the static deployment with zero backend or API keys. Optional external hosts enhance visuals online and degrade cleanly with zero uncaught JS errors when offline or blocked:
+
+- **OpenFreeMap (`https://tiles.openfreemap.org/**`):** Supplies street-level Liberty vector tiles when reachable within `2.5 s`. If offline or blocked, `MapView` keeps `LOCAL_BASE_STYLE` plus bundled Phra Khanong road/landuse/building vector layers active on an architectural parchment/slate ground.
+- **NASA GIBS (`https://gibs.earthdata.nasa.gov/**`):** Probed asynchronously (`2.5 s` timeout) for mid-zoom Blue Marble imagery (`z 6.2..11.8`). If offline or blocked, the bundled `2048x2048` `earth-bluemarble-2k.webp` handles space-to-orbital zoom cleanly.
+- **Google Fonts (`https://fonts.googleapis.com`, `https://fonts.gstatic.com`):** Stylesheets fall back silently to system sans/monospace fonts when blocked.
 
 ## Static Deployment
 

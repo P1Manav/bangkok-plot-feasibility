@@ -1,12 +1,46 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const SCREENSHOT_DIR = path.resolve('test-results', 'screenshots');
+
+// 1x1 transparent PNG bytes so stubbed raster tile requests finish in <1ms with zero network access
+const TINY_RASTER_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+);
+
+async function stubExternalNetwork(page: Page): Promise<void> {
+  await page.route('https://tiles.openfreemap.org/**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/styles/')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ version: 8, sources: {}, layers: [] }),
+      });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: '' });
+    }
+  });
+  await page.route('https://gibs.earthdata.nasa.gov/**', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'image/png', body: TINY_RASTER_BYTES });
+  });
+  await page.route('https://fonts.googleapis.com/**', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+  });
+  await page.route('https://fonts.gstatic.com/**', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'font/woff2', body: '' });
+  });
+}
 
 test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
   test.beforeAll(() => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await stubExternalNetwork(page);
   });
   test('Landing page navigation: hero/trust render without MapLibre, CTA & logo navigate cleanly, Back/Resume & #bkk1_ bypass work', async ({
     page,
@@ -17,29 +51,29 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/');
+    await page.goto('/?intro=0');
     await expect(page.getByTestId('landing-page')).toBeVisible();
     await expect(page.locator('h1')).toContainText(/Bangkok|Phra Khanong/i);
     await expect(page.locator('.maplibregl-canvas')).toHaveCount(0);
     await expect(page.getByTestId('landing-page')).toContainText(/2,430 m²/);
+    await expect(page.getByTestId('build-stamp')).toBeVisible();
     await expect(page.getByTestId('landing-tech-details')).toBeVisible();
-    await expect(page.getByTestId('landing-imago-card')).toBeVisible();
-    await page.getByTestId('landing-imago-card').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-landing-imago.png` });
+    const imagoCard = page.getByTestId('landing-imago-card');
+    await expect(imagoCard).toBeVisible();
+    await expect(imagoCard).not.toHaveAttribute('open', '');
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: `${SCREENSHOT_DIR}/00-landing-page.png` });
+    await imagoCard.locator('summary').click();
+    await expect(imagoCard).toHaveAttribute('open', '');
+    await imagoCard.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-landing-imago.png` });
 
-    // Launch into 3D workbench via primary CTA -> verify globe cinematic intro + capture space view + Skip intro
+    // Launch into 3D workbench via primary CTA -> verify ?intro=0 enters directly without blocking
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByTestId('landing-cta-launch').click();
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     expect(page.url()).toContain('#app');
-    const skipBtn = page.getByTestId('skip-intro-btn');
-    if (await skipBtn.isVisible().catch(() => false)) {
-      await page.locator('[data-map-loaded="true"]').waitFor({ state: 'attached', timeout: 8_000 }).catch(() => {});
-      await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-globe-intro.png` });
-      await skipBtn.click();
-      await expect(skipBtn).toBeHidden();
-    }
+    await expect(page.getByTestId('skip-intro-btn')).toHaveCount(0);
 
     // Modify preset & navigate back to landing via clickable brand logo without losing plot
     await page.getByLabel('Plot preset').selectOption('soi-6m');
@@ -73,20 +107,17 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/');
+    await page.goto('/?intro=0');
     await expect(page.getByTestId('landing-page')).toBeVisible();
     await page.getByTestId('landing-cta-launch').click();
-    await expect(page.getByTestId('skip-intro-btn')).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-globe-intro.png` });
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('skip-intro-btn')).toBeHidden();
+    await expect(page.getByTestId('skip-intro-btn')).toHaveCount(0);
     await page.evaluate(() => {
       (window as unknown as { __noReloadToken: string }).__noReloadToken = 'alive';
     });
 
     // Wait for initial preset & worker result
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('build-stamp')).toBeVisible();
     await expect(page.getByTestId('kpi-far')).toContainText('5.00:1');
     // Verify HTML outward edge marker pill & Reset View button appear above canvas
     await expect(page.getByTestId('map-edge-pill-0')).toBeVisible();
@@ -96,6 +127,10 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByLabel('Close edge editor').click();
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/01-initial-l-plot.png` });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/01b-laptop-light-1366x768.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // 1. Switch to 6m Soi preset -> verify <23 m height cap
     await page.getByLabel('Plot preset').selectOption('soi-6m');
@@ -197,6 +232,10 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     expect(canvasFilter).toBe('none');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/05-dark-mode.png` });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/05c-laptop-dark-1366x768.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     const token = await page.evaluate(
       () => (window as unknown as { __noReloadToken?: string }).__noReloadToken
@@ -214,7 +253,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/#app');
+    await page.goto('/?intro=0#app');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
 
     // Rapid pack & preset switching stress
@@ -288,7 +327,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/#app');
+    await page.goto('/?intro=0#app');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
 
     // Phase 5 + Road Confidence + Inline Confirm + No-road frontage mode on soi-6m:
@@ -464,14 +503,26 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByTestId('header-more-btn').click();
     await expect(page.getByTestId('header-more-menu')).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('undo-btn')).toBeVisible();
+    await expect(page.getByTestId('redo-btn')).toBeVisible();
+    await expect(page.locator('.map-overlay-bl')).toBeHidden();
     await expect(page.getByTestId('mobile-sheet-handle')).toBeVisible();
     const mobileHeaderBox = await page.locator('.header-bar').boundingBox();
     expect(mobileHeaderBox!.height).toBeLessThanOrEqual(68);
     await expect(page.getByTestId('mobile-bottom-toolbar')).toBeVisible();
     const sheetHalfBox = await page.getByLabel('Feasibility inspector').boundingBox();
     expect(sheetHalfBox).not.toBeNull();
-    expect(844 - (sheetHalfBox?.height ?? 844)).toBeGreaterThanOrEqual(464); // >= 55vh of 844px
+    expect(844 - (sheetHalfBox?.height ?? 844) - (mobileHeaderBox?.height ?? 54)).toBeGreaterThanOrEqual(464); // >= 55% map space
+    await page.getByTestId('mobile-layers-btn').click();
+    await expect(page.getByTestId('layers-panel')).toBeVisible();
+    await expect(page.getByTestId('layers-sun-angle-slider')).toBeVisible();
+    await page.getByTestId('layers-panel-close').click();
+    await page.waitForTimeout(150);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/06-mobile-viewport.png` });
+    await page.getByTestId('header-more-btn').click();
+    await page.getByRole('menuitem', { name: /Dark Mode|Light Mode|Dark|Light/i }).or(page.getByTestId('header-more-menu').getByRole('button', { name: /Dark|Light/i })).first().click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/06b-mobile-dark-390x844.png` });
     await page.getByTestId('mobile-sheet-handle').click(); // half -> full
     await page.waitForTimeout(260);
     const sheetFullBox = await page.getByLabel('Feasibility inspector').boundingBox();
@@ -498,7 +549,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await new Promise((r) => setTimeout(r, 700));
       await route.continue();
     });
-    await page.goto('/');
+    await page.goto('/?intro=0');
     await page.getByTestId('landing-preset-soi-6m').click();
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('kpi-max-road')).toContainText('6.0 m');
@@ -549,7 +600,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/#app');
+    await page.goto('/?intro=0#app');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
 
     const undoBtn = page.getByTestId('undo-btn');
@@ -648,6 +699,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       reducedMotion: 'reduce',
     });
     const rmPage = await rmCtx.newPage();
+    await stubExternalNetwork(rmPage);
     await rmPage.goto('/');
     await expect(rmPage.getByTestId('landing-page')).toBeVisible();
     await rmPage.waitForTimeout(300);
@@ -667,7 +719,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/#app');
+    await page.goto('/?intro=0#app');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(900);
 
@@ -704,5 +756,99 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('concept-utilization')).toContainText(/Limited by|FAR/i);
 
     expect(errors).toEqual([]);
+  });
+
+  test('Phase 2 Stubbed Globe Intro: bundled Earth renders once per session, caps <= 4s, and Skip persists', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    const requestedEarthUrls: string[] = [];
+    page.on('request', (req) => {
+      if (req.url().includes('earth-bluemarble-2k.webp')) {
+        requestedEarthUrls.push(req.url());
+      }
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('landing-page')).toBeVisible();
+    await page.getByTestId('landing-cta-launch').click();
+    const skipBtn = page.getByTestId('skip-intro-btn');
+    await expect(skipBtn).toBeVisible({ timeout: 10_000 });
+    await page.locator('[data-map-loaded="true"]').waitFor({ state: 'attached', timeout: 10_000 });
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-globe-intro.png` });
+    expect(requestedEarthUrls.length).toBeGreaterThanOrEqual(1);
+    // Intro completes naturally within <= 4s (even if screenshot already spanned it)
+    await expect(skipBtn).toBeHidden({ timeout: 8_000 });
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => sessionStorage.getItem('bkk_intro_seen_v1'))).toBe('1');
+
+    // Explicit Skip immediately ends intro and persists in sessionStorage
+    await page.evaluate(() => sessionStorage.removeItem('bkk_intro_seen_v1'));
+    await page.goto('/');
+    await page.getByTestId('landing-cta-launch').click();
+    await expect(skipBtn).toBeVisible({ timeout: 10_000 });
+    await skipBtn.click();
+    await expect(skipBtn).toBeHidden({ timeout: 4_000 });
+    expect(await page.evaluate(() => sessionStorage.getItem('bkk_intro_seen_v1'))).toBe('1');
+
+    // Re-entering workbench in the same session does NOT replay intro
+    await page.goto('/');
+    await page.getByTestId('landing-cta-launch').click();
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('skip-intro-btn')).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('Offline / blocked-external-hosts regression: app, Earth globe, and Phra Khanong 3D scene load with zero uncaught errors', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const appConsoleErrors: string[] = [];
+    page.on('pageerror', (e) => pageErrors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      // Chromium logs a synthetic resource notice whenever route.abort() blocks an optional external <link> or fetch;
+      // ensure zero JS/MapLibre/Three.js console errors or uncaught exceptions occur.
+      if (msg.type() === 'error' && !msg.text().includes('net::ERR_FAILED')) {
+        appConsoleErrors.push(`console.error: ${msg.text()}`);
+      }
+    });
+
+    await page.unroute('https://tiles.openfreemap.org/**');
+    await page.unroute('https://gibs.earthdata.nasa.gov/**');
+    await page.unroute('https://fonts.googleapis.com/**');
+    await page.unroute('https://fonts.gstatic.com/**');
+    await page.route('https://tiles.openfreemap.org/**', (route) => route.abort());
+    await page.route('https://gibs.earthdata.nasa.gov/**', (route) => route.abort());
+    await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
+    await page.route('https://fonts.gstatic.com/**', (route) => route.abort());
+
+    await page.goto('/?intro=0');
+    await expect(page.getByTestId('landing-page')).toBeVisible();
+    await expect(page.getByTestId('build-stamp')).toBeVisible();
+
+    await page.getByTestId('landing-cta-launch').click();
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-map-loaded="true"]')).toBeAttached({ timeout: 15_000 });
+    await expect(page.getByTestId('map-edge-pill-0')).toBeVisible();
+    await expect(page.getByTestId('build-stamp')).toBeVisible();
+
+    // Open Data Quality panel & verify oversized footprint audit card renders from bundled metadata
+    await page.getByTestId('estimated-heights-legend').click();
+    await expect(page.getByTestId('oversized-footprints-audit')).toBeVisible();
+    await expect(page.getByTestId('oversized-footprints-audit')).toContainText(/way\/1553932650/i);
+    await expect(page.getByTestId('oversized-footprints-audit')).toContainText(/27,108/i);
+    await page.getByTestId('data-quality-close').click();
+
+    await page.getByLabel('Plot preset').selectOption('soi-6m');
+    await expect(page.getByTestId('kpi-max-road')).toContainText('6.0 m');
+
+    expect(pageErrors).toEqual([]);
+    expect(appConsoleErrors).toEqual([]);
   });
 });

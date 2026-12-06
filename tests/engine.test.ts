@@ -2007,4 +2007,43 @@ describe('Bangkok Zoning Geometry Engine', () => {
     st.getState().updateEdge(3, { roadWidthM: 12, confirmedWidth: true }, { coalesceKey: 'edge-range-3-width' });
     expect(st.getState().historyPast).toHaveLength(3);
   });
+
+  it('42. Final delivery hardening: bundled Earth texture < 400 kB, way/1553932650 oversized low-confidence cap, and crown-only deco option', () => {
+    const earthWebpPath = path.resolve(__dirname, '../public/data/earth-bluemarble-2k.webp');
+    expect(fs.existsSync(earthWebpPath)).toBe(true);
+    const earthBytes = fs.statSync(earthWebpPath).size;
+    expect(earthBytes).toBeGreaterThan(20_000);
+    expect(earthBytes).toBeLessThan(400_000);
+
+    const dqMeta = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../public/data/data-quality-meta.json'), 'utf8')
+    );
+    expect(dqMeta.oversizedAudit).toBeDefined();
+    expect(dqMeta.oversizedAudit.thresholdSqm).toBe(3000);
+    expect(dqMeta.oversizedAudit.beforeTotalOver3000Sqm).toBe(24);
+    expect(dqMeta.oversizedAudit.afterUncappedUnnamedOver10kTallCount).toBe(0);
+    expect(dqMeta.oversizedAudit.cappedLowConfidenceCount).toBe(1);
+
+    const site = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../public/data/site.geojson'), 'utf8'));
+    const outlier = site.features.find(
+      (f: GeoJSON.Feature) => f.id === 'way/1553932650' || f.properties?.['id'] === 'way/1553932650'
+    );
+    expect(outlier).toBeDefined();
+    expect(outlier.properties.lowConfidenceOversized).toBe(true);
+    expect(outlier.properties.height).toBe(21);
+    expect(outlier.properties.rawHeightM).toBeGreaterThan(50);
+
+    const res = evaluateFeasibility({
+      plotRingLngLat: PLOT_PRESETS[0].ring,
+      edges: PLOT_PRESETS[0].edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    const crownOnly = buildEnvelopeDecorations(res.ghostLayers.far_mass.slices, {
+      includeCornerPosts: false,
+    });
+    expect(crownOnly.features.some((f) => f.properties?.['kind'] === 'rim')).toBe(true);
+    expect(crownOnly.features.some((f) => f.properties?.['kind'] === 'post')).toBe(false);
+  });
 });

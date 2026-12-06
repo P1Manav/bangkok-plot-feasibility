@@ -589,5 +589,21 @@
       "google25dM": 4.5,
       "pctDiff": 33.3
     }
-  ]
+  ],
+  "oversizedAudit": {
+    "thresholdSqm": 3000,
+    "beforeTotalOver3000Sqm": 24,
+    "beforeUnnamedOver10kTallCount": 1,
+    "afterUncappedUnnamedOver10kTallCount": 0,
+    "cappedLowConfidenceCount": 1,
+    "flaggedBuildings": [
+      {
+        "id": "way/1553932650",
+        "areaSqm": 27108,
+        "rawHeightM": 57.5,
+        "cappedHeightM": 21,
+        "note": "Unnamed 27,108 m² compound (57.5 m 2.5D aggregate, unsplit in Overture) capped at 21.0 m podium"
+      }
+    ]
+  }
 }

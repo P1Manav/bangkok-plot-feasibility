@@ -75,12 +75,28 @@ export interface RoadCalibrationMeta {
   >;
 }
 
+export interface OversizedFootprintAudit {
+  thresholdSqm: number;
+  beforeTotalOver3000Sqm: number;
+  beforeUnnamedOver10kTallCount: number;
+  afterUncappedUnnamedOver10kTallCount: number;
+  cappedLowConfidenceCount: number;
+  flaggedBuildings: Array<{
+    id: string;
+    areaSqm: number;
+    rawHeightM: number;
+    cappedHeightM: number;
+    note: string;
+  }>;
+}
+
 export interface DataQualityMeta {
   google25dSnapshotDate: string;
   totalBuildings: number;
   osmVsGoogleDisagreementsOver30PctCount: number;
   osmVsGoogleDisagreements: OsmGoogleDisagreement[];
   roadCalibration?: RoadCalibrationMeta;
+  oversizedAudit?: OversizedFootprintAudit;
 }
 
 export interface SiteContextData {
@@ -113,6 +129,27 @@ export interface MapDataLayersState {
 }
 
 const LAYER_SESSION_KEY = 'bkk_layers_v1';
+const INTRO_SEEN_SESSION_KEY = 'bkk_intro_seen_v1';
+
+function hasSeenIntroThisSession(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (/[?&]intro=0(?:&|$)/.test(window.location.search)) return true;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+  try {
+    return window.sessionStorage?.getItem(INTRO_SEEN_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markIntroSeenThisSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.setItem(INTRO_SEEN_SESSION_KEY, '1');
+  } catch {
+    // Ignore storage restriction
+  }
+}
 
 const DEFAULT_DATA_LAYERS: MapDataLayersState = {
   zoning: { visible: true, opacity: 1.0 },
@@ -529,11 +566,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   openAppView: (opts) => {
     const st = get();
     const isFreshFromLanding = st.view === 'landing' && !st.hasEnteredApp;
-    const reducedMotion =
+    const urlForceNoIntro =
       typeof window !== 'undefined' &&
-      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    const playIntro =
-      Boolean(isFreshFromLanding && !opts?.skipIntro && !reducedMotion);
+      (/[?&]intro=0(?:&|$)/.test(window.location.search) || /[?&]preset=/.test(window.location.search));
+    const urlForceIntro =
+      typeof window !== 'undefined' && /[?&]intro=1(?:&|$)/.test(window.location.search);
+    const playIntro = Boolean(
+      !opts?.skipIntro &&
+        !opts?.presetId &&
+        !urlForceNoIntro &&
+        (urlForceIntro || (isFreshFromLanding && !hasSeenIntroThisSession()))
+    );
     if (opts?.presetId) {
       get().applyPreset(opts.presetId, { source: 'landing_chip', frameCamera: true });
     }
@@ -558,18 +601,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setIntroPlaying: (introPlaying) =>
+  setIntroPlaying: (introPlaying) => {
+    if (!introPlaying) markIntroSeenThisSession();
     set({
       introPlaying,
       ...(introPlaying ? {} : { shouldPlayIntroOnEnter: false }),
-    }),
+    });
+  },
 
-  skipIntro: () =>
+  skipIntro: () => {
+    markIntroSeenThisSession();
     set({
       introPlaying: false,
       shouldPlayIntroOnEnter: false,
       cameraFrameCounter: get().cameraFrameCounter + 1,
-    }),
+    });
+  },
 
   initFromUrlHash: (rawHash) => {
     const trimmed = rawHash.trim();

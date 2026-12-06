@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { RULES_PACKS, useAppStore } from '../store/useAppStore';
 import { PLOT_PRESETS } from '../utils/presets';
 import { HeaderBar } from './HeaderBar';
@@ -10,8 +10,10 @@ const LazyMapView = lazy(() =>
   import('./MapView').then((mod) => ({ default: mod.MapView }))
 );
 const LazyPrintSummaryModal = lazy(() => import('./PrintSummaryModal'));
+const LazyLayersPanel = lazy(() => import('./LayersPanel'));
 
 export default function WorkbenchShell() {
+  const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
   const shareDecodeWarning = useAppStore((s) => s.shareDecodeWarning);
   const clearShareWarning = useAppStore((s) => s.clearShareWarning);
   const presetError = useAppStore((s) => s.presetError);
@@ -113,6 +115,13 @@ export default function WorkbenchShell() {
           <div className="map-overlay-bl">
             <GhostLayersControl />
           </div>
+          {mobileLayersOpen && (
+            <div className="mobile-layers-drawer">
+              <Suspense fallback={null}>
+                <LazyLayersPanel onClose={() => setMobileLayersOpen(false)} />
+              </Suspense>
+            </div>
+          )}
           <div className="mobile-bottom-toolbar" role="toolbar" aria-label="Mobile plot tools" data-testid="mobile-bottom-toolbar">
             <div className="seg-group">
               <button
@@ -133,6 +142,15 @@ export default function WorkbenchShell() {
                 Clear
               </button>
             </div>
+            <button
+              type="button"
+              className={`btn compact ${mobileLayersOpen ? 'primary' : ''}`}
+              onClick={() => setMobileLayersOpen((v) => !v)}
+              aria-expanded={mobileLayersOpen}
+              data-testid="mobile-layers-btn"
+            >
+              Layers
+            </button>
             <select
               className="select-ctrl compact"
               aria-label="Quick parcel selector"

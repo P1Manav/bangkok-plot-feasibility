@@ -9,3 +9,4 @@
 f45de8c26b09602b0832629d391c3ad56952e71a0c7877dad0357910044c4ca6  data-sources/google_25d_phra_khanong.json  https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/30e2c_2023_06_30/tile_2PjBfguk1SU.tif
 5b8c085782bd74a8d403987df735aed13122ec4b4699bee2ae0f6e096fe42dda  data-sources/bma_roads_phra_khanong.geojson  https://cpudgiapp.bangkok.go.th/arcgis/rest/services/ROAD/ROAD_BMA/MapServer
 88e3418aa5bcbd691ba8472731f86c12475c666e2a43cc47e1ffd9dfb781fb7c  data-sources/overture_buildings_phra_khanong.json.gz  s3://overturemaps-us-west-2/release/2026-11-18.0/theme=buildings/type=building/* (bbox 100.5945,13.6835,100.6195,13.7055)
+e1dcd12d32fcb17896d44fe97c48c20fac5bcb8f4f373429b1a5d03b10a18903  public/data/earth-bluemarble-2k.webp  https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/3/{y}/{x}.jpeg

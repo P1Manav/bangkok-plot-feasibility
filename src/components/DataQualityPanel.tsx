@@ -35,6 +35,7 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
           type="button"
           className="btn compact"
           onClick={onClose}
+          data-testid="data-quality-close"
         >
           Close
         </button>
@@ -65,6 +66,22 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
           ))}
         </div>
       </div>
+
+      {meta?.oversizedAudit && (
+        <div
+          style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}
+          data-testid="oversized-footprints-audit"
+        >
+          <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+            Oversized footprints (&gt;3,000 m²): {meta.oversizedAudit.beforeTotalOver3000Sqm} audited · {meta.oversizedAudit.cappedLowConfidenceCount} low-confidence capped
+          </div>
+          {meta.oversizedAudit.flaggedBuildings.map((b) => (
+            <div key={b.id} className="mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+              {b.id}: {b.note}
+            </div>
+          ))}
+        </div>
+      )}
 
       {meta && (
         <div

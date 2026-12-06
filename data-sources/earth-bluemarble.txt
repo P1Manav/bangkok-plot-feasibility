@@ -1,0 +1,6 @@
+Source: NASA Earth Observatory / GIBS BlueMarble_NextGeneration (GoogleMapsCompatible_Level8, zoom 3 8x8 Web Mercator mosaic)
+URL: https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/3/{y}/{x}.jpeg
+Output File: public/data/earth-bluemarble-2k.webp (2048x2048 WebP, q=74, 275,668 bytes)
+SHA256: e1dcd12d32fcb17896d44fe97c48c20fac5bcb8f4f373429b1a5d03b10a18903
+License: Public Domain (NASA Earth Observatory imagery policy - free for commercial and non-commercial use with credit to NASA Earth Observatory / GIBS).
+Usage: Guaranteed zero-network space-view globe texture in MapView and LandingGlobeHero; live NASA GIBS tiles load optionally only at mid-zoom (z6..11.5) when online.

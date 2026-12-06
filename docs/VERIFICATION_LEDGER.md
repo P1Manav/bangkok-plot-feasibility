@@ -44,3 +44,5 @@ A clean, repository-relative audit ledger of reproducible checks, build outputs,
    - All checkboxes in [docs/VERIFICATION_CHECKLIST.md](VERIFICATION_CHECKLIST.md) stay unticked for licensed Thai architect/engineer sign-off.
 4. **Estimated Sub-Soi Roads (`1,410 / 1,525`):**
    - Unsurveyed lanes not found in BMA `ROAD_BMA` (`1,393` `class_default`, `17` `shrink_25` per LOOCV selection) remain badged `estimated` with calibrated `±uncertaintyM`, empirical BMA coverage `%`, sensitivity tables, and inline `Confirm width` controls.
+5. **Final Hardening Verification (Run `CI=true` Locally + Clean Temp Copy):**
+   - Bundled Earth WebP provenance (`data-sources/earth-bluemarble.txt` & SHA-256 in `data-sources/MANIFEST.sha256`, `275,668 bytes`), oversized compound audit (`way/1553932650` `27,108 m²` capped `57.5 m -> 21.0 m`, verified in `tests/engine.test.ts` #42), offline external-host abort regression (`0` JS/app console errors), deterministic Playwright E2E (`10 / 10`), `46 / 46` Vitest specs, and Vite build stamp (`__BUILD_SHA__` / `__BUILD_DATE__`) checked by `scripts/smoke-live.mjs`.

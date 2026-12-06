@@ -12,7 +12,7 @@ flowchart TB
     OVP["Overpass OSM (ODbL) + Overture Maps (2026-11-18.0 pinned gz / env / duckdb)"]
     BMA["BMA ROAD_BMA GIS (DPW MapServer/0 + Phra Khanong District MapServer/1)"]
     ENRICH["scripts/enrich-site.ts: Google 2.5D infill, OSM>30% cross-check, BMA road matching & per-class LOOCV calibration"]
-    DATA["Static assets: site.geojson (8,336), roads.geojson (1,525), road-calibration.json (114 BMA segs), data-quality-meta.json, zone.geojson"]
+    DATA["Static assets: site.geojson (8,336 + way/1553932650 capped), roads.geojson (1,525), road-calibration.json, earth-bluemarble-2k.webp"]
     SRC --> OCR
     OCR --> LLM
     LLM --> RULES
@@ -28,14 +28,16 @@ flowchart TB
     direction TB
 
     subgraph UI["UI Layer - React 19 + Lazy Panels + Lazy MapLibre"]
-      MAP["MapLibre GL JS (lazy chunk) + OpenFreeMap positron basemap + sun azimuth"]
-      DRAW["terra-draw: polygon draw, vertex drag, OSM/BMA edge prefill"]
+      LAND["LandingPage (/): non-overlapping 2x SVG diagram, collapsed IMAGO CC0 card, sample metrics, build stamp"]
+      MAP["MapView (lazy): bundled Blue Marble globe, optional OpenFreeMap/GIBS, 60m occluder fade, Reset view, sun azimuth"]
+      THREE["ThreeSiteLayer (lazy MIT): saturated use palette, crown-only Allowed Mass outline, PCFShadowMap, fallback"]
+      DRAW["terra-draw: polygon draw, compact vertex drag, OSM/BMA edge prefill"]
       EDGE["EdgeEditorOverlay + Confirm width + LOOCV ±uncertainty/coverage% + lazy RoadSensitivityTable"]
-      HDR["HeaderBar: 4 types, presets, 2013 vs 4th Draft, Share (#bkk1 token), Summary/Print, dark/light"]
-      GHOST["GhostLayersControl: Plot, Setbacks, Height Plane, Road Caps, Allowed Mass, Concept 3D, OSM Context, Sun"]
+      HDR["HeaderBar: 4 types, presets, 100-step Undo/Redo, 2013 vs 4th Draft, Share (#bkk1 token), Print, theme"]
+      GHOST["GhostLayersControl & LayersPanel: rule layers, opacity, perf mode, mobile Layers/Sun drawer"]
       ASSUMP["Lazy AssumptionsPanel + src/engine/assumptions.ts: MR 55 Cl. 22 bounds, clamping & warning banners"]
       PRINT["Lazy PrintSummaryModal: single-page A4 print summary + Basement FAR mode & clamped warnings"]
-      INSP["InspectorPanel: Road confidence, Setback toggle, Basement FAR Yes/No toggle & delta, DataQuality LOOCV, Rules"]
+      INSP["InspectorPanel: Road confidence, Setback/Basement FAR toggles, DataQuality oversized audit, Rules, build stamp"]
     end
 
     SHARE["src/utils/shareState.ts: versioned #bkk1_ URL hash encoder/validator (incl. bp flag & assumptionWarnings)"]
@@ -70,10 +72,10 @@ flowchart TB
   subgraph QA["QUALITY & CI - GitHub Actions"]
     PTH["scripts/check-paths.mjs: scans tracked ts/tsx/json/yml/md/mjs/mmd/html/css/txt/dotfiles for local paths"]
     QCI["CI verify:quotes: fails on missing quote, clause-owner, Thai/Arabic value, or non-numeric claim-support mismatch"]
-    UNIT["Vitest: 35 engine/claim/LOOCV/assumption/guard tests + 3 live EXTENDING drills"]
+    UNIT["Vitest: 42 engine/claim/LOOCV/audit/guard tests + 3 live EXTENDING drills"]
     FUZZ["Fuzz harness: 320 plots median-of-3 p95 gate (<50ms local / <100ms CI, max logged)"]
-    E2E["Playwright Chromium WebGL: L-plot draw, 4 types, East/West, setback/assumptions, share/print, mobile"]
-    SMK["scripts/smoke-live.mjs: standalone workflow_dispatch + post-deploy Vercel check"]
+    E2E["Playwright Chromium WebGL (CI Node 24): 10 stubbed/offline/mobile/visual tests + trace-on-failure"]
+    SMK["scripts/smoke-live.mjs: post-deploy Vercel HTTP 200 + live build-stamp SHA check"]
   end
 
   subgraph SHIP["DEPLOYMENT - Static Hosting"]
@@ -86,6 +88,8 @@ flowchart TB
   DATA --> MAP
   DATA --> RES
   DATA --> INSP
+  DATA --> LAND
+  MAP --> THREE
   MAP --> DRAW
   DRAW --> STORE
   EDGE --> STORE

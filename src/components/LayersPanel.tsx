@@ -48,6 +48,8 @@ export default function LayersPanel({ onClose }: Props) {
   const updateDataLayer = useAppStore((s) => s.updateDataLayer);
   const setShadowsEnabled = useAppStore((s) => s.setShadowsEnabled);
   const setPerformanceMode = useAppStore((s) => s.setPerformanceMode);
+  const sunAzimuthDeg = useAppStore((s) => s.sunAzimuthDeg);
+  const setSunAzimuthDeg = useAppStore((s) => s.setSunAzimuthDeg);
 
   const modes: Array<{ id: PerformanceModePreference; label: string }> = [
     { id: 'auto', label: 'Auto' },
@@ -119,6 +121,21 @@ export default function LayersPanel({ onClose }: Props) {
             Cast ground &amp; neighbour sun shadows
             {resolvedLowPower && ' (disabled in Performance mode)'}
           </span>
+        </label>
+
+        <label className="layers-sun-row">
+          <span>Sun azimuth ({sunAzimuthDeg}°)</span>
+          <input
+            type="range"
+            min={0}
+            max={360}
+            step={15}
+            value={sunAzimuthDeg}
+            onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
+            aria-label="Sun azimuth in layers panel"
+            data-testid="layers-sun-angle-slider"
+            style={{ width: 96, accentColor: 'var(--accent)', cursor: 'pointer' }}
+          />
         </label>
       </div>
 

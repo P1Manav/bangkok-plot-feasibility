@@ -157,6 +157,14 @@ function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark', isSpace
     }
   }
 
+  if (map.getLayer('space-bg')) {
+    map.setPaintProperty(
+      'space-bg',
+      'background-color',
+      isSpaceMode ? '#02040a' : theme === 'dark' ? '#0f1722' : '#efeae0'
+    );
+  }
+
   applySkyForAltitude(map, theme, isSpaceMode);
 }
 
@@ -190,7 +198,120 @@ function slicesToGeoJSON(slices: FloorSlice[], extraProps?: Record<string, unkno
   return { type: 'FeatureCollection', features };
 }
 
-function frameRingOnMap(map: maplibregl.Map, ring: LngLatRing, duration = 550): void {
+const LOCAL_BASE_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    'earth-local': {
+      type: 'image',
+      url: '/data/earth-bluemarble-2k.webp',
+      coordinates: [
+        [-180, 85.051129],
+        [180, 85.051129],
+        [180, -85.051129],
+        [-180, -85.051129],
+      ],
+    },
+  },
+  layers: [
+    {
+      id: 'space-bg',
+      type: 'background',
+      paint: { 'background-color': '#02040a' },
+    },
+    {
+      id: 'earth-local-layer',
+      type: 'raster',
+      source: 'earth-local',
+      paint: {
+        'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6.8, 1, 9.8, 0.52, 12.2, 0],
+        'raster-fade-duration': 0,
+      },
+    },
+  ],
+};
+
+function computeCameraSightlineOccluders(
+  buildings: FeatureCollection<Polygon> | undefined,
+  ring: LngLatRing,
+  bearingDeg: number,
+  maxDistanceM = 60
+): { occluderIndices: Set<number>; totalBlockedHeightM: number } {
+  const occluderIndices = new Set<number>();
+  let totalBlockedHeightM = 0;
+  if (!buildings || buildings.features.length === 0 || ring.length < 3) {
+    return { occluderIndices, totalBlockedHeightM };
+  }
+  const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+  const cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+  const scaleX = Math.cos((cy * Math.PI) / 180) * 111320;
+  const scaleY = 110540;
+
+  let maxSpanSq = 0;
+  for (const [x, y] of ring) {
+    const dx = (x - cx) * scaleX;
+    const dy = (y - cy) * scaleY;
+    maxSpanSq = Math.max(maxSpanSq, dx * dx + dy * dy);
+  }
+  const plotRadiusM = Math.sqrt(maxSpanSq);
+  const corridorHalfWidthM = Math.max(20, Math.min(44, plotRadiusM + 10));
+
+  // MapLibre bearing B looks toward (sin B, cos B); plot->camera direction is (-sin B, -cos B).
+  const rad = (bearingDeg * Math.PI) / 180;
+  const toCamX = -Math.sin(rad);
+  const toCamY = -Math.cos(rad);
+  const perpX = Math.cos(rad);
+  const perpY = -Math.sin(rad);
+
+  for (let i = 0; i < buildings.features.length; i++) {
+    const f = buildings.features[i];
+    const outer = f.geometry.coordinates[0];
+    if (!outer || outer.length < 3) continue;
+    let bx = 0;
+    let by = 0;
+    for (const pt of outer) {
+      bx += pt[0];
+      by += pt[1];
+    }
+    bx = (bx / outer.length - cx) * scaleX;
+    by = (by / outer.length - cy) * scaleY;
+
+    const along = bx * toCamX + by * toCamY;
+    if (along <= plotRadiusM * 0.45 || along > maxDistanceM + plotRadiusM) continue;
+    const perp = Math.abs(bx * perpX + by * perpY);
+    if (perp > corridorHalfWidthM) continue;
+    const h = Number(f.properties?.['height'] ?? 9);
+    if (h < 7) continue;
+    occluderIndices.add(i);
+    totalBlockedHeightM += h;
+  }
+  return { occluderIndices, totalBlockedHeightM };
+}
+
+function chooseUnoccludedBearing(
+  ring: LngLatRing,
+  buildings?: FeatureCollection<Polygon>
+): number {
+  const candidates = [-22, 38, -78, 128, -135, 85];
+  if (!buildings || buildings.features.length === 0) return -22;
+  let bestBearing = -22;
+  let bestScore = Infinity;
+  for (const b of candidates) {
+    const { totalBlockedHeightM } = computeCameraSightlineOccluders(buildings, ring, b, 60);
+    if (totalBlockedHeightM === 0) return b;
+    if (totalBlockedHeightM < bestScore) {
+      bestScore = totalBlockedHeightM;
+      bestBearing = b;
+    }
+  }
+  return bestBearing;
+}
+
+function frameRingOnMap(
+  map: maplibregl.Map,
+  ring: LngLatRing,
+  duration = 550,
+  buildings?: FeatureCollection<Polygon>
+): void {
   if (ring.length < 3) return;
   let minX = Infinity;
   let minY = Infinity;
@@ -202,16 +323,25 @@ function frameRingOnMap(map: maplibregl.Map, ring: LngLatRing, duration = 550): 
     if (x > maxX) maxX = x;
     if (y > maxY) maxY = y;
   }
+  const midLat = (minY + maxY) * 0.5;
+  const spanM = Math.max(
+    (maxX - minX) * Math.cos((midLat * Math.PI) / 180) * 111320,
+    (maxY - minY) * 110540
+  );
+  const bearing = chooseUnoccludedBearing(ring, buildings);
+  const isSmallPlot = spanM < 45;
   map.fitBounds(
     [
       [minX, minY],
       [maxX, maxY],
     ],
     {
-      padding: { top: 92, bottom: 115, left: 76, right: 76 },
-      pitch: 56,
-      bearing: -22,
-      maxZoom: 17.8,
+      padding: isSmallPlot
+        ? { top: 96, bottom: 122, left: 88, right: 88 }
+        : { top: 88, bottom: 112, left: 74, right: 74 },
+      pitch: isSmallPlot ? 52 : 48,
+      bearing,
+      maxZoom: isSmallPlot ? 18.2 : 17.6,
       duration,
     }
   );
@@ -320,12 +450,15 @@ export function MapView() {
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: OPENFREEMAP_STYLE,
+      style: LOCAL_BASE_STYLE,
       center: wantsIntro ? [62, 16] : startCenter,
       zoom: wantsIntro ? 0.9 : 17.5,
-      pitch: wantsIntro ? 8 : 58,
+      pitch: wantsIntro ? 8 : 52,
       bearing: wantsIntro ? -8 : -22,
       maxPitch: 75,
+    });
+    map.on('error', () => {
+      // Optional remote vector/imagery tile failures must never surface uncaught errors; local assets remain active.
     });
 
     map.once('style.load', () => {
@@ -366,31 +499,71 @@ export function MapView() {
       setIsSpaceSky(startSpaceMode);
       applyBasemapTheme(map, useAppStore.getState().theme, startSpaceMode);
 
-      // NASA GIBS Blue Marble free global raster for space zoom (cross-fades out by z=11.5)
-      map.addSource('nasa-gibs-bluemarble', {
-        type: 'raster',
-        tiles: [
-          'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
-        ],
-        tileSize: 256,
-        maxzoom: 8,
-        attribution: 'NASA Earth Observatory / GIBS',
-      });
-      const firstOverlayLabelId = map
-        .getStyle()
-        ?.layers?.find((l) => l.type === 'symbol' || /boundary|admin/i.test(l.id))?.id;
-      map.addLayer(
-        {
-          id: 'nasa-gibs-earth',
-          type: 'raster',
-          source: 'nasa-gibs-bluemarble',
-          paint: {
-            'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.96, 9.5, 0.45, 11.5, 0],
-            'raster-fade-duration': 200,
-          },
-        },
-        firstOverlayLabelId
-      );
+      // Optional online enhancements (OpenFreeMap Liberty vector street tiles + mid-zoom NASA GIBS)
+      // Bundled earth-local + offline geojson roads/landuse/buildings always render first with zero network reliance.
+      void (async () => {
+        try {
+          const styleResp = await fetch(OPENFREEMAP_STYLE, { signal: AbortSignal.timeout(2500) });
+          if (!styleResp.ok || !mapLoadedRef.current || mapRef.current !== map) return;
+          const styleJson = (await styleResp.json()) as maplibregl.StyleSpecification;
+          if (!styleJson.sources || !Array.isArray(styleJson.layers)) return;
+          for (const [srcId, srcSpec] of Object.entries(styleJson.sources)) {
+            if (!map.getSource(srcId)) {
+              map.addSource(srcId, srcSpec);
+            }
+          }
+          const insertBefore = map.getLayer('study-zone-fill') ? 'study-zone-fill' : undefined;
+          for (const lyr of styleJson.layers) {
+            if (lyr.type === 'background' || lyr.id.includes('building-3d') || map.getLayer(lyr.id)) {
+              continue;
+            }
+            try {
+              map.addLayer(lyr, insertBefore);
+            } catch {
+              // Skip vendor layers referencing unsupported sprite/glyph entries in minimal stubs
+            }
+          }
+          applyBasemapTheme(map, useAppStore.getState().theme, map.getZoom() < 10.8);
+        } catch {
+          // Offline or blocked external host: keep offline local vector + bundled Earth canvas silently
+        }
+      })();
+
+      void (async () => {
+        try {
+          const probe = await fetch(
+            'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/3/6/4.jpeg',
+            { signal: AbortSignal.timeout(2500) }
+          );
+          if (!probe.ok || !mapLoadedRef.current || mapRef.current !== map || map.getSource('nasa-gibs-bluemarble')) {
+            return;
+          }
+          map.addSource('nasa-gibs-bluemarble', {
+            type: 'raster',
+            tiles: [
+              'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
+            ],
+            tileSize: 256,
+            maxzoom: 8,
+            attribution: 'NASA Earth Observatory / GIBS',
+          });
+          const insertBefore = map.getLayer('study-zone-fill') ? 'study-zone-fill' : undefined;
+          map.addLayer(
+            {
+              id: 'nasa-gibs-earth',
+              type: 'raster',
+              source: 'nasa-gibs-bluemarble',
+              paint: {
+                'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6.2, 0, 7.2, 0.88, 10.5, 0.35, 11.8, 0],
+                'raster-fade-duration': 150,
+              },
+            },
+            insertBefore
+          );
+        } catch {
+          // Offline/blocked GIBS: bundled earth-bluemarble-2k.webp handles space/orbital view cleanly
+        }
+      })();
 
       // Static site context sources
       const emptyFC: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -398,6 +571,8 @@ export function MapView() {
       map.addSource('context-landuse', { type: 'geojson', data: emptyFC });
       map.addSource('context-roads', { type: 'geojson', data: emptyFC });
       map.addSource('context-buildings', { type: 'geojson', data: emptyFC });
+      map.addSource('context-buildings-lowconf', { type: 'geojson', data: emptyFC });
+      map.addSource('context-buildings-occluders', { type: 'geojson', data: emptyFC });
       map.addSource('context-buildings-far', { type: 'geojson', data: emptyFC });
       map.addSource('context-stations', { type: 'geojson', data: emptyFC });
       map.addSource('context-stations-tod', { type: 'geojson', data: emptyFC });
@@ -563,6 +738,30 @@ export function MapView() {
           'fill-extrusion-vertical-gradient': true,
         },
       });
+      map.addLayer({
+        id: 'context-buildings-lowconf-3d',
+        type: 'fill-extrusion',
+        source: 'context-buildings-lowconf',
+        paint: {
+          'fill-extrusion-color': '#ece7dc',
+          'fill-extrusion-height': ['number', ['get', 'height'], 18],
+          'fill-extrusion-base': ['number', ['get', 'minHeight'], 0],
+          'fill-extrusion-opacity': 0.54,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      });
+      map.addLayer({
+        id: 'context-buildings-occluders-3d',
+        type: 'fill-extrusion',
+        source: 'context-buildings-occluders',
+        paint: {
+          'fill-extrusion-color': '#cbd5e1',
+          'fill-extrusion-height': ['number', ['get', 'height'], 9],
+          'fill-extrusion-base': ['number', ['get', 'minHeight'], 0],
+          'fill-extrusion-opacity': 0.18,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      });
 
       // 4. Subtle ground shadow under active concept mass + ghost rule layers
       map.addLayer({
@@ -657,16 +856,16 @@ export function MapView() {
             'Parking',
             '#64748b',
             'Retail / Podium',
-            '#c96a1b',
+            '#f97316',
             'Office',
-            '#0284c7',
+            '#0ea5e9',
             'Hotel',
-            '#7c3aed',
-            '#0f766e',
+            '#8b5cf6',
+            '#14b8a6',
           ],
           'fill-extrusion-height': ['get', 'topHeight'],
           'fill-extrusion-base': ['get', 'facadeBase'],
-          'fill-extrusion-opacity': 0.96,
+          'fill-extrusion-opacity': 0.98,
         },
       });
       map.addLayer({
@@ -674,10 +873,10 @@ export function MapView() {
         type: 'fill-extrusion',
         source: 'envelope-decorations',
         paint: {
-          'fill-extrusion-color': '#1d4ed8',
+          'fill-extrusion-color': '#3b82f6',
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': ['get', 'minHeight'],
-          'fill-extrusion-opacity': 0.9,
+          'fill-extrusion-opacity': 0.72,
         },
       });
 
@@ -797,11 +996,11 @@ export function MapView() {
               selectionPointColor: '#ffffff',
               selectionPointOutlineColor: '#0f62fe',
               selectionPointOutlineWidth: 2,
-              selectionPointWidth: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 7 : 5,
+              selectionPointWidth: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 6 : 4,
               midPointColor: '#0f62fe',
               midPointOutlineColor: '#ffffff',
               midPointOutlineWidth: 1.5,
-              midPointWidth: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 5 : 3.5,
+              midPointWidth: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 4.5 : 3,
             },
           }),
         ],
@@ -929,13 +1128,13 @@ export function MapView() {
           flyRing.reduce((s, p) => s + p[0], 0) / flyRing.length,
           flyRing.reduce((s, p) => s + p[1], 0) / flyRing.length,
         ];
-        // Slow orbital glide over Asia in deep space before descending to Phra Khanong
+        // Brief orbital glide in deep space before descending cleanly to Phra Khanong (<= 2.65 s total)
         map.easeTo({
           center: [82, 15],
           zoom: 1.05,
           pitch: 10,
           bearing: -10,
-          duration: 1550,
+          duration: 620,
           essential: false,
         });
         introTimerRef.current = window.setTimeout(() => {
@@ -944,10 +1143,10 @@ export function MapView() {
           map.flyTo({
             center: targetCenter,
             zoom: 17.35,
-            pitch: 56,
+            pitch: 52,
             bearing: -22,
-            duration: 3200,
-            curve: 1.5,
+            duration: 1900,
+            curve: 1.45,
             essential: false,
           });
           map.once('moveend', () => {
@@ -956,10 +1155,10 @@ export function MapView() {
             useAppStore.getState().setIntroPlaying(false);
             const latestRing = useAppStore.getState().plotRingLngLat;
             if (latestRing.length >= 3) {
-              frameRingOnMap(map, latestRing, 320);
+              frameRingOnMap(map, latestRing, 280, nearBuildingsRef.current);
             }
           });
-        }, 1650);
+        }, 680);
       }
     });
 
@@ -1038,24 +1237,75 @@ export function MapView() {
     (map.getSource('study-zone') as maplibregl.GeoJSONSource | undefined)?.setData(activeZones);
   }, [siteData, packId, mapLoaded]);
 
-  // Push context buildings excluding footprints overlapping the active plot (debounced during vertex drag)
+  // Partition near context buildings into regular, low-confidence oversized, and <=60m camera-ray occluders
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded || !siteData) return;
+
+    const pushPartitioned = (near: FeatureCollection<Polygon>) => {
+      const bearing = map.getBearing();
+      const { occluderIndices } =
+        map.getZoom() >= 13.5 && plotRingLngLat.length >= 3
+          ? computeCameraSightlineOccluders(near, plotRingLngLat, bearing, 60)
+          : { occluderIndices: new Set<number>() };
+
+      const regular: Feature<Polygon>[] = [];
+      const lowConf: Feature<Polygon>[] = [];
+      const occluders: Feature<Polygon>[] = [];
+
+      for (let i = 0; i < near.features.length; i++) {
+        const f = near.features[i];
+        if (occluderIndices.has(i)) {
+          occluders.push(f);
+        } else if (f.properties?.['lowConfidenceOversized'] === true) {
+          lowConf.push(f);
+        } else {
+          regular.push(f);
+        }
+      }
+
+      (map.getSource('context-buildings') as maplibregl.GeoJSONSource | undefined)?.setData({
+        type: 'FeatureCollection',
+        features: regular,
+      });
+      (map.getSource('context-buildings-lowconf') as maplibregl.GeoJSONSource | undefined)?.setData({
+        type: 'FeatureCollection',
+        features: lowConf,
+      });
+      (map.getSource('context-buildings-occluders') as maplibregl.GeoJSONSource | undefined)?.setData({
+        type: 'FeatureCollection',
+        features: occluders,
+      });
+      containerRef.current?.setAttribute('data-occluder-count', String(occluders.length));
+    };
+
     const pushBuildings = () => {
       const { near, far } = prepareContextBuildings(siteData.buildings, plotRingLngLat);
       nearBuildingsRef.current = near;
-      (map.getSource('context-buildings') as maplibregl.GeoJSONSource | undefined)?.setData(near);
+      pushPartitioned(near);
       (map.getSource('context-buildings-far') as maplibregl.GeoJSONSource | undefined)?.setData(far);
       initialBuildingsPushedRef.current = true;
       setNearBuildingsTick((t) => t + 1);
     };
+
+    const onMoveEnd = () => {
+      if (nearBuildingsRef.current.features.length > 0) {
+        pushPartitioned(nearBuildingsRef.current);
+      }
+    };
+    map.on('moveend', onMoveEnd);
+
     if (!initialBuildingsPushedRef.current) {
       pushBuildings();
-      return;
+      return () => {
+        map.off('moveend', onMoveEnd);
+      };
     }
     const timer = window.setTimeout(pushBuildings, 120);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      map.off('moveend', onMoveEnd);
+    };
   }, [siteData, plotRingLngLat, mapLoaded]);
 
   // Sync drawMode store -> TerraDraw
@@ -1141,7 +1391,7 @@ export function MapView() {
     }
     if (cameraFrameCounter > 0 && lastFramedCounterRef.current !== cameraFrameCounter) {
       lastFramedCounterRef.current = cameraFrameCounter;
-      frameRingOnMap(map, plotRingLngLat, introPlaying ? 0 : 480);
+      frameRingOnMap(map, plotRingLngLat, introPlaying ? 0 : 480, nearBuildingsRef.current);
     }
   }, [cameraFrameCounter, mapLoaded, plotRingLngLat, introPlaying, setIntroPlaying]);
 
@@ -1200,13 +1450,13 @@ export function MapView() {
         (map.getSource(`ghost-${st}`) as maplibregl.GeoJSONSource | undefined)?.setData(data);
       }
 
+      const hasConcept = Boolean(ghostVisibility.concept && selectedConcept && selectedConcept.slices.length > 0);
       const envDeco =
         ghostVisibility.far_mass && !mutedNoRoad && result.ghostLayers.far_mass.slices.length > 0
-          ? buildEnvelopeDecorations(result.ghostLayers.far_mass.slices)
+          ? buildEnvelopeDecorations(result.ghostLayers.far_mass.slices, { includeCornerPosts: !hasConcept })
           : emptyFC;
       (map.getSource('envelope-decorations') as maplibregl.GeoJSONSource | undefined)?.setData(envDeco);
 
-      const hasConcept = Boolean(ghostVisibility.concept && selectedConcept && selectedConcept.slices.length > 0);
       const archLayers =
         hasConcept
           ? buildConceptArchitecturalLayers(selectedConcept!.slices)
@@ -1219,9 +1469,10 @@ export function MapView() {
       (map.getSource('concept-slices') as maplibregl.GeoJSONSource | undefined)?.setData(conceptData);
       (map.getSource('concept-trim') as maplibregl.GeoJSONSource | undefined)?.setData(trimData);
 
-      map.setPaintProperty('concept-slices-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.3 : 0.96);
+      map.setPaintProperty('concept-slices-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.3 : 0.98);
       map.setPaintProperty('concept-trim-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.25 : 0.98);
-      map.setPaintProperty('ghost-far_mass-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.05 : 0.1);
+      map.setPaintProperty('ghost-far_mass-3d', 'fill-extrusion-opacity', mutedNoRoad ? 0.04 : hasConcept ? 0.065 : 0.11);
+      map.setPaintProperty('envelope-decorations-3d', 'fill-extrusion-opacity', hasConcept ? 0.55 : 0.82);
     }
 
     const edgeLines: FeatureCollection<LineString> = {
@@ -1245,18 +1496,24 @@ export function MapView() {
     // Outward-normal HTML markers rendered above canvas & 3D buildings so never occluded
     clearMarkers();
     const placed = computeOutwardEdgeBadgePositions(result.edges);
-    for (const { edge, lngLat } of placed) {
+    for (const { edge, lngLat, compact } of placed) {
       const btn = document.createElement('button');
       btn.type = 'button';
       const isSelected = edge.index === selectedEdgeIndex;
-      btn.className = `map-edge-pill ${edge.role === 'road' ? 'is-road' : 'is-neighbour'} ${isSelected ? 'is-selected' : ''} ${edge.notAdjacentToMappedRoad ? 'is-warn' : ''}`;
+      btn.className = `map-edge-pill ${edge.role === 'road' ? 'is-road' : 'is-neighbour'} ${isSelected ? 'is-selected' : ''} ${compact ? 'is-compact' : ''} ${edge.notAdjacentToMappedRoad ? 'is-warn' : ''}`;
       btn.dataset.testid = `map-edge-pill-${edge.index}`;
+      const fullLabel =
+        edge.role === 'road'
+          ? `Edge #${edge.index + 1} · ${edge.roadWidthM.toFixed(0)}m ROW (${edge.lengthM.toFixed(1)}m)`
+          : `Edge #${edge.index + 1} · Neighbour (${edge.lengthM.toFixed(1)}m)`;
       btn.setAttribute(
         'aria-label',
         edge.role === 'road'
           ? `Edge ${edge.index + 1}, road width ${edge.roadWidthM} metres${edge.osmEstimated !== false ? ' estimated' : ''}`
           : `Edge ${edge.index + 1}, neighbour lot`
       );
+      btn.title = fullLabel;
+      btn.dataset.fullLabel = fullLabel;
       btn.textContent =
         edge.role === 'road'
           ? `${Math.round(edge.roadWidthM)}m${edge.osmEstimated !== false && !edge.confirmedWidth ? '*' : ''}`
@@ -1346,10 +1603,22 @@ export function MapView() {
 
     const bldgVis = ghostVisibility.contextBuildings && dataLayers.buildings.visible ? 'visible' : 'none';
     map.setLayoutProperty('context-buildings-3d', 'visibility', bldgVis);
+    map.setLayoutProperty('context-buildings-lowconf-3d', 'visibility', bldgVis);
+    map.setLayoutProperty('context-buildings-occluders-3d', 'visibility', bldgVis);
     map.setLayoutProperty('context-buildings-far-3d', 'visibility', bldgVis);
     map.setLayoutProperty('context-buildings-ground-ao', 'visibility', bldgVis);
     map.setLayoutProperty('context-buildings-estimated-outline', 'visibility', bldgVis);
     map.setPaintProperty('context-buildings-3d', 'fill-extrusion-opacity', dataLayers.buildings.opacity);
+    map.setPaintProperty(
+      'context-buildings-lowconf-3d',
+      'fill-extrusion-opacity',
+      Math.min(0.56, dataLayers.buildings.opacity * 0.58)
+    );
+    map.setPaintProperty(
+      'context-buildings-occluders-3d',
+      'fill-extrusion-opacity',
+      Math.min(0.2, dataLayers.buildings.opacity * 0.22)
+    );
     map.setPaintProperty(
       'context-buildings-far-3d',
       'fill-extrusion-opacity',
@@ -1406,6 +1675,16 @@ export function MapView() {
 
     map.setPaintProperty('context-buildings-3d', 'fill-extrusion-color', nearColorExpr);
     map.setPaintProperty(
+      'context-buildings-occluders-3d',
+      'fill-extrusion-color',
+      theme === 'dark' ? '#475569' : '#d6d0c4'
+    );
+    map.setPaintProperty(
+      'context-buildings-lowconf-3d',
+      'fill-extrusion-color',
+      theme === 'dark' ? '#2c3749' : '#ece7dc'
+    );
+    map.setPaintProperty(
       'context-buildings-far-3d',
       'fill-extrusion-color',
       theme === 'dark' ? '#242d3b' : '#dedad0'
@@ -1413,7 +1692,7 @@ export function MapView() {
     map.setPaintProperty(
       'envelope-decorations-3d',
       'fill-extrusion-color',
-      theme === 'dark' ? '#60a5fa' : '#1d4ed8'
+      theme === 'dark' ? '#60a5fa' : '#3b82f6'
     );
     map.setPaintProperty(
       'context-stations-label',
@@ -1489,7 +1768,7 @@ export function MapView() {
             if (introActiveRef.current) {
               skipIntro();
             } else if (map && plotRingLngLat.length >= 3) {
-              frameRingOnMap(map, plotRingLngLat, 450);
+              frameRingOnMap(map, plotRingLngLat, 450, nearBuildingsRef.current);
             }
           }}
         >

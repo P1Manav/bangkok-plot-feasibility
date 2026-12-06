@@ -4,12 +4,12 @@
 
 Executed via [tests/fuzz.test.ts](../tests/fuzz.test.ts) (`seed = 20261205`, `3–11` vertices, radius `8–78 m`, road widths `{6, 8, 12, 18, 30}`, alternating `plan2013` / `plan4thDraft` with randomized bonuses and independent verifier checks that import zero engine geometry helpers):
 
-| Metric | Phase 0 Baseline | Phase 1 (Correctness) | Round 1 CI Gate | Round 2 (`+Design D`) CI Gate |
+| Metric | Phase 0 Baseline | Phase 1 (Correctness) | Round 2 (`+Design D`) CI Gate | Final Delivery CI Gate |
 | :--- | :--- | :--- | :--- | :--- |
 | Plots with zero passing concepts | `10 / 320` (`3.1%`) | `5 / 320` (`1.6%`) | `5 / 320` (`1.6%`) | `5 / 320` (`1.6%`) |
-| Compute time `p50` | `79.35 ms` | `82.64 ms` | `11.29 ms` | **`11.09 ms`** (`7.2x` faster) |
-| Compute time `p95` | `265.42 ms` | `232.36 ms` | `40.10 ms` | **`38.26 ms`** (`< 50 ms` local / `< 100 ms` CI) |
-| Compute time `max` (telemetry only) | `550.21 ms` | `332.23 ms` | `58.66 ms` | **`71.59 ms`** (not asserted in CI) |
+| Compute time `p50` | `79.35 ms` | `82.64 ms` | `11.09 ms` | **`5.83 ms`** |
+| Compute time `p95` | `265.42 ms` | `232.36 ms` | `38.26 ms` | **`19.69 ms`** (`< 50 ms` local / `< 100 ms` CI) |
+| Compute time `max` (telemetry only) | `550.21 ms` | `332.23 ms` | `71.59 ms` | **`36.40 ms`** (not asserted in CI) |
 | Engine exceptions | `0` | `0` | `0` | **`0`** |
 | Non-finite (`NaN`/`Infinity`) outputs | `0` | `0` | `0` | **`0`** |
 | Envelope slices outside plot | `0` | `0` | `0` | **`0`** |
@@ -47,6 +47,15 @@ Recorded in [public/data/road-calibration.json](../public/data/road-calibration.
 | By Class: `primary` | `18` | `13.00` | `loocv_linear` | `0.00` / `0.00` | `±1.5 m` (`100.0%` covered; Sukhumvit BMA segments `30 m`) |
 | By Class: `primary_link` | `2` | `5.45` | `class_default` (`n < 3` fallback) | `5.45` / `7.00` | `±7.0 m` (`100.0%` covered) |
 
+### Oversized Footprint Audit (`> 3,000 m²` Threshold)
+
+Audited all `24` building polygons exceeding `3,000 m²` in `public/data/site.geojson`:
+
+| Audit Check | Before Fix | After Fix (`enrich:site`) |
+| :--- | :--- | :--- |
+| Footprints `> 3,000 m²` in `site.geojson` | `24` | `24` (audited in `data-quality-meta.json`) |
+| Unnamed `> 10,000 m²` footprints `> 24 m` | `1` (`way/1553932650`: `27,108 m²`, `57.5 m`, 1 Overture poly `height=null`) | **`0`** uncapped (`way/1553932650` capped at `21.0 m` / `7F`, `lowConfidenceOversized: true`, `rawHeightM: 57.5`) |
+
 ---
 
 ## 3. Build, Quote Check, Path Guard, OCR & Browser Verification
@@ -54,6 +63,5 @@ Recorded in [public/data/road-calibration.json](../public/data/road-calibration.
 - **Path Hygiene (`npm run check:paths`):** Scans all tracked `.ts`, `.tsx`, `.js`, `.jsx`, `.cjs`, `.mjs`, `.json`, `.yml`, `.yaml`, `.md`, `.mmd`, `.html`, `.css`, `.txt`, and dotfiles (excluding `node_modules/`, `dist/`, `test-results/`, and `data-sources/*.txt`) for drive letters, file URIs, `/Users/<name>/`, or `/home/<name>/` — `0` hits.
 - **Quote, Clause & Claim-Support Check (`npm run verify:quotes`):** **`141` verified rules checked, `0` failures: `141` strict matches, `0` lenient matches** (`plan2013`: `45`, `plan4thDraft`: `48`, `plan4thDraftWest`: `48`; UI active Condo+pack view renders `40` / `43` alongside full-pack and total counts) with heuristic ASA decode (audited `17,916` substitutions) + clause-owner checks + Thai/Arabic numeric checks + mandatory `supportType="explicit"` and `keywordsInExcerpt` checks on non-numeric `verified` rules.
 - **Offline Thai OCR Cross-Check (`npm run ocr:crosscheck`):** Rendered `30` distinct ASA PDF pages via `pymupdf` and cross-checked with Tesseract (`tha`) -> **`29 / 30` matched** (`>= 72%` 4-gram recall, `96.0%` mean similarity).
-- **Bundle Splitting:** Lazy-loaded `WorkbenchShell` (`58.02 kB`), `MapView` (`113.41 kB`), `Three.js` custom layer (`568.19 kB` / `144.44 kB` gzip async chunk), `MapLibre GL JS 5.24.1` (`1,054.29 kB` / `285.15 kB` gzip), and secondary panels keep landing entry `dist/assets/index-*.js` at **`58.20 kB`** (`18.60 kB` gzip).
-- **Lighthouse (`13.7.0`, local Vite preview, SwiftShader WebGL):** Landing `/` (`Perf 100, A11y 100, Best Practices 96`); Tool `/#app` (`Perf 41, A11y 93, Best Practices 96` vs Round 1 baseline `45 / 96 / 96` under MapLibre globe + Liberty + Three.js layers).
-- **Unit, Drills, Fuzz & E2E Tests (`npm test` + `npm run test:e2e`):** `45 / 45` Vitest tests (`engine.test.ts`: `41`, `drills.test.ts`: `3`, `fuzz.test.ts`: `320` plots across `4` concepts including `Max-Yield`) + **`8 / 8`** Playwright Chromium WebGL tests passed (including P1 Preset Matrix, P2 8-step Undo/Redo Matrix, P3–P4 Globe/Liberty/Three.js Layers, P5–P7 Compact Mobile Toolbar & `Max-Yield` Utilization).
+- **Bundle Splitting & Assets:** Bundled public-domain NASA Blue Marble WebP (`public/data/earth-bluemarble-2k.webp`, `275,668 bytes` / `< 400 kB`); lazy-loaded `WorkbenchShell`, `MapView`, `Three.js` custom layer, `MapLibre GL JS 5.24.1`, and secondary panels keep landing entry `dist/assets/index-*.js` compact (`60.96 kB` / `19.44 kB` gzip) with Vite-injected `__BUILD_SHA__` and `__BUILD_DATE__` footers.
+- **Unit, Drills, Fuzz & Deterministic E2E (`npm test` + `CI=true npm run test:e2e`):** `46 / 46` Vitest tests (`engine.test.ts`: `42`, `drills.test.ts`: `3`, `fuzz.test.ts`: `320` plots across `4` concepts) + **`10 / 10`** Playwright Chromium WebGL tests passed in headless SwiftShader (including network-stubbed CI determinism, dedicated stubbed globe intro + `sessionStorage` Skip test, offline `route.abort()` regression with `0` JS errors, light/dark visual QA at `1366x768` & `390x844` leaving `>= 55%` mobile map space).

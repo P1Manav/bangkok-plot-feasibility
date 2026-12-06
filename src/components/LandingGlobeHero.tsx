@@ -22,25 +22,28 @@ export default function LandingGlobeHero({ theme }: Props) {
       style: {
         version: 8,
         sources: {
-          nasa: {
-            type: 'raster',
-            tiles: [
-              'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
+          'earth-local': {
+            type: 'image',
+            url: '/data/earth-bluemarble-2k.webp',
+            coordinates: [
+              [-180, 85.051129],
+              [180, 85.051129],
+              [180, -85.051129],
+              [-180, -85.051129],
             ],
-            tileSize: 256,
-            maxzoom: 8,
           },
         },
         layers: [
           {
             id: 'space-bg',
             type: 'background',
-            paint: { 'background-color': '#061d3a' },
+            paint: { 'background-color': '#02040a' },
           },
           {
             id: 'nasa-earth',
             type: 'raster',
-            source: 'nasa',
+            source: 'earth-local',
+            paint: { 'raster-fade-duration': 0 },
           },
         ],
       },
