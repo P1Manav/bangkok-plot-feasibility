@@ -1,3 +1,4 @@
+import { circle as turfCircle } from '@turf/turf';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -15,8 +16,8 @@ import {
   prepareContextBuildings,
 } from '../utils/massDecorations';
 
-const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
-const CUSTOM_LAYER_PREFIXES = ['study-zone', 'context-', 'ghost-', 'concept-', 'envelope-', 'plot-', 'td-'];
+const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const CUSTOM_LAYER_PREFIXES = ['nasa-', 'study-zone', 'context-', 'ghost-', 'concept-', 'envelope-', 'plot-', 'td-'];
 
 function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark'): void {
   const style = map.getStyle();
@@ -33,28 +34,30 @@ function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark'): void {
     const lid = layer.id.toLowerCase();
     try {
       if (layer.type === 'background') {
-        map.setPaintProperty(layer.id, 'background-color', theme === 'dark' ? '#12161d' : '#f2efe9');
+        map.setPaintProperty(layer.id, 'background-color', theme === 'dark' ? '#111620' : '#f4f0e8');
       } else if (layer.type === 'fill') {
         if (/water/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#0e1d30' : '#cfe2f3');
+          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#123152' : '#9ed2f7');
         } else if (/park|green|wood|grass|landcover|cemetery|pitch/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#16241d' : '#e4ede2');
+          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#173828' : '#c9e8b2');
+        } else if (/hospital|school/.test(lid)) {
+          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#242234' : '#f3e8d8');
         } else if (/landuse|residential|commercial|industrial|aerodrome/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#171c25' : '#eae6de');
+          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#18202d' : '#ede8df');
         }
       } else if (layer.type === 'line') {
         if (/water/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#132742' : '#bdd6ee');
+          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#19416b' : '#85c3f2');
         } else if (/highway|motorway|trunk|primary/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#364152' : '#f5d08a');
+          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#d97706' : '#f5b841');
         } else if (/road|street|secondary|tertiary|minor|service|path|track|rail|transit/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#252c38' : '#e3dfd6');
+          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#334155' : '#e0dcd2');
         } else if (/boundary|admin/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#334155' : '#cbd5e1');
+          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#475569' : '#94a3b8');
         }
       } else if (layer.type === 'symbol') {
-        map.setPaintProperty(layer.id, 'text-color', theme === 'dark' ? '#94a3b8' : '#475569');
-        map.setPaintProperty(layer.id, 'text-halo-color', theme === 'dark' ? '#0f141c' : '#ffffff');
+        map.setPaintProperty(layer.id, 'text-color', theme === 'dark' ? '#e2e8f0' : '#334155');
+        map.setPaintProperty(layer.id, 'text-halo-color', theme === 'dark' ? '#0b1018' : '#ffffff');
       }
     } catch {
       // Some vector layers use data expressions not scalar paint overrides; ignore safely
@@ -300,6 +303,7 @@ export function MapView() {
       map.addSource('context-buildings', { type: 'geojson', data: emptyFC });
       map.addSource('context-buildings-far', { type: 'geojson', data: emptyFC });
       map.addSource('context-stations', { type: 'geojson', data: emptyFC });
+      map.addSource('context-stations-tod', { type: 'geojson', data: emptyFC });
 
       // Ghost & concept sources
       const stages: GhostStage[] = ['plot', 'setbacks', 'height_plane', 'caps', 'far_mass'];
@@ -312,14 +316,55 @@ export function MapView() {
       map.addSource('concept-trim', { type: 'geojson', data: emptyFC });
       map.addSource('plot-edges', { type: 'geojson', data: emptyFC });
 
-      // 1. Zone boundary overlay
+      // 1. Landuse tint, 500 m BTS TOD catchment & Study zone overlay
+      map.addLayer({
+        id: 'context-landuse-fill',
+        type: 'fill',
+        source: 'context-landuse',
+        paint: {
+          'fill-color': [
+            'match',
+            ['coalesce', ['get', 'landuse'], ['get', 'leisure'], 'other'],
+            ['grass', 'recreation_ground', 'orchard', 'park', 'meadow'],
+            '#22c55e',
+            ['commercial', 'retail'],
+            '#f97316',
+            ['residential'],
+            '#60a5fa',
+            ['industrial', 'construction'],
+            '#94a3b8',
+            '#cbd5e1',
+          ],
+          'fill-opacity': 0.22,
+        },
+      });
+      map.addLayer({
+        id: 'context-stations-tod-fill',
+        type: 'fill',
+        source: 'context-stations-tod',
+        paint: {
+          'fill-color': '#059669',
+          'fill-opacity': 0.06,
+        },
+      });
+      map.addLayer({
+        id: 'context-stations-tod-line',
+        type: 'line',
+        source: 'context-stations-tod',
+        paint: {
+          'line-color': '#059669',
+          'line-width': 1.5,
+          'line-dasharray': [4, 3],
+          'line-opacity': 0.65,
+        },
+      });
       map.addLayer({
         id: 'study-zone-fill',
         type: 'fill',
         source: 'study-zone',
         paint: {
-          'fill-color': '#eb7b2d',
-          'fill-opacity': 0.05,
+          'fill-color': '#ea580c',
+          'fill-opacity': 0.07,
         },
       });
       map.addLayer({
@@ -327,30 +372,51 @@ export function MapView() {
         type: 'line',
         source: 'study-zone',
         paint: {
-          'line-color': '#eb7b2d',
+          'line-color': '#ea580c',
           'line-width': 2.5,
-          'line-dasharray': [4, 3],
-          'line-opacity': 0.85,
+          'line-dasharray': [5, 3],
+          'line-opacity': 0.9,
         },
       });
 
-      // 2. Context roads
+      // 2. Context roads coloured by ROW width class (verified solid vs estimated dashed)
       map.addLayer({
         id: 'context-roads-line',
         type: 'line',
         source: 'context-roads',
+        filter: ['==', ['get', 'widthVerified'], true],
         paint: {
           'line-color': [
-            'match',
-            ['get', 'highway'],
-            ['trunk', 'primary'],
-            '#f59e0b',
-            ['secondary', 'tertiary'],
-            '#94a3b8',
-            '#cbd5e1',
+            'step',
+            ['coalesce', ['get', 'width'], 6],
+            '#64748b',
+            12,
+            '#0284c7',
+            30,
+            '#ea580c',
           ],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 4],
-          'line-opacity': 0.45,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.5, 17, 5],
+          'line-opacity': 0.78,
+        },
+      });
+      map.addLayer({
+        id: 'context-roads-estimated',
+        type: 'line',
+        source: 'context-roads',
+        filter: ['!=', ['get', 'widthVerified'], true],
+        paint: {
+          'line-color': [
+            'step',
+            ['coalesce', ['get', 'width'], 6],
+            '#64748b',
+            12,
+            '#0284c7',
+            30,
+            '#ea580c',
+          ],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.2, 17, 3.6],
+          'line-dasharray': [3, 2.5],
+          'line-opacity': 0.62,
         },
       });
 
@@ -699,6 +765,14 @@ export function MapView() {
         draw.selectFeature(finishedId);
       });
 
+      const updateMarkersByZoom = () => {
+        const show = map.getZoom() >= 13.5 && !introActiveRef.current;
+        for (const m of edgeMarkersRef.current) {
+          m.getElement().style.display = show ? '' : 'none';
+        }
+      };
+      map.on('zoom', updateMarkersByZoom);
+
       setMapLoaded(true);
 
       if (introActiveRef.current) {
@@ -781,6 +855,17 @@ export function MapView() {
     (map.getSource('context-roads') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.roads);
     (map.getSource('context-landuse') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.landuse);
     (map.getSource('context-stations') as maplibregl.GeoJSONSource | undefined)?.setData(siteData.stations);
+    const todRings: FeatureCollection<Polygon> = {
+      type: 'FeatureCollection',
+      features: siteData.stations.features.map((st) =>
+        turfCircle(st.geometry.coordinates as [number, number], 0.5, {
+          steps: 48,
+          units: 'kilometers',
+          properties: { name: st.properties?.['name'] ?? 'BTS' },
+        })
+      ),
+    };
+    (map.getSource('context-stations-tod') as maplibregl.GeoJSONSource | undefined)?.setData(todRings);
 
     const activeZones: FeatureCollection<Polygon> = {
       type: 'FeatureCollection',
@@ -985,12 +1070,14 @@ export function MapView() {
         ev.stopPropagation();
         selectEdgeRef.current(edge.index);
       });
+      const show = map.getZoom() >= 13.5 && !introActiveRef.current;
+      btn.style.display = show ? '' : 'none';
       const marker = new maplibregl.Marker({ element: btn, anchor: 'center' })
         .setLngLat(lngLat)
         .addTo(map);
       edgeMarkersRef.current.push(marker);
     }
-  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility, mapLoaded, plotRingLngLat]);
+  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility, mapLoaded, plotRingLngLat, introPlaying]);
 
   // Toggle context buildings visibility, tonal palette, basemap theme & map-anchored sun light
   useEffect(() => {
@@ -1003,42 +1090,47 @@ export function MapView() {
     map.setLayoutProperty('context-buildings-3d', 'visibility', bldgVis);
     map.setLayoutProperty('context-buildings-far-3d', 'visibility', bldgVis);
 
-    // Height-ramped + per-ID variant tonal palette (opaque stone/limestone in light, slate/charcoal in dark)
+    // Height-ramped + per-ID variant tonal palette (warm limestone in light, legible cool slate in dark)
     const nearColorExpr =
       theme === 'dark'
         ? [
             'match',
             ['get', 'variant'],
             0,
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#272f3b', 24, '#333e4f', 60, '#445269'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#364357', 24, '#44536b', 60, '#5a6d8c'],
             1,
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#2b3340', 24, '#384457', 60, '#4a5a73'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#3c4a60', 24, '#4b5b75', 60, '#627696'],
             2,
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#252c38', 24, '#2f3a4a', 60, '#3f4c61'],
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#2e3644', 24, '#3c485c', 60, '#4f5e78'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#313d4f', 24, '#3e4c62', 60, '#536582'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#404e66', 24, '#50617d', 60, '#687d9e'],
           ]
         : [
             'match',
             ['get', 'variant'],
             0,
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#ded9ce', 24, '#cbc4b6', 60, '#b5ad9d'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#e3ded3', 24, '#d1cabd', 60, '#bbb2a1'],
             1,
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#d6d2c7', 24, '#c2bcb0', 60, '#aca596'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#dad5ca', 24, '#c7c0b3', 60, '#b0a796'],
             2,
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#e3dfd6', 24, '#d1cbc0', 60, '#bbb4a6'],
-            ['interpolate', ['linear'], ['get', 'height'], 6, '#d9d5cb', 24, '#c7c1b5', 60, '#b0a99a'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#e8e4da', 24, '#d6d0c4', 60, '#bfb7a6'],
+            ['interpolate', ['linear'], ['get', 'height'], 6, '#ded9ce', 24, '#ccc5b7', 60, '#b5ac9b'],
           ];
 
     map.setPaintProperty('context-buildings-3d', 'fill-extrusion-color', nearColorExpr);
     map.setPaintProperty(
       'context-buildings-far-3d',
       'fill-extrusion-color',
-      theme === 'dark' ? '#1f2530' : '#dcd8cf'
+      theme === 'dark' ? '#242d3b' : '#dedad0'
     );
     map.setPaintProperty(
       'envelope-decorations-3d',
       'fill-extrusion-color',
       theme === 'dark' ? '#60a5fa' : '#1d4ed8'
+    );
+    map.setPaintProperty(
+      'context-landuse-fill',
+      'fill-opacity',
+      theme === 'dark' ? 0.28 : 0.22
     );
     map.setPaintProperty(
       'context-stations-label',
@@ -1048,21 +1140,19 @@ export function MapView() {
     map.setPaintProperty(
       'context-stations-label',
       'text-halo-color',
-      theme === 'dark' ? '#0f172a' : '#ffffff'
+      theme === 'dark' ? '#0b1018' : '#ffffff'
     );
-    map.setPaintProperty(
-      'context-roads-line',
-      'line-color',
-      [
-        'match',
-        ['get', 'highway'],
-        ['trunk', 'primary'],
-        theme === 'dark' ? '#d97706' : '#f59e0b',
-        ['secondary', 'tertiary'],
-        theme === 'dark' ? '#475569' : '#94a3b8',
-        theme === 'dark' ? '#334155' : '#cbd5e1',
-      ]
-    );
+    const roadColorExpr = [
+      'step',
+      ['coalesce', ['get', 'width'], 6],
+      theme === 'dark' ? '#94a3b8' : '#64748b',
+      12,
+      theme === 'dark' ? '#38bdf8' : '#0284c7',
+      30,
+      theme === 'dark' ? '#f59e0b' : '#ea580c',
+    ];
+    map.setPaintProperty('context-roads-line', 'line-color', roadColorExpr);
+    map.setPaintProperty('context-roads-estimated', 'line-color', roadColorExpr);
     map.setLight({
       anchor: 'map',
       position: [1.5, sunAzimuthDeg, 48],
