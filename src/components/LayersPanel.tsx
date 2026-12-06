@@ -66,8 +66,8 @@ export default function LayersPanel({ onClose }: Props) {
     >
       <div className="layers-panel-head">
         <div>
-          <strong style={{ fontSize: 12.5 }}>Map Layers &amp; 3D Quality</strong>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <strong style={{ fontSize: 13, fontWeight: 500 }}>Map Layers &amp; 3D Quality</strong>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Persisted for this browser session (excluded from undo)
           </div>
         </div>
@@ -85,7 +85,7 @@ export default function LayersPanel({ onClose }: Props) {
       {/* Rendering Quality & Shadows */}
       <div className="layers-quality-box">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 11.5, fontWeight: 600 }}>3D Rendering</span>
+          <span style={{ fontSize: 12, fontWeight: 500 }}>3D Rendering</span>
           <span
             className={`badge ${resolvedLowPower ? 'warn' : 'pass'}`}
             data-testid="performance-status-badge"
@@ -158,12 +158,12 @@ export default function LayersPanel({ onClose }: Props) {
                   aria-hidden="true"
                 />
                 <span style={{ fontWeight: 500, fontSize: 12, flex: 1 }}>{row.label}</span>
-                <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                   {Math.round(cfg.opacity * 100)}%
                 </span>
               </label>
               <div className="layer-row-sub">
-                <span style={{ fontSize: 10.5, color: 'var(--text-muted)', flex: 1 }}>{row.legend}</span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1 }}>{row.legend}</span>
                 <input
                   type="range"
                   min={0.1}

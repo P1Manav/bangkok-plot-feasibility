@@ -29,8 +29,8 @@ export default function RulesAppliedDrawer({ appliedRules }: Props) {
               {formatStatusLabel(ar.status, ar.matchTier)}
             </span>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{ar.effectSummary}</div>
-          <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ar.effectSummary}</div>
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {ar.document} · {ar.clause}
           </div>
         </div>

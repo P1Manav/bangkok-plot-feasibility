@@ -52,10 +52,10 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
       </div>
 
       <div>
-        <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
           Building heights ({totalBuildings.toLocaleString()} footprints)
         </div>
-        <div className="mono" style={{ fontSize: 11, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div className="mono" style={{ fontSize: 12, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {hEntries.map(([src, cnt]) => (
             <div key={src} style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>{src}</span>
@@ -72,11 +72,11 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
           style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}
           data-testid="oversized-footprints-audit"
         >
-          <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
             Oversized footprints (&gt;3,000 m²): {meta.oversizedAudit.beforeTotalOver3000Sqm} audited · {meta.oversizedAudit.cappedLowConfidenceCount} low-confidence capped
           </div>
           {meta.oversizedAudit.flaggedBuildings.map((b) => (
-            <div key={b.id} className="mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+            <div key={b.id} className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
               {b.id}: {b.note}
             </div>
           ))}
@@ -91,11 +91,11 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
           }}
           data-testid="osm-google-disagreements"
         >
-          <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
             OSM vs Google 2.5D &gt;30% disagreements: {meta.osmVsGoogleDisagreementsOver30PctCount} (OSM kept)
           </div>
           {meta.osmVsGoogleDisagreements.length > 0 && (
-            <div className="mono" style={{ fontSize: 11, marginTop: 4, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div className="mono" style={{ fontSize: 12, marginTop: 4, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
               {meta.osmVsGoogleDisagreements.slice(0, 4).map((d) => (
                 <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -112,10 +112,10 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
       )}
 
       <div>
-        <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
           Road widths ({totalRoads.toLocaleString()} segments · unsurveyed badged estimated)
         </div>
-        <div className="mono" style={{ fontSize: 11, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div className="mono" style={{ fontSize: 12, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {wEntries.map(([src, cnt]) => (
             <div key={src} style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>{src}</span>
@@ -132,16 +132,16 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
           style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}
           data-testid="road-calibration-section"
         >
-          <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
             Road estimator calibration ({meta.roadCalibration.groundTruthSegmentsCount} BMA ground-truth segs)
           </div>
-          <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
             LOOCV MAE: {meta.roadCalibration.overall.maeM} m · p90: {meta.roadCalibration.overall.p90ErrorM} m
             {meta.roadCalibration.overall.coveragePct !== undefined
               ? ` · Coverage: ${meta.roadCalibration.overall.coveragePct}%`
               : ''}
           </div>
-          <div className="mono" style={{ fontSize: 11, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div className="mono" style={{ fontSize: 12, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
             {Object.entries(meta.roadCalibration.byHighwayClass).map(([cls, st]) => (
               <div key={cls} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span>

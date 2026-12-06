@@ -12,7 +12,7 @@ export default function RulesPackTab({ appliedRules, allRulesEntries }: Props) {
       <div
         data-testid="status-legend"
         className="section-card"
-        style={{ fontSize: 11, gap: 4 }}
+        style={{ fontSize: 12, gap: 4 }}
       >
         <div>
           <span className="badge verified">verified</span> Primary Thai clause quote + numeric value confirmed (strict Tier-1)

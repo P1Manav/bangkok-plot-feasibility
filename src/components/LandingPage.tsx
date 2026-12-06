@@ -125,10 +125,10 @@ export default function LandingPage() {
         <section className="landing-hero">
           <div className="landing-hero-copy">
             <div className="landing-eyebrow mono">
-              BANGKOK ZONING FEASIBILITY · PHRA KHANONG (SUKHUMVIT SOI 81–101/1)
+              Bangkok zoning feasibility · Phra Khanong (Sukhumvit Soi 81–101/1)
             </div>
             <h1 className="landing-h1">
-              Test Bangkok zoning massing &amp; GFA budgets in 3D before drafting.
+              Test Bangkok zoning massing &amp; GFA budgets in 3D before drafting
             </h1>
             <p className="landing-lead">
               Draw any parcel along Phra Khanong (Sukhumvit Soi 81–101/1), verify road ROW frontages against BMA records, and inspect exact 3D setbacks, 2x road height planes, and concept floorplates in seconds.
@@ -142,7 +142,7 @@ export default function LandingPage() {
               >
                 {canResume ? 'Start Fresh Preset' : 'Try the 3D Tool'}
               </button>
-              {canResume && (
+              {canResume ? (
                 <button
                   type="button"
                   className="btn landing-cta-sec"
@@ -151,17 +151,18 @@ export default function LandingPage() {
                 >
                   Resume your plot
                 </button>
+              ) : (
+                <a
+                  href="#app"
+                  className="landing-quick-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openAppView({ presetId: 'soi-6m' });
+                  }}
+                >
+                  Try 6 m Soi cap demo
+                </a>
               )}
-              <a
-                href="#app"
-                className="landing-quick-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  openAppView({ presetId: 'soi-6m' });
-                }}
-              >
-                Try 6 m Soi cap demo
-              </a>
             </div>
           </div>
 
@@ -173,22 +174,8 @@ export default function LandingPage() {
               if (!mountGlobe && canMountIdleGlobe()) setMountGlobe(true);
             }}
           >
-            <div className="landing-preview-stage">
+            <div className={`landing-preview-stage ${mountGlobe ? 'has-globe' : ''}`}>
               <svg viewBox="0 0 360 250" className="landing-iso-svg" role="img" aria-label="Isometric diagram showing parcel setbacks, 2x height plane, and podium plus tower massing">
-              <defs>
-                <linearGradient id="landRoof" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.92" />
-                  <stop offset="100%" stopColor="var(--accent-ink)" stopOpacity="0.96" />
-                </linearGradient>
-                <linearGradient id="landLeft" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#d97736" stopOpacity="0.88" />
-                  <stop offset="100%" stopColor="#9c420b" stopOpacity="0.92" />
-                </linearGradient>
-                <linearGradient id="landRight" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f3a46c" stopOpacity="0.82" />
-                  <stop offset="100%" stopColor="#c45c1c" stopOpacity="0.88" />
-                </linearGradient>
-              </defs>
               {/* Road reserve strip */}
               <polygon points="24,185 170,235 205,220 59,170" fill="var(--surface-muted)" stroke="var(--border-strong)" strokeWidth="1" />
               <text x="86" y="205" fill="var(--text-muted)" fontSize="9.5" fontFamily="IBM Plex Mono, monospace">31m BMA ROW</text>
@@ -196,23 +183,22 @@ export default function LandingPage() {
               {/* Plot boundary */}
               <polygon points="64,166 196,212 314,160 182,114" fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth="1.6" strokeDasharray="4 3" />
 
-              {/* Podium slab */}
-              <g className="iso-float">
-                <polygon points="94,154 188,186 188,162 94,130" fill="url(#landLeft)" stroke="rgba(255,255,255,0.28)" strokeWidth="0.8" />
-                <polygon points="188,186 276,147 276,123 188,162" fill="url(#landRight)" stroke="rgba(255,255,255,0.28)" strokeWidth="0.8" />
-                <polygon points="94,130 188,162 276,123 182,91" fill="url(#landRoof)" stroke="rgba(255,255,255,0.35)" strokeWidth="0.8" />
+              {/* Podium + upper tower mass (flat sunlit architectural elevations) */}
+              <g>
+                <polygon points="94,154 188,186 188,162 94,130" fill="#a2430b" stroke="var(--surface)" strokeWidth="0.9" strokeOpacity="0.45" />
+                <polygon points="188,186 276,147 276,123 188,162" fill="#d97736" stroke="var(--surface)" strokeWidth="0.9" strokeOpacity="0.45" />
+                <polygon points="94,130 188,162 276,123 182,91" fill="var(--accent)" stroke="var(--surface)" strokeWidth="0.9" strokeOpacity="0.55" />
 
-                {/* Upper tower mass */}
-                <polygon points="122,126 190,149 190,62 122,39" fill="url(#landLeft)" stroke="rgba(255,255,255,0.35)" strokeWidth="0.8" />
-                <polygon points="190,149 252,121 252,34 190,62" fill="url(#landRight)" stroke="rgba(255,255,255,0.35)" strokeWidth="0.8" />
-                <polygon points="122,39 190,62 252,34 184,11" fill="url(#landRoof)" stroke="rgba(255,255,255,0.45)" strokeWidth="0.9" />
+                <polygon points="122,126 190,149 190,62 122,39" fill="#9a3f09" stroke="var(--surface)" strokeWidth="0.9" strokeOpacity="0.5" />
+                <polygon points="190,149 252,121 252,34 190,62" fill="#dc7d3e" stroke="var(--surface)" strokeWidth="0.9" strokeOpacity="0.5" />
+                <polygon points="122,39 190,62 252,34 184,11" fill="var(--accent)" stroke="var(--surface)" strokeWidth="1" strokeOpacity="0.65" />
               </g>
 
               {/* 2x height plane diagonal guide + non-overlapping callout pill */}
               <line x1="24" y1="185" x2="255" y2="28" stroke="var(--pass)" strokeWidth="1.4" strokeDasharray="3 3" />
               <g transform="translate(8, 12)">
-                <rect x="0" y="0" width="98" height="18" rx="4" fill="var(--bg-elevated)" fillOpacity="0.92" stroke="var(--pass)" strokeWidth="0.9" />
-                <text x="7" y="12.5" fill="var(--pass)" fontSize="9" fontWeight="600" fontFamily="IBM Plex Mono, monospace">2x Height Plane</text>
+                <rect x="0" y="0" width="98" height="18" rx="4" fill="var(--surface)" stroke="var(--pass)" strokeWidth="1" />
+                <text x="7" y="12.5" fill="var(--pass)" fontSize="9" fontWeight="500" fontFamily="IBM Plex Mono, monospace">2x Height Plane</text>
               </g>
               <line x1="94" y1="30" x2="122" y2="75" stroke="var(--pass)" strokeWidth="1" strokeDasharray="2 2" strokeOpacity="0.7" />
             </svg>
@@ -287,17 +273,17 @@ export default function LandingPage() {
             <div className="landing-card">
               <div className="landing-step-num mono">01</div>
               <h3 className="landing-h3">Draw or select a plot</h3>
-              <p>Sketch a custom polygon directly over Phra Khanong streets and context buildings, or load a preset aligned to real Sukhumvit &amp; soi reserves.</p>
+              <p>Sketch a custom polygon over Phra Khanong streets and context buildings, or load a preset aligned to real Sukhumvit &amp; soi reserves</p>
             </div>
             <div className="landing-card">
               <div className="landing-step-num mono">02</div>
               <h3 className="landing-h3">Confirm road ROW edges</h3>
-              <p>Edges touching mapped streets inherit BMA ROAD_BMA widths (`verified`) or calibrated estimates (`±m` sensitivity sweep before high-rise unlocks).</p>
+              <p>Edges bordering mapped streets inherit BMA ROAD_BMA widths (verified) or calibrated estimates with ±m sensitivity sweeps</p>
             </div>
             <div className="landing-card">
               <div className="landing-step-num mono">03</div>
               <h3 className="landing-h3">Inspect 3D massing &amp; rules</h3>
-              <p>Compare Podium, High-Rise, Courtyard, and Maximum Envelope across Condo, Office, Hotel, or Mixed-Use — or print a traceable A4 brief.</p>
+              <p>Compare Podium, High-Rise, Courtyard, and Maximum Envelope across Condo, Office, Hotel, or Mixed-Use, or print an A4 brief</p>
             </div>
           </div>
         </section>
@@ -324,8 +310,8 @@ export default function LandingPage() {
             <summary className="landing-imago-head" style={{ cursor: 'pointer', listStyle: 'none' }}>
               <div>
                 <h3 className="landing-h3">Global-to-Bangkok context (CC0 IMAGO Pseudo-AuthaGraph) ▾</h3>
-                <p className="landing-meta" style={{ margin: '2px 0 0' }}>
-                  Equal-area unfolded world projection highlighting Phra Khanong&apos;s OpenFreeMap Liberty + 8,336 Google Open Buildings 2.5D scene (expand to preview).
+                <p className="landing-meta" style={{ margin: '4px 0 0' }}>
+                  Equal-area unfolded world projection highlighting Phra Khanong&apos;s OpenFreeMap Liberty + 8,336 Google Open Buildings 2.5D scene (expand to preview)
                 </p>
               </div>
               <button

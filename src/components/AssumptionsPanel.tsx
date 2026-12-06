@@ -113,8 +113,8 @@ export default function AssumptionsPanel({
         </button>
       </div>
 
-      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-        Editable inputs reflecting engineering practice rather than statute. Statutory minimums clamp out-of-range values
+      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        Editable inputs reflecting engineering practice rather than statute; statutory minimums clamp out-of-range values
       </div>
 
       {assumptionWarnings.length > 0 && (
@@ -122,7 +122,7 @@ export default function AssumptionsPanel({
           className="banner warn"
           data-testid="assumption-warnings"
           role="status"
-          style={{ fontSize: 11 }}
+          style={{ fontSize: 12 }}
         >
           <span style={{ fontWeight: 600 }}>Out-of-range assumption clamped</span>
           <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
@@ -139,7 +139,7 @@ export default function AssumptionsPanel({
         <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
           <div>
             <div>Avg condo unit size (m²)</div>
-            <div style={{ fontSize: 11, color: unitBracketFlipped ? 'var(--warn)' : 'var(--text-muted)' }}>
+            <div style={{ fontSize: 12, color: unitBracketFlipped ? 'var(--warn)' : 'var(--text-muted)' }}>
               {unitBracketFlipped
                 ? '>= 60 m² · BMA 2544 Cl. 83(3) 1 stall/unit bracket active'
                 : '< 60 m² · Large building 1 stall / 120 m²'}
@@ -159,7 +159,7 @@ export default function AssumptionsPanel({
       <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
           <div>Tower floor-to-floor (m)</div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {bounds.floorToFloorMeters.minReason} (range {bounds.floorToFloorMeters.min.toFixed(1)}–{bounds.floorToFloorMeters.max.toFixed(1)} m)
           </div>
         </div>
@@ -176,7 +176,7 @@ export default function AssumptionsPanel({
       <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
           <div>Podium floor-to-floor (m)</div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {bounds.podiumFloorToFloorMeters.minReason} (range {bounds.podiumFloorToFloorMeters.min.toFixed(1)}–{bounds.podiumFloorToFloorMeters.max.toFixed(1)} m)
           </div>
         </div>
@@ -193,7 +193,7 @@ export default function AssumptionsPanel({
       <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
         <div>
           <div>Gross parking allowance (m²/car)</div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Range {bounds.parkingSpaceAreaAllowanceSqm.min}–{bounds.parkingSpaceAreaAllowanceSqm.max} m²/car incl. aisle; net stall 2.40 × 5.00 m
           </div>
         </div>

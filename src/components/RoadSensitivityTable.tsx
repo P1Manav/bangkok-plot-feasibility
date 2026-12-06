@@ -12,7 +12,7 @@ export default function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props
 
   if (loading && rows.length === 0) {
     return (
-      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 8 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
         Computing road-width sensitivity...
       </div>
     );
@@ -31,7 +31,7 @@ export default function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props
       <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 4 }}>
         Sensitivity along Edge #{edgeIndex + 1} road width
       </div>
-      <table className="data-table" style={{ fontSize: 11 }}>
+      <table className="data-table">
         <thead>
           <tr>
             <th>ROW</th>
@@ -58,7 +58,7 @@ export default function RoadSensitivityTable({ edgeIndex, currentWidthM }: Props
                 <td className="mono">{r.widthM}m</td>
                 <td className="num mono">{r.maxGfaSqm.toLocaleString()}</td>
                 <td className="num mono">{r.maxHeightM.toFixed(1)}m</td>
-                <td style={{ fontSize: 10 }}>
+                <td style={{ fontSize: 12 }}>
                   {isCurrent ? (
                     <span className="badge info">current</span>
                   ) : r.flippedGates.length > 0 ? (
