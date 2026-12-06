@@ -350,7 +350,7 @@ export function InspectorPanel() {
                 </>
               )}
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+            <div className="inspector-zone-sub" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
               {pack.zone.district} · {pack.zone.studyCorridor}
             </div>
             {pack.legalStatus === 'draft' && (
@@ -363,7 +363,7 @@ export function InspectorPanel() {
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <div className="inspector-zone-actions" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <button
               type="button"
               className="btn compact"
@@ -1249,17 +1249,7 @@ export function InspectorPanel() {
           </>
         )}
       </div>
-      <div
-        style={{
-          padding: '8px 16px',
-          borderTop: '1px solid var(--border)',
-          background: 'var(--surface-muted)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-          flexShrink: 0,
-        }}
-      >
+      <div className="inspector-provenance-footer">
         <div
           data-testid="rules-verification-footer"
           style={{

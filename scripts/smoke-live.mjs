@@ -20,6 +20,11 @@ async function run() {
     throw new Error(`HTTP ${resp ? resp.status() : 'no response'} loading ${URL}`);
   }
 
+  const cta = page.getByTestId('landing-cta-launch');
+  if ((await cta.count()) > 0 && (await cta.isVisible())) {
+    await cta.click();
+  }
+
   await page.waitForSelector('[data-testid="kpi-plot-area"]', { timeout: 20000 });
   await page.waitForSelector('canvas', { timeout: 20000 });
 
@@ -37,7 +42,7 @@ async function run() {
   }
 
   const dqBtn = page.getByTestId('data-quality-toggle');
-  if ((await dqBtn.count()) > 0) {
+  if ((await dqBtn.count()) > 0 && (await dqBtn.isVisible())) {
     await dqBtn.click();
     await page.waitForSelector('[data-testid="data-quality-panel"]', { timeout: 5000 });
   }

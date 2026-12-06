@@ -7,9 +7,9 @@ Live App: https://bangkok-plot-feasibility-seven.vercel.app
 ## 1. Timed 5-Minute Walkthrough
 
 ### 0:00 – 0:45 · Context & Problem Statement
-- **Preset active at load:** `L-Shape (Sukhumvit 30m)` near BTS Bang Chak (~2,400 m²), Enacted **2013 (`ย.7-21`)** pack.
-- Highlight the 3D MapLibre context: `8,336` surrounding Phra Khanong footprints (`97.8%` measured via Google Open Buildings 2.5D Temporal + OSM tags), Click **`Data Quality`** in the Inspector header to show live height & road-width provenance percentages.
-- Point out the amber banner: **`Result depends on estimated road width (Edge #6)`** — explain how no road width is ever invented silently.
+- **Landing overview at `/` -> click `Try the 3D Tool`** -> opens `#app` (`L-Shape (Sukhumvit 31m)` near BTS Bang Chak, `2,430 m²`, Enacted **2013 (`ย.7-21`)** pack). Clicking the brand logo returns to `/` with `Resume your plot` preserved.
+- Highlight the 3D MapLibre context: `8,336` surrounding Phra Khanong footprints (`96.85%` Google 2.5D Temporal + `1.0%` OSM tags), CAD envelope rim & corner posts, outward HTML edge pills (`31m` verified BMA Sukhumvit ROW on Edge #1), **`Reset view`**, and click **`Data Quality`** to inspect live provenance.
+- Inspect the top **Verdict Card** (`Feasible for high-rise condominium · Design B: 6,591 m² GFA`), then expand **`Assumptions and open legal questions`** to demonstrate honest legal toggles (`Setback: Whole bldg / Per wall`, `Basement FAR: Yes / No`).
 
 ### 0:45 – 1:45 · Interactive Road Widths & Sensitivity Matrix
 - Switch preset to **`6 m Soi Plot`** — immediately observe `< 23.0 m` height cap (`MR 33 Cl. 2`), narrow interior envelope, and binding constraint attribution card.
@@ -17,9 +17,9 @@ Live App: https://bangkok-plot-feasibility-seven.vercel.app
 - Click row **`10m`** (unlocks high-rise `>= 23 m`!) and click row **`30m`** (unlocks `> 10,000 m²` GFA!), showing real-time geometry recomputation (`~10–30 ms` in Web Worker) and clearing the estimated-width amber warning once user-confirmed.
 
 ### 1:45 – 2:45 · Enacted 2013 vs. 4th Revision Draft & East/West Zoning Split
-- Switch preset back to **`L-Shape (Sukhumvit 30m)`** and click **`4th Draft (ย.10-5)`** in the top bar:
-  - FAR base steps from `5.00:1` (`12,000 m²`) -> `5.50:1` (`13,200 m²`) with OSR `7.5%`, and dated committee milestone note (`Approved 9 April 2026`).
-- Enable **`Stormwater Retention`** + **`TOD <= 500 m`** bonuses (`+25%` max combined FAR -> `6.88:1`), watching the allowed mass & Concept B podium+tower grow cleanly inside the 2x road height plane.
+- Switch preset back to **`L-Shape (Sukhumvit 31m)`** and click **`4th Draft (ย.10-5)`** in the top bar:
+  - FAR base steps from `5.00:1` (`12,150 m²`) -> `5.50:1` (`13,365 m²`) with OSR `7.5%`, and dated committee milestone note (`Approved 9 April 2026`).
+- Enable **`Stormwater Retention`** + **`TOD <= 500 m`** bonuses (`+25%` max combined FAR -> `6.88:1`), watching the allowed mass & Concept B podium+tower grow cleanly inside the 2x road height plane, then test **`Ctrl+Z` / `Undo`** and **`Ctrl+Shift+Z` / `Redo`**.
 - Click **`Draw Plot`** and draw across Sukhumvit West (`ย.9-26`, FAR `5.0:1`), vs. outside mapped zone bounds (strictly disabled — no extrapolation).
 
 ### 2:45 – 3:45 · Multi-Type & Ghost Stage Layer Dissection

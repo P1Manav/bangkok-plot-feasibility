@@ -414,6 +414,16 @@ select:focus-visible {
   z-index: 15;
 }
 
+.inspector-provenance-footer {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .inspector-scroll {
   flex: 1;
   overflow-y: auto;
@@ -826,10 +836,23 @@ select:focus-visible {
     z-index: 30;
   }
   .inspector.sheet-peek {
-    height: 126px;
+    height: 76px;
+  }
+  .inspector.sheet-peek .inspector-scroll,
+  .inspector.sheet-peek .inspector-provenance-footer,
+  .inspector.sheet-half .inspector-provenance-footer {
+    display: none;
   }
   .inspector.sheet-half {
     height: 43vh;
+  }
+  .inspector.sheet-half .inspector-scroll {
+    padding: 10px 12px 16px;
+    gap: 8px;
+  }
+  .inspector.sheet-half .inspector-zone-sub,
+  .inspector.sheet-half .inspector-zone-actions {
+    display: none;
   }
   .inspector.sheet-full {
     height: 84vh;

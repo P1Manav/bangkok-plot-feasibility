@@ -7,9 +7,9 @@ Executed via [tests/fuzz.test.ts](../tests/fuzz.test.ts) (`seed = 20261205`, `3â
 | Metric | Phase 0 Baseline | Phase 1 (Correctness) | Final Median-of-3 CI Gate |
 | :--- | :--- | :--- | :--- |
 | Plots with zero passing concepts | `10 / 320` (`3.1%`) | `5 / 320` (`1.6%`) | `5 / 320` (`1.6%`) |
-| Compute time `p50` | `79.35 ms` | `82.64 ms` | **`11.57 ms`** (`6.9x` faster) |
-| Compute time `p95` | `265.42 ms` | `232.36 ms` | **`41.17 ms`** (`< 50 ms` local / `< 100 ms` CI) |
-| Compute time `max` (telemetry only) | `550.21 ms` | `332.23 ms` | **`58.79 ms`** (not asserted in CI) |
+| Compute time `p50` | `79.35 ms` | `82.64 ms` | **`11.29 ms`** (`7.0x` faster) |
+| Compute time `p95` | `265.42 ms` | `232.36 ms` | **`40.10 ms`** (`< 50 ms` local / `< 100 ms` CI) |
+| Compute time `max` (telemetry only) | `550.21 ms` | `332.23 ms` | **`58.66 ms`** (not asserted in CI) |
 | Engine exceptions | `0` | `0` | `0` |
 | Non-finite (`NaN`/`Infinity`) outputs | `0` | `0` | `0` |
 | Envelope slices outside plot | `0` | `0` | `0` |
@@ -52,7 +52,7 @@ Recorded in [public/data/road-calibration.json](../public/data/road-calibration.
 ## 3. Build, Quote Check, Path Guard, OCR & Browser Verification
 
 - **Path Hygiene (`npm run check:paths`):** Scans all tracked `.ts`, `.tsx`, `.js`, `.jsx`, `.cjs`, `.mjs`, `.json`, `.yml`, `.yaml`, `.md`, `.mmd`, `.html`, `.css`, `.txt`, and dotfiles (excluding `node_modules/`, `dist/`, `test-results/`, and `data-sources/*.txt`) for drive letters, file URIs, `/Users/<name>/`, or `/home/<name>/` â€” `0` hits.
-- **Quote, Clause & Claim-Support Check (`npm run verify:quotes`):** **`141` verified rules checked, `0` failures: `141` strict matches, `0` lenient matches** (heuristic ASA decode with per-file audit logging `17,916` substitutions + clause-owner checks + Thai/Arabic numeric checks + mandatory `supportType="explicit"` and `keywordsInExcerpt` checks on non-numeric `verified` rules + self-test mutations).
+- **Quote, Clause & Claim-Support Check (`npm run verify:quotes`):** **`141` verified rules checked, `0` failures: `141` strict matches, `0` lenient matches** (`plan2013`: `45`, `plan4thDraft`: `48`, `plan4thDraftWest`: `48`; UI active Condo+pack view renders `40` / `43` alongside full-pack and total counts) with heuristic ASA decode (audited `17,916` substitutions) + clause-owner checks + Thai/Arabic numeric checks + mandatory `supportType="explicit"` and `keywordsInExcerpt` checks on non-numeric `verified` rules.
 - **Offline Thai OCR Cross-Check (`npm run ocr:crosscheck`):** Rendered `30` distinct ASA PDF pages via `pymupdf` and cross-checked with Tesseract (`tha`) -> **`29 / 30` matched** (`>= 72%` 4-gram recall, `96.0%` mean similarity).
-- **Bundle Splitting:** Lazy MapLibre (`1,054.29 kB`), lazy secondary panels (`DataQualityPanel`, `AssumptionsPanel`, `PrintSummaryModal`, `RoadSensitivityTable`, `RulesPackTab`), main entry `dist/assets/index-*.js` ~`66.55 kB` (`19.32 kB` gzip).
-- **Unit, Drills & Fuzz Tests (`npm test`):** `39 / 39` passed (`engine.test.ts`: `35`, `drills.test.ts`: `3`, `fuzz.test.ts`: `320` plots).
+- **Bundle Splitting:** Lazy-loaded `WorkbenchShell` (`53.17 kB`), `MapView` (`104.86 kB`), `MapLibre` (`1,054.29 kB`), and secondary panels keep landing entry `dist/assets/index-*.js` at **`46.01 kB`** (`14.89 kB` gzip).
+- **Unit, Drills, Fuzz & E2E Tests (`npm test` + `npm run test:e2e`):** `44 / 44` Vitest tests (`engine.test.ts`: `40`, `drills.test.ts`: `3`, `fuzz.test.ts`: `320` plots) + `4 / 4` Playwright Chromium WebGL tests passed.
