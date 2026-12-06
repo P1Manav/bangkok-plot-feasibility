@@ -35,7 +35,7 @@ export default function LandingGlobeHero({ theme }: Props) {
           {
             id: 'space-bg',
             type: 'background',
-            paint: { 'background-color': theme === 'dark' ? '#070b14' : '#0f172a' },
+            paint: { 'background-color': '#061d3a' },
           },
           {
             id: 'nasa-earth',
@@ -44,10 +44,10 @@ export default function LandingGlobeHero({ theme }: Props) {
           },
         ],
       },
-      center: [32, 18],
-      zoom: 1.55,
-      pitch: 14,
-      bearing: -10,
+      center: [42, 16],
+      zoom: 0.48,
+      pitch: 10,
+      bearing: -8,
     });
     mapRef.current = map;
 
@@ -56,10 +56,13 @@ export default function LandingGlobeHero({ theme }: Props) {
         map.setProjection({ type: 'globe' });
         const m = map as maplibregl.Map & { setSky?: (s: Record<string, unknown>) => void };
         m.setSky?.({
-          'sky-color': '#09111f',
-          'horizon-color': '#38bdf8',
-          'atmosphere-blend': 0.9,
-          'sky-horizon-blend': 0.65,
+          'sky-color': '#02040a',
+          'sky-horizon-blend': 0.08,
+          'horizon-color': '#1e40af',
+          'horizon-fog-blend': 0.12,
+          'fog-color': '#02040a',
+          'fog-ground-blend': 0.0,
+          'atmosphere-blend': 0.38,
         });
       } catch {
         // Fallback to flat canvas if WebGL context restricts projection
@@ -67,11 +70,11 @@ export default function LandingGlobeHero({ theme }: Props) {
       setReady(true);
       map.flyTo({
         center: [100.6054, 13.6967],
-        zoom: 3.85,
-        pitch: 24,
-        bearing: -16,
+        zoom: 2.35,
+        pitch: 18,
+        bearing: -12,
         duration: 5200,
-        curve: 1.4,
+        curve: 1.35,
         essential: false,
       });
     });

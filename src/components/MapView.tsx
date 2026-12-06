@@ -32,57 +32,23 @@ const MAPLIBRE_SITE_LAYER_IDS = [
   'envelope-decorations-3d',
 ];
 
-function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark'): void {
-  const style = map.getStyle();
-  if (!style?.layers) return;
-
-  for (const layer of style.layers) {
-    if (CUSTOM_LAYER_PREFIXES.some((p) => layer.id.startsWith(p))) continue;
-    // Hide built-in OpenFreeMap 2D/3D buildings to eliminate duplicates/z-fighting with our 2.5D context
-    if (/building/i.test(layer.id)) {
-      map.setLayoutProperty(layer.id, 'visibility', 'none');
-      continue;
-    }
-
-    const lid = layer.id.toLowerCase();
-    try {
-      if (layer.type === 'background') {
-        map.setPaintProperty(layer.id, 'background-color', theme === 'dark' ? '#111620' : '#f4f0e8');
-      } else if (layer.type === 'fill') {
-        if (/water/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#123152' : '#9ed2f7');
-        } else if (/park|green|wood|grass|landcover|cemetery|pitch/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#173828' : '#c9e8b2');
-        } else if (/hospital|school/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#242234' : '#f3e8d8');
-        } else if (/landuse|residential|commercial|industrial|aerodrome/.test(lid)) {
-          map.setPaintProperty(layer.id, 'fill-color', theme === 'dark' ? '#18202d' : '#ede8df');
-        }
-      } else if (layer.type === 'line') {
-        if (/water/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#19416b' : '#85c3f2');
-        } else if (/highway|motorway|trunk|primary/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#d97706' : '#f5b841');
-        } else if (/road|street|secondary|tertiary|minor|service|path|track|rail|transit/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#334155' : '#e0dcd2');
-        } else if (/boundary|admin/.test(lid)) {
-          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#475569' : '#94a3b8');
-        }
-      } else if (layer.type === 'symbol') {
-        map.setPaintProperty(layer.id, 'text-color', theme === 'dark' ? '#e2e8f0' : '#334155');
-        map.setPaintProperty(layer.id, 'text-halo-color', theme === 'dark' ? '#0b1018' : '#ffffff');
-      }
-    } catch {
-      // Some vector layers use data expressions not scalar paint overrides; ignore safely
-    }
-  }
-
-  // MapLibre GL 5 atmospheric sky/horizon
+function applySkyForAltitude(map: maplibregl.Map, theme: 'light' | 'dark', isSpaceMode: boolean): void {
   const mapWithSky = map as maplibregl.Map & {
     setSky?: (spec: Record<string, unknown>) => void;
   };
-  if (typeof mapWithSky.setSky === 'function') {
-    try {
+  if (typeof mapWithSky.setSky !== 'function') return;
+  try {
+    if (isSpaceMode) {
+      mapWithSky.setSky({
+        'sky-color': '#02040a',
+        'sky-horizon-blend': 0.08,
+        'horizon-color': '#1e40af',
+        'horizon-fog-blend': 0.12,
+        'fog-color': '#02040a',
+        'fog-ground-blend': 0.0,
+        'atmosphere-blend': 0.38,
+      });
+    } else {
       mapWithSky.setSky(
         theme === 'dark'
           ? {
@@ -91,23 +57,107 @@ function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark'): void {
               'horizon-color': '#182438',
               'horizon-fog-blend': 0.72,
               'fog-color': '#111827',
-              'fog-ground-blend': 0.48,
-              'atmosphere-blend': 0.85,
+              'fog-ground-blend': 0.42,
+              'atmosphere-blend': 0.6,
             }
           : {
-              'sky-color': '#93c5fd',
+              'sky-color': '#7dd3fc',
               'sky-horizon-blend': 0.5,
               'horizon-color': '#e0f2fe',
-              'horizon-fog-blend': 0.65,
+              'horizon-fog-blend': 0.55,
               'fog-color': '#f2efe9',
-              'fog-ground-blend': 0.35,
-              'atmosphere-blend': 0.85,
+              'fog-ground-blend': 0.22,
+              'atmosphere-blend': 0.45,
             }
       );
+    }
+  } catch {
+    // Optional in fallback WebGL drivers
+  }
+}
+
+function applyBasemapTheme(map: maplibregl.Map, theme: 'light' | 'dark', isSpaceMode = false): void {
+  const style = map.getStyle();
+  if (!style?.layers) return;
+
+  for (const layer of style.layers) {
+    if (CUSTOM_LAYER_PREFIXES.some((p) => layer.id.startsWith(p))) continue;
+    // Hide built-in OpenFreeMap buildings & pale natural_earth relief so Blue Marble + 2.5D context render cleanly
+    if (/building|natural_earth/i.test(layer.id)) {
+      map.setLayoutProperty(layer.id, 'visibility', 'none');
+      continue;
+    }
+
+    const lid = layer.id.toLowerCase();
+    try {
+      if (layer.type === 'background') {
+        map.setPaintProperty(
+          layer.id,
+          'background-color',
+          isSpaceMode ? '#1c3e2f' : theme === 'dark' ? '#111620' : '#f4f0e8'
+        );
+      } else if (layer.type === 'fill') {
+        if (/water/.test(lid)) {
+          map.setPaintProperty(
+            layer.id,
+            'fill-color',
+            isSpaceMode ? '#061f40' : theme === 'dark' ? '#123152' : '#9ed2f7'
+          );
+        } else if (/park|green|wood|grass|landcover|cemetery|pitch/.test(lid)) {
+          map.setPaintProperty(
+            layer.id,
+            'fill-color',
+            isSpaceMode ? '#1f4430' : theme === 'dark' ? '#173828' : '#c9e8b2'
+          );
+        } else if (/hospital|school/.test(lid)) {
+          map.setPaintProperty(
+            layer.id,
+            'fill-color',
+            isSpaceMode ? '#1f4430' : theme === 'dark' ? '#242234' : '#f3e8d8'
+          );
+        } else if (/landuse|residential|commercial|industrial|aerodrome/.test(lid)) {
+          map.setPaintProperty(
+            layer.id,
+            'fill-color',
+            isSpaceMode ? '#1c3b2d' : theme === 'dark' ? '#18202d' : '#ede8df'
+          );
+        }
+      } else if (layer.type === 'line') {
+        if (/water/.test(lid)) {
+          map.setPaintProperty(
+            layer.id,
+            'line-color',
+            isSpaceMode ? '#0b2d56' : theme === 'dark' ? '#19416b' : '#85c3f2'
+          );
+        } else if (/highway|motorway|trunk|primary/.test(lid)) {
+          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#d97706' : '#f5b841');
+        } else if (/road|street|secondary|tertiary|minor|service|path|track|rail|transit/.test(lid)) {
+          map.setPaintProperty(layer.id, 'line-color', theme === 'dark' ? '#334155' : '#e0dcd2');
+        } else if (/boundary|admin/.test(lid)) {
+          map.setPaintProperty(
+            layer.id,
+            'line-color',
+            isSpaceMode ? 'rgba(148, 197, 255, 0.45)' : theme === 'dark' ? '#475569' : '#94a3b8'
+          );
+        }
+      } else if (layer.type === 'symbol') {
+        map.setPaintProperty(
+          layer.id,
+          'text-color',
+          isSpaceMode ? '#f1f5f9' : theme === 'dark' ? '#e2e8f0' : '#334155'
+        );
+        map.setPaintProperty(
+          layer.id,
+          'text-halo-color',
+          isSpaceMode ? 'rgba(2, 6, 18, 0.88)' : theme === 'dark' ? '#0b1018' : '#ffffff'
+        );
+      }
     } catch {
-      // Optional in fallback WebGL drivers
+      // Some vector layers use data expressions not scalar paint overrides; ignore safely
     }
   }
+
+  applySkyForAltitude(map, theme, isSpaceMode);
 }
 
 function slicesToGeoJSON(slices: FloorSlice[], extraProps?: Record<string, unknown>): FeatureCollection<Polygon> {
@@ -214,6 +264,11 @@ export function MapView() {
   const lastFramedCounterRef = useRef(-1);
   const introActiveRef = useRef(false);
   const introStartCounterRef = useRef(-1);
+  const introTimerRef = useRef<number | null>(null);
+  const isSpaceSkyRef = useRef(false);
+  const [isSpaceSky, setIsSpaceSky] = useState(
+    () => typeof window !== 'undefined' && useAppStore.getState().shouldPlayIntroOnEnter
+  );
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
   const ghostVisibility = useAppStore((s) => s.ghostVisibility);
@@ -266,11 +321,20 @@ export function MapView() {
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: OPENFREEMAP_STYLE,
-      center: wantsIntro ? [72, 16] : startCenter,
-      zoom: wantsIntro ? 1.85 : 17.5,
-      pitch: wantsIntro ? 14 : 58,
+      center: wantsIntro ? [62, 16] : startCenter,
+      zoom: wantsIntro ? 0.9 : 17.5,
+      pitch: wantsIntro ? 8 : 58,
       bearing: wantsIntro ? -8 : -22,
       maxPitch: 75,
+    });
+
+    map.once('style.load', () => {
+      try {
+        map.setProjection({ type: 'globe' });
+      } catch {
+        // Fallback to Mercator on unsupported contexts
+      }
+      applyBasemapTheme(map, useAppStore.getState().theme, wantsIntro || map.getZoom() < 11.8);
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
@@ -278,6 +342,10 @@ export function MapView() {
 
     const interruptIntroFromUser = () => {
       if (!introActiveRef.current) return;
+      if (introTimerRef.current !== null) {
+        window.clearTimeout(introTimerRef.current);
+        introTimerRef.current = null;
+      }
       introActiveRef.current = false;
       useAppStore.getState().setIntroPlaying(false);
     };
@@ -293,7 +361,10 @@ export function MapView() {
       } catch {
         // Fallback to Mercator on unsupported contexts
       }
-      applyBasemapTheme(map, useAppStore.getState().theme);
+      const startSpaceMode = wantsIntro || map.getZoom() < 11.8;
+      isSpaceSkyRef.current = startSpaceMode;
+      setIsSpaceSky(startSpaceMode);
+      applyBasemapTheme(map, useAppStore.getState().theme, startSpaceMode);
 
       // NASA GIBS Blue Marble free global raster for space zoom (cross-fades out by z=11.5)
       map.addSource('nasa-gibs-bluemarble', {
@@ -305,15 +376,21 @@ export function MapView() {
         maxzoom: 8,
         attribution: 'NASA Earth Observatory / GIBS',
       });
-      map.addLayer({
-        id: 'nasa-gibs-earth',
-        type: 'raster',
-        source: 'nasa-gibs-bluemarble',
-        paint: {
-          'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6, 1, 9.2, 0.35, 11.5, 0],
-          'raster-fade-duration': 200,
+      const firstOverlayLabelId = map
+        .getStyle()
+        ?.layers?.find((l) => l.type === 'symbol' || /boundary|admin/i.test(l.id))?.id;
+      map.addLayer(
+        {
+          id: 'nasa-gibs-earth',
+          type: 'raster',
+          source: 'nasa-gibs-bluemarble',
+          paint: {
+            'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.96, 9.5, 0.45, 11.5, 0],
+            'raster-fade-duration': 200,
+          },
         },
-      });
+        firstOverlayLabelId
+      );
 
       // Static site context sources
       const emptyFC: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -808,13 +885,20 @@ export function MapView() {
         draw.selectFeature(finishedId);
       });
 
-      const updateMarkersByZoom = () => {
-        const show = map.getZoom() >= 13.5 && !introActiveRef.current;
+      const updateMarkersAndSpaceByZoom = () => {
+        const z = map.getZoom();
+        const show = z >= 13.5 && !introActiveRef.current;
         for (const m of edgeMarkersRef.current) {
           m.getElement().style.display = show ? '' : 'none';
         }
+        const nextSpace = z < 10.8;
+        if (nextSpace !== isSpaceSkyRef.current) {
+          isSpaceSkyRef.current = nextSpace;
+          setIsSpaceSky(nextSpace);
+          applyBasemapTheme(map, useAppStore.getState().theme, nextSpace);
+        }
       };
-      map.on('zoom', updateMarkersByZoom);
+      map.on('zoom', updateMarkersAndSpaceByZoom);
 
       // Lazy-load Three.js site model custom layer (falls back automatically to MapLibre fill-extrusion if unavailable)
       void import('./threeSiteLayer')
@@ -845,24 +929,37 @@ export function MapView() {
           flyRing.reduce((s, p) => s + p[0], 0) / flyRing.length,
           flyRing.reduce((s, p) => s + p[1], 0) / flyRing.length,
         ];
-        map.flyTo({
-          center: targetCenter,
-          zoom: 17.35,
-          pitch: 56,
-          bearing: -22,
-          duration: 3800,
-          curve: 1.55,
+        // Slow orbital glide over Asia in deep space before descending to Phra Khanong
+        map.easeTo({
+          center: [82, 15],
+          zoom: 1.05,
+          pitch: 10,
+          bearing: -10,
+          duration: 1550,
           essential: false,
         });
-        map.once('moveend', () => {
-          if (!introActiveRef.current) return;
-          introActiveRef.current = false;
-          useAppStore.getState().setIntroPlaying(false);
-          const latestRing = useAppStore.getState().plotRingLngLat;
-          if (latestRing.length >= 3) {
-            frameRingOnMap(map, latestRing, 320);
-          }
-        });
+        introTimerRef.current = window.setTimeout(() => {
+          introTimerRef.current = null;
+          if (!introActiveRef.current || mapRef.current !== map) return;
+          map.flyTo({
+            center: targetCenter,
+            zoom: 17.35,
+            pitch: 56,
+            bearing: -22,
+            duration: 3200,
+            curve: 1.5,
+            essential: false,
+          });
+          map.once('moveend', () => {
+            if (!introActiveRef.current) return;
+            introActiveRef.current = false;
+            useAppStore.getState().setIntroPlaying(false);
+            const latestRing = useAppStore.getState().plotRingLngLat;
+            if (latestRing.length >= 3) {
+              frameRingOnMap(map, latestRing, 320);
+            }
+          });
+        }, 1650);
       }
     });
 
@@ -893,6 +990,10 @@ export function MapView() {
     );
 
     return () => {
+      if (introTimerRef.current !== null) {
+        window.clearTimeout(introTimerRef.current);
+        introTimerRef.current = null;
+      }
       canvasEl.removeEventListener('pointerdown', interruptIntroFromUser);
       canvasEl.removeEventListener('wheel', interruptIntroFromUser);
       canvasEl.removeEventListener('touchstart', interruptIntroFromUser);
@@ -1013,6 +1114,10 @@ export function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded || introPlaying || !introActiveRef.current) return;
+    if (introTimerRef.current !== null) {
+      window.clearTimeout(introTimerRef.current);
+      introTimerRef.current = null;
+    }
     introActiveRef.current = false;
     map.stop();
     if (plotRingLngLat.length >= 3) {
@@ -1026,6 +1131,10 @@ export function MapView() {
     if (!map || !mapLoaded || plotRingLngLat.length < 3) return;
     if (introActiveRef.current) {
       if (cameraFrameCounter <= introStartCounterRef.current) return;
+      if (introTimerRef.current !== null) {
+        window.clearTimeout(introTimerRef.current);
+        introTimerRef.current = null;
+      }
       introActiveRef.current = false;
       setIntroPlaying(false);
       map.stop();
@@ -1230,7 +1339,10 @@ export function MapView() {
     const map = mapRef.current;
     if (!map || !mapLoaded) return;
 
-    applyBasemapTheme(map, theme);
+    const curIsSpace = map.getZoom() < 10.8;
+    isSpaceSkyRef.current = curIsSpace;
+    setIsSpaceSky(curIsSpace);
+    applyBasemapTheme(map, theme, curIsSpace);
 
     const bldgVis = ghostVisibility.contextBuildings && dataLayers.buildings.visible ? 'visible' : 'none';
     map.setLayoutProperty('context-buildings-3d', 'visibility', bldgVis);
@@ -1349,7 +1461,8 @@ export function MapView() {
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div
         ref={containerRef}
-        className={`map-canvas ${theme === 'dark' ? 'is-dark' : 'is-light'}`}
+        className={`map-canvas ${theme === 'dark' ? 'is-dark' : 'is-light'} ${introPlaying || isSpaceSky ? 'is-space-sky' : ''} ${mapLoaded ? 'is-loaded' : ''}`}
+        data-map-loaded={mapLoaded ? 'true' : 'false'}
         aria-label="3D Bangkok Zoning Map"
       />
       {introPlaying && (

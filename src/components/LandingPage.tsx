@@ -316,6 +316,46 @@ export default function LandingPage() {
             </div>
           </div>
 
+          <div className="landing-card landing-imago-card" data-testid="landing-imago-card">
+            <div className="landing-imago-head">
+              <div>
+                <h3 className="landing-h3">Global-to-Bangkok context (CC0 IMAGO Pseudo-AuthaGraph)</h3>
+                <p className="landing-meta" style={{ margin: '2px 0 0' }}>
+                  Equal-area unfolded world context before zooming into Phra Khanong&apos;s OpenFreeMap Liberty + 8,336 Google Open Buildings 2.5D scene.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn compact"
+                onClick={() => openAppView()}
+              >
+                Open 3D Globe →
+              </button>
+            </div>
+            <div className="landing-imago-stage">
+              <img
+                src="/data/world-imago-cc0.svg"
+                width={2048}
+                height={887}
+                loading="lazy"
+                decoding="async"
+                alt="Unfolded IMAGO pseudo-AuthaGraph world projection highlighting Thailand and Bangkok"
+                className="landing-imago-img"
+              />
+              <span
+                className="landing-imago-pin"
+                style={{ left: '26.52%', top: '58.64%' }}
+                title="Bangkok · Phra Khanong (13.70°N, 100.61°E)"
+              >
+                <span className="landing-imago-pin-ring" aria-hidden="true" />
+                <span className="landing-imago-pin-label mono">Bangkok 13.7°N</span>
+              </span>
+            </div>
+            <div className="landing-imago-foot mono">
+              IMAGO pseudo-AuthaGraph projection SVG by Justinkunimune (Wikimedia Commons, CC0 1.0 Public Domain · Natural Earth borders)
+            </div>
+          </div>
+
           <details className="landing-tech-details" data-testid="landing-tech-details">
             <summary>How it&apos;s built &amp; technical specs</summary>
             <div className="landing-tech-body">

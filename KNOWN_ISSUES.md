@@ -24,6 +24,6 @@
    - *Issue:* Checklists enforce total uncovered OSR area (`6% / 7.5% / 8.0%` of GFA plus `30%` / `10%` plot open-space floors), while Draft 4's `40%` tree-planting (`2x` roof / `3x` vertical wall coefficients) is cited in Rules & Sources rather than modeled as an explicit 3D landscape surface.
    - *Next:* Add podium-deck planter & green-wall area calculators.
 
-7. **Needs Human Decision (Deferred Visual Assets & Street Imagery)**
-   - **Street-Level / Close-Range Satellite Imagery:** Free high-resolution near-nadir street satellite tiles with unambiguous commercial-demo licensing were not added (NASA GIBS Blue Marble stops at macro/regional scales `z6..11.5`, transitioning into OpenFreeMap `liberty` vector tiles at city/street zoom). Requires human approval of a paid or attribution-restricted satellite provider if phototextured roofs/streets are wanted at zoom 16+.
-   - **AuthaGraph Globe Visual & Landing Asset Replacement:** Left unbuilt pending human licensing/permission review and asset choice vs. the current lazy-loaded interactive `LandingGlobeHero` canvas.
+7. **Visual Assets & Street-Level Imagery Scope**
+   - **Street-Level Satellite Imagery Retained as Open Basemap + 2.5D Context:** Free commercial-safe street-zoom satellite imagery is unavailable for Bangkok without paid/non-commercial providers (Esri/EOX restrict commercial web apps; Copernicus Sentinel-2 stops at `10 m/px`), so zoomed-in rendering intentionally pairs **OpenFreeMap Liberty** with **`8,336` Google Open Buildings 2.5D Temporal (`CC BY 4.0`)** + **`NASA GIBS Blue Marble`** in deep `#02050d` space at macro zoom (`z < 10.5`).
+   - **Pseudo-AuthaGraph Projection (`CC0`):** Proprietary AuthaGraph equations remain unbuilt; instead, the landing page displays Wikimedia Commons' **IMAGO pseudo-AuthaGraph SVG** (`Justinkunimune`, **`CC0 1.0 Public Domain`**, Natural Earth borders) at [public/data/world-imago-cc0.svg](public/data/world-imago-cc0.svg).

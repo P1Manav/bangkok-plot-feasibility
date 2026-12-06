@@ -23,14 +23,20 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.locator('.maplibregl-canvas')).toHaveCount(0);
     await expect(page.getByTestId('landing-page')).toContainText(/2,430 m²/);
     await expect(page.getByTestId('landing-tech-details')).toBeVisible();
+    await expect(page.getByTestId('landing-imago-card')).toBeVisible();
+    await page.getByTestId('landing-imago-card').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-landing-imago.png` });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: `${SCREENSHOT_DIR}/00-landing-page.png` });
 
-    // Launch into 3D workbench via primary CTA -> verify globe cinematic intro + Skip intro
+    // Launch into 3D workbench via primary CTA -> verify globe cinematic intro + capture space view + Skip intro
     await page.getByTestId('landing-cta-launch').click();
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     expect(page.url()).toContain('#app');
     const skipBtn = page.getByTestId('skip-intro-btn');
     if (await skipBtn.isVisible().catch(() => false)) {
+      await page.locator('[data-map-loaded="true"]').waitFor({ state: 'attached', timeout: 8_000 }).catch(() => {});
+      await page.screenshot({ path: `${SCREENSHOT_DIR}/00b-globe-intro.png` });
       await skipBtn.click();
       await expect(skipBtn).toBeHidden();
     }
