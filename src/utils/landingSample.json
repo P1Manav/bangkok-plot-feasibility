@@ -1,0 +1,33 @@
+{
+  "presetId": "l-sukhumvit",
+  "presetLabel": "L-Shape (Sukhumvit 31m)",
+  "plotAreaSqm": 2430,
+  "maxRoadWidthM": 31,
+  "nearestStationM": 124,
+  "packs": [
+    {
+      "packId": "plan2013",
+      "zoneCode": "ย.7-21",
+      "legalStatus": "enacted",
+      "baseFar": 5,
+      "maxAllowedGfaSqm": 12150,
+      "envelopeMaxHeightM": 32,
+      "conceptBGfaSqm": 6591,
+      "conceptBHeightM": 32,
+      "conceptBFloors": 10,
+      "conceptBUnits": 63
+    },
+    {
+      "packId": "plan4thDraft",
+      "zoneCode": "ย.10-5",
+      "legalStatus": "draft",
+      "baseFar": 5.5,
+      "maxAllowedGfaSqm": 13365,
+      "envelopeMaxHeightM": 35.2,
+      "conceptBGfaSqm": 6997,
+      "conceptBHeightM": 35.2,
+      "conceptBFloors": 11,
+      "conceptBUnits": 72
+    }
+  ]
+}

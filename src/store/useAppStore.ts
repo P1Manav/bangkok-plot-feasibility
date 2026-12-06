@@ -128,7 +128,19 @@ export interface HistoryEntry {
 export const HISTORY_LIMIT = 100;
 export const HISTORY_COALESCE_MS = 400;
 
+export type AppView = 'landing' | 'app';
+
+export function resolveInitialView(hash = '', search = ''): AppView {
+  const h = hash.trim();
+  if (h.startsWith('#bkk1_') || h === '#app' || /[?&]app=1(?:&|$)/.test(search)) {
+    return 'app';
+  }
+  return 'landing';
+}
+
 interface AppState {
+  view: AppView;
+  hasEnteredApp: boolean;
   siteData: SiteContextData | null;
   siteLoading: boolean;
   siteError: string | null;
@@ -170,6 +182,8 @@ interface AppState {
   cancelDrawHandler: (() => boolean) | null;
 
   loadSiteData: () => Promise<void>;
+  openAppView: (opts?: { presetId?: string; pushHistory?: boolean }) => void;
+  openLandingView: (pushHistory?: boolean) => void;
   initFromUrlHash: (rawHash: string) => boolean;
   clearShareWarning: () => void;
   generateShareUrl: () => Promise<string | null>;
@@ -286,9 +300,16 @@ function buildFeasibilityInput(state: AppState): FeasibilityInput {
   };
 }
 
+const initialView: AppView =
+  typeof window !== 'undefined'
+    ? resolveInitialView(window.location.hash, window.location.search)
+    : 'landing';
+
 export const useAppStore = create<AppState>((set, get) => ({
+  view: initialView,
+  hasEnteredApp: initialView === 'app',
   siteData: null,
-  siteLoading: true,
+  siteLoading: false,
   siteError: null,
 
   theme: 'light',
@@ -335,9 +356,35 @@ export const useAppStore = create<AppState>((set, get) => ({
   drawVertexUndoHandler: null,
   cancelDrawHandler: null,
 
+  openAppView: (opts) => {
+    if (opts?.presetId) {
+      get().applyPreset(opts.presetId);
+    }
+    set({ view: 'app', hasEnteredApp: true });
+    if (opts?.pushHistory !== false && typeof window !== 'undefined') {
+      if (!window.location.hash.startsWith('#bkk1_') && window.location.hash !== '#app') {
+        window.history.pushState({ view: 'app' }, '', '#app');
+      }
+    }
+  },
+
+  openLandingView: (pushHistory = true) => {
+    set({ view: 'landing' });
+    if (pushHistory && typeof window !== 'undefined') {
+      if (window.location.hash) {
+        window.history.pushState({ view: 'landing' }, '', window.location.pathname || '/');
+      }
+    }
+  },
+
   initFromUrlHash: (rawHash) => {
     const trimmed = rawHash.trim();
-    if (!trimmed || trimmed === '#') return false;
+    if (!trimmed || trimmed === '#' || trimmed === '#app' || trimmed === '#landing') {
+      if (trimmed === '#app') set({ view: 'app', hasEnteredApp: true });
+      if (trimmed === '#landing') set({ view: 'landing' });
+      return false;
+    }
+    set({ view: 'app', hasEnteredApp: true });
     const decoded = decodeShareStateToken(trimmed);
     if (!decoded.ok) {
       set({

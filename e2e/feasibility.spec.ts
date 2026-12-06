@@ -8,6 +8,50 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
   test.beforeAll(() => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   });
+  test('Landing page navigation: hero/trust render without MapLibre, CTA & logo navigate cleanly, Back/Resume & #bkk1_ bypass work', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('landing-page')).toBeVisible();
+    await expect(page.locator('h1')).toContainText(/Bangkok|Phra Khanong/i);
+    await expect(page.locator('.maplibregl-canvas')).toHaveCount(0);
+    await expect(page.getByTestId('landing-page')).toContainText(/2,430 m²/);
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/00-landing-page.png` });
+
+    // Launch into 3D workbench via primary CTA
+    await page.getByTestId('landing-cta-launch').click();
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
+    expect(page.url()).toContain('#app');
+
+    // Modify preset & navigate back to landing via clickable brand logo without losing plot
+    await page.getByLabel('Plot preset').selectOption('soi-6m');
+    await expect(page.getByTestId('kpi-max-road')).toContainText('6.0 m');
+    await page.getByTestId('brand-home-link').click();
+    await expect(page.getByTestId('landing-page')).toBeVisible();
+    await expect(page.getByTestId('landing-resume-btn')).toBeVisible();
+
+    // Resume in-progress plot preserves soi-6m
+    await page.getByTestId('landing-resume-btn').click();
+    await expect(page.getByTestId('kpi-max-road')).toContainText('6.0 m', { timeout: 10_000 });
+
+    // Browser Back returns to landing cleanly
+    await page.goBack();
+    await expect(page.getByTestId('landing-page')).toBeVisible();
+
+    // Direct share link opens straight into workbench (never landing)
+    await page.goto('/#bkk1_corrupted_invalid');
+    await expect(page.getByTestId('landing-page')).toHaveCount(0);
+    await expect(page.getByTestId('share-decode-warning')).toBeVisible({ timeout: 20_000 });
+
+    expect(errors).toEqual([]);
+  });
+
   test('Full walkthrough: draw L-plot, 6m soi vs 30m road, bonus, rules pack switch, floor reconciliation', async ({
     page,
   }) => {
@@ -18,6 +62,8 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     });
 
     await page.goto('/');
+    await expect(page.getByTestId('landing-page')).toBeVisible();
+    await page.getByTestId('landing-cta-launch').click();
     await page.evaluate(() => {
       (window as unknown as { __noReloadToken: string }).__noReloadToken = 'alive';
     });
@@ -141,7 +187,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/');
+    await page.goto('/#app');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
 
     // Rapid pack & preset switching stress
@@ -215,7 +261,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    await page.goto('/');
+    await page.goto('/#app');
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
 
     // Phase 5 + Road Confidence + Inline Confirm + No-road frontage mode on soi-6m:

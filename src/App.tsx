@@ -1,44 +1,67 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { RULES_PACKS, useAppStore } from './store/useAppStore';
-import { HeaderBar } from './components/HeaderBar';
-import { EdgeEditorOverlay } from './components/EdgeEditorOverlay';
-import { GhostLayersControl } from './components/GhostLayersControl';
-import { InspectorPanel } from './components/InspectorPanel';
+import { resolveInitialView, useAppStore } from './store/useAppStore';
+import LandingPage from './components/LandingPage';
 
-const LazyMapView = lazy(() =>
-  import('./components/MapView').then((mod) => ({ default: mod.MapView }))
-);
-const LazyPrintSummaryModal = lazy(() => import('./components/PrintSummaryModal'));
+const LazyWorkbenchShell = lazy(() => import('./components/WorkbenchShell'));
 
 export function App() {
+  const view = useAppStore((s) => s.view);
+  const siteData = useAppStore((s) => s.siteData);
+  const siteLoading = useAppStore((s) => s.siteLoading);
   const loadSiteData = useAppStore((s) => s.loadSiteData);
   const initFromUrlHash = useAppStore((s) => s.initFromUrlHash);
-  const shareDecodeWarning = useAppStore((s) => s.shareDecodeWarning);
-  const clearShareWarning = useAppStore((s) => s.clearShareWarning);
-  const showPrintSummary = useAppStore((s) => s.showPrintSummary);
-  const togglePrintSummary = useAppStore((s) => s.togglePrintSummary);
-  const result = useAppStore((s) => s.result);
-  const packId = useAppStore((s) => s.packId);
-  const buildingTypeId = useAppStore((s) => s.buildingTypeId);
-  const selectedConceptId = useAppStore((s) => s.selectedConceptId);
-  const toastMessage = useAppStore((s) => s.toastMessage);
+  const openAppView = useAppStore((s) => s.openAppView);
+  const openLandingView = useAppStore((s) => s.openLandingView);
   const undo = useAppStore((s) => s.undo);
   const redo = useAppStore((s) => s.redo);
   const showToast = useAppStore((s) => s.showToast);
 
+  // Sync URL hash + popstate (Back/Forward between '/' landing and '#app' / '#bkk1_...')
   useEffect(() => {
-    const syncHash = () => {
-      if (typeof window !== 'undefined' && window.location.hash && window.location.hash !== '#') {
-        initFromUrlHash(window.location.hash);
+    const syncFromLocation = (fromPopState = false) => {
+      if (typeof window === 'undefined') return;
+      const hash = window.location.hash;
+      const target = resolveInitialView(hash, window.location.search);
+      if (hash && hash.startsWith('#bkk1_')) {
+        initFromUrlHash(hash);
+      } else if (target === 'app') {
+        openAppView({ pushHistory: false });
+      } else if (fromPopState || useAppStore.getState().view !== target) {
+        openLandingView(false);
       }
     };
-    syncHash();
-    window.addEventListener('hashchange', syncHash);
-    void loadSiteData();
-    return () => window.removeEventListener('hashchange', syncHash);
-  }, [initFromUrlHash, loadSiteData]);
 
+    syncFromLocation(false);
+    const onHashChange = () => syncFromLocation(false);
+    const onPopState = () => syncFromLocation(true);
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [initFromUrlHash, openAppView, openLandingView]);
+
+  // Toggle scrollable body mode on landing vs fullscreen lock inside 3D workbench
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (view === 'landing') {
+      document.documentElement.classList.add('is-landing');
+    } else {
+      document.documentElement.classList.remove('is-landing');
+    }
+  }, [view]);
+
+  // Fetch heavy GeoJSON site context only once user enters the 3D workbench
+  useEffect(() => {
+    if (view === 'app' && !siteData && !siteLoading) {
+      void loadSiteData();
+    }
+  }, [view, siteData, siteLoading, loadSiteData]);
+
+  // Global keyboard shortcuts (Ctrl/Cmd+Z, Ctrl+Shift+Z, Ctrl+Y, Esc) when in workbench
+  useEffect(() => {
+    if (view !== 'app') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isEditable =
@@ -77,96 +100,32 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo, showToast]);
+  }, [view, undo, redo, showToast]);
 
-  const activePack =
-    packId === 'plan4thDraft' && result?.valid && result.activeZoneCode.includes('ย.9')
-      ? RULES_PACKS.plan4thDraftWest
-      : RULES_PACKS[packId];
-  const btCfg =
-    activePack.buildingTypes.find((b) => b.id === buildingTypeId) ?? activePack.buildingTypes[0];
-  const selectedConcept =
-    result?.concepts.find((c) => c.id === selectedConceptId && c.available) ?? null;
+  if (view === 'landing') {
+    return <LandingPage />;
+  }
 
   return (
-    <div className="app-shell">
-      <HeaderBar />
-      {shareDecodeWarning && (
+    <Suspense
+      fallback={
         <div
-          className="banner warn"
-          data-testid="share-decode-warning"
           style={{
-            margin: '8px 16px 0',
+            width: '100%',
+            height: '100%',
             display: 'flex',
-            justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 8,
+            justifyContent: 'center',
+            fontSize: 13,
+            color: 'var(--text-muted)',
           }}
         >
-          <span>{shareDecodeWarning}</span>
-          <button
-            type="button"
-            className="btn compact"
-            onClick={clearShareWarning}
-          >
-            Dismiss
-          </button>
+          Loading 3D feasibility workbench…
         </div>
-      )}
-      <main className="workspace">
-        <section className="map-stage" aria-label="3D Site Canvas">
-          <Suspense
-            fallback={
-              <div
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 13,
-                  color: 'var(--text-muted)',
-                }}
-              >
-                Initializing 3D MapLibre canvas…
-              </div>
-            }
-          >
-            <LazyMapView />
-          </Suspense>
-          <div className="map-overlay-tl">
-            <EdgeEditorOverlay />
-          </div>
-          <div className="map-overlay-bl">
-            <GhostLayersControl />
-          </div>
-        </section>
-        <InspectorPanel />
-      </main>
-
-      {showPrintSummary && result?.valid && (
-        <Suspense fallback={null}>
-          <LazyPrintSummaryModal
-            result={result}
-            pack={activePack}
-            buildingTypeLabel={btCfg?.label ?? buildingTypeId}
-            selectedConcept={selectedConcept}
-            onClose={togglePrintSummary}
-          />
-        </Suspense>
-      )}
-
-      {toastMessage && (
-        <div
-          className="toast-pill"
-          role="status"
-          aria-live="polite"
-          data-testid="history-toast"
-        >
-          {toastMessage}
-        </div>
-      )}
-    </div>
+      }
+    >
+      <LazyWorkbenchShell />
+    </Suspense>
   );
 }
 

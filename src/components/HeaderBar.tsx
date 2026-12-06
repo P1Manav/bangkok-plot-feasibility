@@ -24,6 +24,7 @@ export function HeaderBar() {
   const canRedo = useAppStore((s) => s.historyFuture.length > 0);
   const undo = useAppStore((s) => s.undo);
   const redo = useAppStore((s) => s.redo);
+  const openLandingView = useAppStore((s) => s.openLandingView);
 
   useEffect(() => {
     if (!showShortcuts) return;
@@ -45,7 +46,18 @@ export function HeaderBar() {
 
   return (
     <header className="header-bar">
-      <div className="brand-block">
+      <a
+        href="/"
+        className="brand-block brand-link"
+        data-testid="brand-home-link"
+        title="Back to overview (your current plot stays saved in this session)"
+        onClick={(e) => {
+          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            openLandingView();
+          }
+        }}
+      >
         <div className="brand-mark" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
             <path
@@ -69,7 +81,7 @@ export function HeaderBar() {
             {packId === 'plan2013' ? '2013 ย.7-21' : '4th Draft ย.10-5'})
           </div>
         </div>
-      </div>
+      </a>
 
       <div className="header-controls">
         <div className="seg-group" role="group" aria-label="Plot editing mode">

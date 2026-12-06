@@ -19,7 +19,8 @@ import {
 } from '../src/utils/osmRoadPrefill';
 import { buildPresetsFromRoads, PLOT_PRESETS } from '../src/utils/presets';
 import { formatDelta, formatNumber } from '../src/utils/format';
-import { HISTORY_LIMIT, useAppStore } from '../src/store/useAppStore';
+import { HISTORY_LIMIT, resolveInitialView, useAppStore } from '../src/store/useAppStore';
+import landingSample from '../src/utils/landingSample.json';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import fs from 'node:fs';
@@ -1912,5 +1913,19 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(store.getState().historyPast.length).toBeLessThanOrEqual(HISTORY_LIMIT);
 
     store.getState().dismissToast();
+  });
+
+  it('39. Phase 3 (D3/D4): initial view routes / to landing and #bkk1_ / #app directly to tool, with engine-backed landing numbers', () => {
+    expect(resolveInitialView('', '')).toBe('landing');
+    expect(resolveInitialView('#', '')).toBe('landing');
+    expect(resolveInitialView('#app', '')).toBe('app');
+    expect(resolveInitialView('', '?app=1')).toBe('app');
+    expect(resolveInitialView('#bkk1_eyJ2IjoxfQ', '')).toBe('app');
+    expect(resolveInitialView('#bkk1_corrupted', '')).toBe('app');
+
+    expect(landingSample.packs).toHaveLength(2);
+    expect(landingSample.plotAreaSqm).toBeGreaterThan(2000);
+    expect(landingSample.packs[0].maxAllowedGfaSqm).toBeGreaterThan(landingSample.plotAreaSqm * 4);
+    expect(landingSample.packs[1].maxAllowedGfaSqm).toBeGreaterThan(landingSample.packs[0].maxAllowedGfaSqm);
   });
 });
