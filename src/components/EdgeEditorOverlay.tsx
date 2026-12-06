@@ -170,7 +170,13 @@ export function EdgeEditorOverlay() {
                 value={edge.roadWidthM}
                 onChange={(e) => {
                   const val = Number.parseFloat(e.target.value);
-                  if (Number.isFinite(val)) updateEdge(edge.index, { roadWidthM: val, confirmedWidth: true });
+                  if (Number.isFinite(val)) {
+                    updateEdge(
+                      edge.index,
+                      { roadWidthM: val, confirmedWidth: true },
+                      { coalesceKey: `edge-${edge.index}-width` }
+                    );
+                  }
                 }}
                 className="select-ctrl compact mono"
                 style={{ width: 64, textAlign: 'right' }}

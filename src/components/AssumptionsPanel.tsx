@@ -12,7 +12,7 @@ interface Props {
   buildingCfg: BuildingTypeConfig;
   overrides: AssumptionOverrides;
   assumptionWarnings?: AssumptionWarning[];
-  onChange: (patch: Partial<AssumptionOverrides>) => void;
+  onChange: (patch: Partial<AssumptionOverrides>, opts?: { coalesceKey?: string }) => void;
   onReset: () => void;
 }
 
@@ -151,7 +151,7 @@ export default function AssumptionsPanel({
             max={bounds.avgCondoUnitSizeSqm.max}
             step={1}
             testId="assumption-avg-unit"
-            onCommit={(v) => onChange({ avgCondoUnitSizeSqm: v })}
+            onCommit={(v) => onChange({ avgCondoUnitSizeSqm: v }, { coalesceKey: 'assumption-avg-unit' })}
           />
         </label>
       )}
@@ -169,7 +169,7 @@ export default function AssumptionsPanel({
           max={bounds.floorToFloorMeters.max}
           step={0.1}
           testId="assumption-f2f"
-          onCommit={(v) => onChange({ floorToFloorMeters: v })}
+          onCommit={(v) => onChange({ floorToFloorMeters: v }, { coalesceKey: 'assumption-f2f' })}
         />
       </label>
 
@@ -186,7 +186,7 @@ export default function AssumptionsPanel({
           max={bounds.podiumFloorToFloorMeters.max}
           step={0.1}
           testId="assumption-podium-f2f"
-          onCommit={(v) => onChange({ podiumFloorToFloorMeters: v })}
+          onCommit={(v) => onChange({ podiumFloorToFloorMeters: v }, { coalesceKey: 'assumption-podium-f2f' })}
         />
       </label>
 
@@ -203,7 +203,7 @@ export default function AssumptionsPanel({
           max={bounds.parkingSpaceAreaAllowanceSqm.max}
           step={1}
           testId="assumption-sqm-per-car"
-          onCommit={(v) => onChange({ parkingSpaceAreaAllowanceSqm: v })}
+          onCommit={(v) => onChange({ parkingSpaceAreaAllowanceSqm: v }, { coalesceKey: 'assumption-sqm-per-car' })}
         />
       </label>
 
@@ -220,7 +220,7 @@ export default function AssumptionsPanel({
           max={bounds.maxBasementParkingLevels.max}
           step={1}
           testId="assumption-basement-cap"
-          onCommit={(v) => onChange({ maxBasementParkingLevels: v })}
+          onCommit={(v) => onChange({ maxBasementParkingLevels: v }, { coalesceKey: 'assumption-basement-cap' })}
         />
       </label>
     </div>

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw';
+import { TerraDraw, TerraDrawModeUndoRedo, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw';
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
 import { booleanIntersects, polygon as turfPolygon } from '@turf/turf';
 import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 import type { FloorSlice, GhostStage, LngLatRing } from '../engine';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, type HistorySnapshot } from '../store/useAppStore';
 import { normalizePlotRingCcw } from '../utils/osmRoadPrefill';
 import { PLOT_PRESETS, resolvePreset } from '../utils/presets';
 
@@ -120,6 +120,7 @@ export function MapView() {
   const initialBuildingsPushedRef = useRef(false);
   const lastSyncedKeyRef = useRef<string>('');
   const suppressDrawSyncRef = useRef(false);
+  const dragStartSnapshotRef = useRef<HistorySnapshot | null>(null);
 
   const siteData = useAppStore((s) => s.siteData);
   const theme = useAppStore((s) => s.theme);
@@ -135,6 +136,10 @@ export function MapView() {
   const result = useAppStore((s) => s.result);
 
   const updatePlotFromDraw = useAppStore((s) => s.updatePlotFromDraw);
+  const captureSnapshot = useAppStore((s) => s.captureSnapshot);
+  const recordHistoryFromSnapshot = useAppStore((s) => s.recordHistoryFromSnapshot);
+  const registerDrawHandlers = useAppStore((s) => s.registerDrawHandlers);
+  const clearPlot = useAppStore((s) => s.clearPlot);
   const setDrawMode = useAppStore((s) => s.setDrawMode);
   const selectEdge = useAppStore((s) => s.selectEdge);
 
@@ -439,6 +444,9 @@ export function MapView() {
       // Initialize TerraDraw
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map }),
+        undoRedo: {
+          modeLevel: new TerraDrawModeUndoRedo({ maxStackSize: 50 }),
+        },
         modes: [
           new TerraDrawPolygonMode({
             styles: {
@@ -516,12 +524,17 @@ export function MapView() {
         const normalized = normalizePlotRingCcw(coords);
         const key = ringKey(normalized);
         if (key === lastSyncedKeyRef.current) return;
+        const isSelecting = draw.getMode() === 'select';
+        if (isSelecting && !dragStartSnapshotRef.current) {
+          dragStartSnapshotRef.current = captureSnapshot();
+        }
         lastSyncedKeyRef.current = key;
-        updatePlotFromDraw(normalized, true);
+        updatePlotFromDraw(normalized, true, { recordHistory: !isSelecting, label: 'Reshape plot' });
       });
 
       draw.on('finish', (finishedId) => {
         if (suppressDrawSyncRef.current) return;
+        const modeBefore = draw.getMode();
         const snapshot = draw.getSnapshot();
         // Keep only the newly drawn polygon so single-plot editing stays crisp
         const others = snapshot.filter((f) => f.id !== finishedId && f.geometry.type === 'Polygon').map((f) => f.id as string);
@@ -535,7 +548,19 @@ export function MapView() {
           const coords = finished.geometry.coordinates[0] as LngLatRing;
           const normalized = normalizePlotRingCcw(coords);
           lastSyncedKeyRef.current = ringKey(normalized);
-          updatePlotFromDraw(normalized, false);
+          if (modeBefore === 'polygon') {
+            dragStartSnapshotRef.current = null;
+            updatePlotFromDraw(normalized, false, { recordHistory: true, label: 'Draw plot' });
+          } else {
+            updatePlotFromDraw(normalized, true, { recordHistory: false });
+            if (dragStartSnapshotRef.current) {
+              recordHistoryFromSnapshot(dragStartSnapshotRef.current, 'Reshape plot');
+              dragStartSnapshotRef.current = null;
+            }
+          }
+        } else if (dragStartSnapshotRef.current) {
+          recordHistoryFromSnapshot(dragStartSnapshotRef.current, 'Reshape plot');
+          dragStartSnapshotRef.current = null;
         }
         setDrawMode('select');
         draw.setMode('select');
@@ -545,7 +570,35 @@ export function MapView() {
       setMapLoaded(true);
     });
 
+    const onWindowPointerUp = () => {
+      if (dragStartSnapshotRef.current) {
+        recordHistoryFromSnapshot(dragStartSnapshotRef.current, 'Reshape plot');
+        dragStartSnapshotRef.current = null;
+      }
+    };
+    window.addEventListener('pointerup', onWindowPointerUp);
+
+    registerDrawHandlers(
+      () => {
+        const d = drawRef.current;
+        if (d && d.getMode() === 'polygon' && d.getModeState() === 'drawing' && d.canUndo()) {
+          return d.undo();
+        }
+        return false;
+      },
+      () => {
+        const d = drawRef.current;
+        if (d && d.getMode() === 'polygon' && d.getModeState() === 'drawing') {
+          clearPlot();
+          return true;
+        }
+        return false;
+      }
+    );
+
     return () => {
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      registerDrawHandlers(null, null);
       drawRef.current?.stop();
       drawRef.current = null;
       map.remove();

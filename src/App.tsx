@@ -21,6 +21,10 @@ export function App() {
   const packId = useAppStore((s) => s.packId);
   const buildingTypeId = useAppStore((s) => s.buildingTypeId);
   const selectedConceptId = useAppStore((s) => s.selectedConceptId);
+  const toastMessage = useAppStore((s) => s.toastMessage);
+  const undo = useAppStore((s) => s.undo);
+  const redo = useAppStore((s) => s.redo);
+  const showToast = useAppStore((s) => s.showToast);
 
   useEffect(() => {
     const syncHash = () => {
@@ -33,6 +37,47 @@ export function App() {
     void loadSiteData();
     return () => window.removeEventListener('hashchange', syncHash);
   }, [initFromUrlHash, loadSiteData]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        const st = useAppStore.getState();
+        if (st.showPrintSummary) {
+          st.togglePrintSummary();
+          return;
+        }
+        if (st.cancelDrawHandler?.()) {
+          showToast('Cancelled plot drawing');
+          return;
+        }
+      }
+
+      if (isEditable) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        const st = useAppStore.getState();
+        if (st.drawVertexUndoHandler?.()) {
+          showToast('Removed last draw vertex');
+          return;
+        }
+        undo();
+      } else if ((k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey)) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [undo, redo, showToast]);
 
   const activePack =
     packId === 'plan4thDraft' && result?.valid && result.activeZoneCode.includes('ย.9')
@@ -109,6 +154,17 @@ export function App() {
             onClose={togglePrintSummary}
           />
         </Suspense>
+      )}
+
+      {toastMessage && (
+        <div
+          className="toast-pill"
+          role="status"
+          aria-live="polite"
+          data-testid="history-toast"
+        >
+          {toastMessage}
+        </div>
       )}
     </div>
   );

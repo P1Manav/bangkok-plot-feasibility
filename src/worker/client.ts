@@ -41,6 +41,9 @@ export function scheduleEvaluation(
   onResult: (result: FeasibilityResult) => void,
   onError: (err: Error) => void
 ): void {
+  if (typeof requestAnimationFrame !== 'function' || typeof Worker === 'undefined') {
+    return;
+  }
   pendingCall = { input, onResult, onError };
   if (rafHandle !== null) return;
 

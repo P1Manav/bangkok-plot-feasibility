@@ -305,15 +305,27 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByTestId('data-quality-toggle').click();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });
 
-    // Empty state + unfinished mid-draw vertex clear check & screenshot
+    // Empty state + unfinished mid-draw vertex undo (Ctrl+Z) & clear check + Undo/Redo restore
     await page.getByRole('button', { name: 'Clear' }).click();
     await expect(page.getByText(/No active plot/i)).toBeVisible();
+    // Ctrl+Z restores the cleared plot cleanly, Ctrl+Shift+Z clears it again
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Control+Shift+z');
+    await expect(page.getByText(/No active plot/i)).toBeVisible();
+    // Shortcuts popover toggle check
+    await page.getByTestId('shortcuts-help-btn').click();
+    await expect(page.getByTestId('shortcuts-popover')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('shortcuts-popover')).toBeHidden();
     if (box) {
-      // Place 2 unfinished polygon vertices without closing, then click Clear again
+      // Place 2 unfinished polygon vertices, undo 1 vertex via Ctrl+Z, then Clear
       await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.45);
       await page.waitForTimeout(60);
       await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.45);
       await page.waitForTimeout(60);
+      await page.keyboard.press('Control+z');
+      await expect(page.getByTestId('history-toast')).toContainText(/Removed last draw vertex/i);
       await page.getByRole('button', { name: 'Clear' }).click();
       await expect(page.getByText(/No active plot/i)).toBeVisible();
       await expect(page.getByTestId('kpi-plot-area')).toBeHidden();

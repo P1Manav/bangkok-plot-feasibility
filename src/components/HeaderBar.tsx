@@ -1,7 +1,10 @@
+import { useEffect, useRef, useState } from 'react';
 import { RULES_PACKS, useAppStore } from '../store/useAppStore';
 import { PLOT_PRESETS } from '../utils/presets';
 
 export function HeaderBar() {
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const helpWrapRef = useRef<HTMLDivElement | null>(null);
   const drawMode = useAppStore((s) => s.drawMode);
   const setDrawMode = useAppStore((s) => s.setDrawMode);
   const clearPlot = useAppStore((s) => s.clearPlot);
@@ -17,6 +20,28 @@ export function HeaderBar() {
   const generateShareUrl = useAppStore((s) => s.generateShareUrl);
   const shareFeedback = useAppStore((s) => s.shareFeedback);
   const togglePrintSummary = useAppStore((s) => s.togglePrintSummary);
+  const canUndo = useAppStore((s) => s.historyPast.length > 0);
+  const canRedo = useAppStore((s) => s.historyFuture.length > 0);
+  const undo = useAppStore((s) => s.undo);
+  const redo = useAppStore((s) => s.redo);
+
+  useEffect(() => {
+    if (!showShortcuts) return;
+    const onDown = (e: MouseEvent) => {
+      if (helpWrapRef.current && !helpWrapRef.current.contains(e.target as Node)) {
+        setShowShortcuts(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowShortcuts(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showShortcuts]);
 
   return (
     <header className="header-bar">
@@ -71,6 +96,31 @@ export function HeaderBar() {
             title="Clear current plot and start drawing"
           >
             Clear
+          </button>
+        </div>
+
+        <div className="seg-group" role="group" aria-label="Undo and redo history">
+          <button
+            type="button"
+            className="seg-btn"
+            disabled={!canUndo}
+            onClick={() => undo()}
+            title="Undo (Ctrl+Z / Cmd+Z)"
+            data-testid="undo-btn"
+            aria-label="Undo"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="seg-btn"
+            disabled={!canRedo}
+            onClick={() => redo()}
+            title="Redo (Ctrl+Shift+Z / Ctrl+Y)"
+            data-testid="redo-btn"
+            aria-label="Redo"
+          >
+            Redo
           </button>
         </div>
 
@@ -163,6 +213,49 @@ export function HeaderBar() {
         >
           {theme === 'light' ? 'Dark' : 'Light'}
         </button>
+
+        <div ref={helpWrapRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className="btn compact"
+            onClick={() => setShowShortcuts((v) => !v)}
+            aria-expanded={showShortcuts}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts & tips (?)"
+            data-testid="shortcuts-help-btn"
+          >
+            ?
+          </button>
+          {showShortcuts && (
+            <div className="shortcuts-popover" role="dialog" aria-label="Keyboard shortcuts" data-testid="shortcuts-popover">
+              <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Shortcuts</div>
+              <div className="shortcut-row">
+                <span>Undo last edit / draw vertex</span>
+                <kbd>Ctrl / Cmd + Z</kbd>
+              </div>
+              <div className="shortcut-row">
+                <span>Redo edit</span>
+                <kbd>Ctrl + Shift + Z</kbd>
+              </div>
+              <div className="shortcut-row">
+                <span>Redo (alt)</span>
+                <kbd>Ctrl + Y</kbd>
+              </div>
+              <div className="shortcut-row">
+                <span>Cancel draw / close dialog</span>
+                <kbd>Esc</kbd>
+              </div>
+              <div className="shortcut-row">
+                <span>Reshape parcel live</span>
+                <span>Drag vertices</span>
+              </div>
+              <div className="shortcut-row">
+                <span>Set road width</span>
+                <span>Click edge pill</span>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -19,6 +19,7 @@ import {
 } from '../src/utils/osmRoadPrefill';
 import { buildPresetsFromRoads, PLOT_PRESETS } from '../src/utils/presets';
 import { formatDelta, formatNumber } from '../src/utils/format';
+import { HISTORY_LIMIT, useAppStore } from '../src/store/useAppStore';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import fs from 'node:fs';
@@ -1863,5 +1864,53 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(formatDelta(-0.2, 0, 'm²')).toBe('0 m²');
     expect(formatDelta(-0.04, 1, 'm')).toBe('0.0 m');
     expect(formatDelta(12.3, 0, 'm²')).toBe('+12 m²');
+  });
+
+  it('38. Phase 2 (D2): history undo/redo stack enforces 100 cap, coalesces numeric inputs & drag commits, and ignores UI toggles', () => {
+    const store = useAppStore;
+    store.setState({ historyPast: [], historyFuture: [], toastMessage: null });
+
+    store.getState().setTheme('dark');
+    store.getState().setInspectorTab('edges');
+    store.getState().toggleGhostLayer('caps');
+    store.getState().setSelectedConceptId('A');
+    expect(store.getState().historyPast).toHaveLength(0);
+    store.getState().setTheme('light');
+
+    store.getState().applyPreset('soi-6m');
+    expect(store.getState().activePresetId).toBe('soi-6m');
+    expect(store.getState().historyPast).toHaveLength(1);
+
+    store.getState().updateEdge(0, { roadWidthM: 12 }, { coalesceKey: 'edge-0-width' });
+    store.getState().updateEdge(0, { roadWidthM: 18 }, { coalesceKey: 'edge-0-width' });
+    store.getState().updateEdge(0, { roadWidthM: 30 }, { coalesceKey: 'edge-0-width' });
+    expect(store.getState().historyPast).toHaveLength(2);
+    expect(store.getState().edges[0].roadWidthM).toBe(30);
+
+    expect(store.getState().undo()).toBe(true);
+    expect(store.getState().edges[0].roadWidthM).toBe(6);
+    expect(store.getState().toastMessage).toMatch(/Undid:/);
+
+    expect(store.getState().redo()).toBe(true);
+    expect(store.getState().edges[0].roadWidthM).toBe(30);
+    expect(store.getState().toastMessage).toMatch(/Redid:/);
+
+    const preDrag = store.getState().captureSnapshot();
+    const pRing = store.getState().plotRingLngLat;
+    const shifted1 = pRing.map(([x, y], idx) => (idx === 0 ? [x + 0.00001, y] as [number, number] : [x, y] as [number, number]));
+    const shifted2 = pRing.map(([x, y], idx) => (idx === 0 ? [x + 0.00002, y] as [number, number] : [x, y] as [number, number]));
+    const beforeCount = store.getState().historyPast.length;
+    store.getState().updatePlotFromDraw(shifted1, true, { recordHistory: false });
+    store.getState().updatePlotFromDraw(shifted2, true, { recordHistory: false });
+    expect(store.getState().historyPast.length).toBe(beforeCount);
+    store.getState().recordHistoryFromSnapshot(preDrag, 'Reshape plot');
+    expect(store.getState().historyPast.length).toBe(beforeCount + 1);
+
+    for (let i = 0; i < 120; i++) {
+      store.getState().toggleBonus(i % 2 === 0 ? 'stormwater_retention' : 'public_park_bonus');
+    }
+    expect(store.getState().historyPast.length).toBeLessThanOrEqual(HISTORY_LIMIT);
+
+    store.getState().dismissToast();
   });
 });

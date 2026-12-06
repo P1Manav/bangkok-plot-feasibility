@@ -106,6 +106,28 @@ export interface GhostVisibility {
   contextBuildings: boolean;
 }
 
+export interface HistorySnapshot {
+  plotRingLngLat: LngLatRing;
+  edges: PlotEdgeInput[];
+  activePresetId: string | null;
+  packId: ActivePackId;
+  buildingTypeId: string;
+  activeBonusIds: string[];
+  parkingStrategy: ParkingStrategy;
+  setbackBandMode: SetbackBandMode;
+  assumptionOverrides: AssumptionOverrides;
+}
+
+export interface HistoryEntry {
+  snapshot: HistorySnapshot;
+  label: string;
+  coalesceKey?: string;
+  timestampMs: number;
+}
+
+export const HISTORY_LIMIT = 100;
+export const HISTORY_COALESCE_MS = 400;
+
 interface AppState {
   siteData: SiteContextData | null;
   siteLoading: boolean;
@@ -141,6 +163,12 @@ interface AppState {
   sensitivityRows: RoadWidthSensitivityRow[];
   sensitivityLoading: boolean;
 
+  historyPast: HistoryEntry[];
+  historyFuture: HistoryEntry[];
+  toastMessage: string | null;
+  drawVertexUndoHandler: (() => boolean) | null;
+  cancelDrawHandler: (() => boolean) | null;
+
   loadSiteData: () => Promise<void>;
   initFromUrlHash: (rawHash: string) => boolean;
   clearShareWarning: () => void;
@@ -148,10 +176,18 @@ interface AppState {
   setTheme: (theme: 'light' | 'dark') => void;
   setDrawMode: (mode: DrawMode) => void;
   applyPreset: (presetId: string) => void;
-  updatePlotFromDraw: (ring: LngLatRing, preserveEdgesIfSameCount?: boolean) => void;
+  updatePlotFromDraw: (
+    ring: LngLatRing,
+    preserveEdgesIfSameCount?: boolean,
+    opts?: { recordHistory?: boolean; label?: string }
+  ) => void;
   clearPlot: () => void;
   selectEdge: (index: number | null) => void;
-  updateEdge: (index: number, patch: Partial<Pick<PlotEdgeInput, 'role' | 'roadWidthM' | 'confirmedWidth'>>) => void;
+  updateEdge: (
+    index: number,
+    patch: Partial<Pick<PlotEdgeInput, 'role' | 'roadWidthM' | 'confirmedWidth'>>,
+    opts?: { coalesceKey?: string }
+  ) => void;
   confirmEdgeWidth: (index: number) => void;
   markNearestEdgeAsRoad: () => void;
   setPackId: (packId: ActivePackId) => void;
@@ -159,8 +195,25 @@ interface AppState {
   toggleBonus: (bonusId: string) => void;
   setParkingStrategy: (strategy: ParkingStrategy) => void;
   setSetbackBandMode: (mode: SetbackBandMode) => void;
-  updateAssumptions: (patch: Partial<AssumptionOverrides>) => void;
+  updateAssumptions: (
+    patch: Partial<AssumptionOverrides>,
+    opts?: { coalesceKey?: string }
+  ) => void;
   resetAssumptions: () => void;
+  captureSnapshot: () => HistorySnapshot;
+  recordHistoryFromSnapshot: (
+    before: HistorySnapshot,
+    label: string,
+    coalesceKey?: string
+  ) => void;
+  undo: () => boolean;
+  redo: () => boolean;
+  showToast: (msg: string) => void;
+  dismissToast: () => void;
+  registerDrawHandlers: (
+    undoVertex: (() => boolean) | null,
+    cancelDraw: (() => boolean) | null
+  ) => void;
   setSelectedConceptId: (id: SelectedConceptId) => void;
   setInspectorTab: (tab: InspectorTab) => void;
   toggleGhostLayer: (key: keyof GhostVisibility) => void;
@@ -172,6 +225,47 @@ interface AppState {
 }
 
 const initialPreset = PLOT_PRESETS[0];
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cloneSnapshotFromState(st: AppState): HistorySnapshot {
+  return {
+    plotRingLngLat: st.plotRingLngLat.map((p) => [p[0], p[1]] as [number, number]),
+    edges: st.edges.map((e) => ({ ...e })),
+    activePresetId: st.activePresetId,
+    packId: st.packId,
+    buildingTypeId: st.buildingTypeId,
+    activeBonusIds: [...st.activeBonusIds],
+    parkingStrategy: st.parkingStrategy,
+    setbackBandMode: st.setbackBandMode,
+    assumptionOverrides: { ...st.assumptionOverrides },
+  };
+}
+
+function appendHistoryEntry(
+  past: HistoryEntry[],
+  before: HistorySnapshot,
+  label: string,
+  coalesceKey?: string,
+  nowMs = Date.now()
+): HistoryEntry[] {
+  const last = past[past.length - 1];
+  if (
+    coalesceKey &&
+    last &&
+    last.coalesceKey === coalesceKey &&
+    nowMs - last.timestampMs <= HISTORY_COALESCE_MS
+  ) {
+    const next = past.slice(0, -1);
+    next.push({ ...last, label, timestampMs: nowMs });
+    return next;
+  }
+  const next = [...past, { snapshot: before, label, coalesceKey, timestampMs: nowMs }];
+  if (next.length > HISTORY_LIMIT) {
+    return next.slice(next.length - HISTORY_LIMIT);
+  }
+  return next;
+}
 
 function buildFeasibilityInput(state: AppState): FeasibilityInput {
   return {
@@ -234,6 +328,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   result: null,
   sensitivityRows: [],
   sensitivityLoading: false,
+
+  historyPast: [],
+  historyFuture: [],
+  toastMessage: null,
+  drawVertexUndoHandler: null,
+  cancelDrawHandler: null,
 
   initFromUrlHash: (rawHash) => {
     const trimmed = rawHash.trim();
@@ -353,17 +453,23 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setTheme: (theme) => {
-    document.documentElement.setAttribute('data-theme', theme);
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
     set({ theme });
   },
 
   setDrawMode: (drawMode) => set({ drawMode }),
 
   applyPreset: (presetId) => {
-    const roads = get().siteData?.roads ?? null;
+    const st = get();
+    const roads = st.siteData?.roads ?? null;
     const preset = resolvePreset(presetId, roads);
     if (!preset) return;
+    const before = cloneSnapshotFromState(st);
     set({
+      historyPast: appendHistoryEntry(st.historyPast, before, `Preset: ${preset.label}`),
+      historyFuture: [],
       activePresetId: preset.id,
       drawMode: 'select',
       plotRingLngLat: normalizePlotRingCcw(preset.ring),
@@ -374,36 +480,61 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().runEvaluate();
   },
 
-  updatePlotFromDraw: (ring, preserveEdgesIfSameCount = true) => {
+  updatePlotFromDraw: (ring, preserveEdgesIfSameCount = true, opts) => {
+    const st = get();
+    const before = cloneSnapshotFromState(st);
     const normalized = normalizePlotRingCcw(ring);
     if (normalized.length < 3) {
       cancelPendingEvaluation();
-      set({ plotRingLngLat: [], edges: [], result: null, computing: false, activePresetId: null });
+      set({
+        historyPast:
+          opts?.recordHistory !== false && st.plotRingLngLat.length >= 3
+            ? appendHistoryEntry(st.historyPast, before, opts?.label ?? 'Clear plot')
+            : st.historyPast,
+        historyFuture: opts?.recordHistory !== false ? [] : st.historyFuture,
+        plotRingLngLat: [],
+        edges: [],
+        result: null,
+        computing: false,
+        activePresetId: null,
+      });
       return;
     }
-    const prevEdges = get().edges;
-    const roadsFC = get().siteData?.roads ?? null;
+    const prevEdges = st.edges;
+    const roadsFC = st.siteData?.roads ?? null;
     const baseEdges =
       preserveEdgesIfSameCount && prevEdges.length === normalized.length
         ? prevEdges
         : prefillEdgesFromOsm(normalized, roadsFC);
     const nextEdges = auditEdgeRoadAdjacency(normalized, baseEdges, roadsFC);
 
+    const record = opts?.recordHistory !== false;
     set({
+      historyPast: record
+        ? appendHistoryEntry(st.historyPast, before, opts?.label ?? 'Reshape plot')
+        : st.historyPast,
+      historyFuture: record ? [] : st.historyFuture,
       activePresetId: null,
       plotRingLngLat: normalized,
       edges: nextEdges,
       selectedEdgeIndex:
-        get().selectedEdgeIndex !== null && get().selectedEdgeIndex! < nextEdges.length
-          ? get().selectedEdgeIndex
+        st.selectedEdgeIndex !== null && st.selectedEdgeIndex < nextEdges.length
+          ? st.selectedEdgeIndex
           : null,
     });
     get().runEvaluate();
   },
 
   clearPlot: () => {
+    const st = get();
     cancelPendingEvaluation();
-    set((st) => ({
+    const hadPlot = st.plotRingLngLat.length >= 3;
+    const before = cloneSnapshotFromState(st);
+    set({
+      historyPast: hadPlot
+        ? appendHistoryEntry(st.historyPast, before, 'Clear plot')
+        : st.historyPast,
+      historyFuture: hadPlot ? [] : st.historyFuture,
       activePresetId: null,
       plotRingLngLat: [],
       edges: [],
@@ -413,7 +544,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       sensitivityRows: [],
       drawMode: 'polygon',
       clearCounter: st.clearCounter + 1,
-    }));
+    });
   },
 
   selectEdge: (selectedEdgeIndex) => {
@@ -435,8 +566,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  updateEdge: (index, patch) => {
-    const edges = get().edges.map((e) => {
+  updateEdge: (index, patch, opts) => {
+    const st = get();
+    const before = cloneSnapshotFromState(st);
+    const edges = st.edges.map((e) => {
       if (e.index !== index) return e;
       const role: EdgeRole = patch.role ?? e.role;
       const roadWidthM =
@@ -465,11 +598,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       };
     });
     const auditedEdges = auditEdgeRoadAdjacency(
-      get().plotRingLngLat,
+      st.plotRingLngLat,
       edges,
-      get().siteData?.roads ?? null
+      st.siteData?.roads ?? null
     );
-    set({ edges: auditedEdges });
+    const label =
+      patch.role !== undefined
+        ? `Edge #${index + 1} -> ${patch.role}`
+        : patch.roadWidthM !== undefined
+          ? `Edge #${index + 1} width`
+          : `Confirm Edge #${index + 1}`;
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, label, opts?.coalesceKey),
+      historyFuture: [],
+      edges: auditedEdges,
+    });
     get().runEvaluate();
   },
 
@@ -480,6 +623,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   markNearestEdgeAsRoad: () => {
     const state = get();
     if (state.plotRingLngLat.length < 3) return;
+    const before = cloneSnapshotFromState(state);
     const match = findNearestRoadEdgeMatch(state.plotRingLngLat, state.siteData?.roads ?? null);
     const existing =
       state.edges.length === state.plotRingLngLat.length
@@ -495,50 +639,217 @@ export const useAppStore = create<AppState>((set, get) => ({
       rawEdges,
       state.siteData?.roads ?? null
     );
-    set({ edges, selectedEdgeIndex: match.index });
+    set({
+      historyPast: appendHistoryEntry(state.historyPast, before, 'Mark nearest road'),
+      historyFuture: [],
+      edges,
+      selectedEdgeIndex: match.index,
+    });
     get().runEvaluate();
   },
 
   setPackId: (packId) => {
-    // Filter active bonuses to ones existing in the target pack
+    const st = get();
+    if (st.packId === packId) return;
+    const before = cloneSnapshotFromState(st);
     const targetBonuses = new Set(RULES_PACKS[packId].bonuses.map((b) => b.id));
-    const filteredBonuses = get().activeBonusIds.filter((id) => targetBonuses.has(id));
-    set({ packId, activeBonusIds: filteredBonuses });
+    const filteredBonuses = st.activeBonusIds.filter((id) => targetBonuses.has(id));
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, `Pack: ${packId === 'plan2013' ? '2013' : '4th Draft'}`),
+      historyFuture: [],
+      packId,
+      activeBonusIds: filteredBonuses,
+    });
     get().runEvaluate();
   },
 
   setBuildingTypeId: (buildingTypeId) => {
-    set({ buildingTypeId });
+    const st = get();
+    if (st.buildingTypeId === buildingTypeId) return;
+    const before = cloneSnapshotFromState(st);
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, `Type: ${buildingTypeId}`),
+      historyFuture: [],
+      buildingTypeId,
+    });
     get().runEvaluate();
   },
 
   toggleBonus: (bonusId) => {
-    const cur = get().activeBonusIds;
+    const st = get();
+    const before = cloneSnapshotFromState(st);
+    const cur = st.activeBonusIds;
     const next = cur.includes(bonusId)
       ? cur.filter((id) => id !== bonusId)
       : [...cur, bonusId];
-    set({ activeBonusIds: next });
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, 'Toggle FAR bonus'),
+      historyFuture: [],
+      activeBonusIds: next,
+    });
     get().runEvaluate();
   },
 
   setParkingStrategy: (parkingStrategy) => {
-    set({ parkingStrategy });
+    const st = get();
+    if (st.parkingStrategy === parkingStrategy) return;
+    const before = cloneSnapshotFromState(st);
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, `Parking: ${parkingStrategy}`),
+      historyFuture: [],
+      parkingStrategy,
+    });
     get().runEvaluate();
   },
 
   setSetbackBandMode: (setbackBandMode) => {
-    set({ setbackBandMode });
+    const st = get();
+    if (st.setbackBandMode === setbackBandMode) return;
+    const before = cloneSnapshotFromState(st);
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, `Setback mode: ${setbackBandMode}`),
+      historyFuture: [],
+      setbackBandMode,
+    });
     get().runEvaluate();
   },
 
-  updateAssumptions: (patch) => {
-    set({ assumptionOverrides: { ...get().assumptionOverrides, ...patch } });
+  updateAssumptions: (patch, opts) => {
+    const st = get();
+    const before = cloneSnapshotFromState(st);
+    set({
+      historyPast: appendHistoryEntry(
+        st.historyPast,
+        before,
+        'Update assumption',
+        opts?.coalesceKey
+      ),
+      historyFuture: [],
+      assumptionOverrides: { ...st.assumptionOverrides, ...patch },
+    });
     get().runEvaluate();
   },
 
   resetAssumptions: () => {
-    set({ assumptionOverrides: {} });
+    const st = get();
+    if (Object.keys(st.assumptionOverrides).length === 0) return;
+    const before = cloneSnapshotFromState(st);
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, 'Reset assumptions'),
+      historyFuture: [],
+      assumptionOverrides: {},
+    });
     get().runEvaluate();
+  },
+
+  captureSnapshot: () => cloneSnapshotFromState(get()),
+
+  recordHistoryFromSnapshot: (before, label, coalesceKey) => {
+    const st = get();
+    set({
+      historyPast: appendHistoryEntry(st.historyPast, before, label, coalesceKey),
+      historyFuture: [],
+    });
+  },
+
+  showToast: (msg) => {
+    if (toastTimer) clearTimeout(toastTimer);
+    set({ toastMessage: msg });
+    toastTimer = setTimeout(() => {
+      if (get().toastMessage === msg) set({ toastMessage: null });
+    }, 1700);
+  },
+
+  dismissToast: () => {
+    if (toastTimer) clearTimeout(toastTimer);
+    set({ toastMessage: null });
+  },
+
+  registerDrawHandlers: (drawVertexUndoHandler, cancelDrawHandler) => {
+    set({ drawVertexUndoHandler, cancelDrawHandler });
+  },
+
+  undo: () => {
+    const st = get();
+    if (st.historyPast.length === 0) return false;
+    const entry = st.historyPast[st.historyPast.length - 1];
+    const current = cloneSnapshotFromState(st);
+    const nextPast = st.historyPast.slice(0, -1);
+    const nextFuture = [
+      ...st.historyFuture,
+      { snapshot: current, label: entry.label, timestampMs: Date.now() },
+    ].slice(-HISTORY_LIMIT);
+
+    const restored = entry.snapshot;
+    const emptyPlot = restored.plotRingLngLat.length < 3;
+    if (emptyPlot) cancelPendingEvaluation();
+    const roadsFC = st.siteData?.roads ?? null;
+    const auditedEdges = auditEdgeRoadAdjacency(restored.plotRingLngLat, restored.edges, roadsFC);
+
+    set({
+      historyPast: nextPast,
+      historyFuture: nextFuture,
+      plotRingLngLat: normalizePlotRingCcw(restored.plotRingLngLat),
+      edges: auditedEdges,
+      activePresetId: restored.activePresetId,
+      packId: restored.packId,
+      buildingTypeId: restored.buildingTypeId,
+      activeBonusIds: [...restored.activeBonusIds],
+      parkingStrategy: restored.parkingStrategy,
+      setbackBandMode: restored.setbackBandMode,
+      assumptionOverrides: { ...restored.assumptionOverrides },
+      drawMode: emptyPlot ? 'polygon' : 'select',
+      selectedEdgeIndex:
+        st.selectedEdgeIndex !== null && st.selectedEdgeIndex < auditedEdges.length
+          ? st.selectedEdgeIndex
+          : null,
+      ...(emptyPlot
+        ? { result: null, computing: false, clearCounter: st.clearCounter + 1 }
+        : {}),
+    });
+    if (!emptyPlot) get().runEvaluate();
+    get().showToast(`Undid: ${entry.label}`);
+    return true;
+  },
+
+  redo: () => {
+    const st = get();
+    if (st.historyFuture.length === 0) return false;
+    const entry = st.historyFuture[st.historyFuture.length - 1];
+    const current = cloneSnapshotFromState(st);
+    const nextFuture = st.historyFuture.slice(0, -1);
+    const nextPast = appendHistoryEntry(st.historyPast, current, entry.label);
+
+    const restored = entry.snapshot;
+    const emptyPlot = restored.plotRingLngLat.length < 3;
+    if (emptyPlot) cancelPendingEvaluation();
+    const roadsFC = st.siteData?.roads ?? null;
+    const auditedEdges = auditEdgeRoadAdjacency(restored.plotRingLngLat, restored.edges, roadsFC);
+
+    set({
+      historyPast: nextPast,
+      historyFuture: nextFuture,
+      plotRingLngLat: normalizePlotRingCcw(restored.plotRingLngLat),
+      edges: auditedEdges,
+      activePresetId: restored.activePresetId,
+      packId: restored.packId,
+      buildingTypeId: restored.buildingTypeId,
+      activeBonusIds: [...restored.activeBonusIds],
+      parkingStrategy: restored.parkingStrategy,
+      setbackBandMode: restored.setbackBandMode,
+      assumptionOverrides: { ...restored.assumptionOverrides },
+      drawMode: emptyPlot ? 'polygon' : 'select',
+      selectedEdgeIndex:
+        st.selectedEdgeIndex !== null && st.selectedEdgeIndex < auditedEdges.length
+          ? st.selectedEdgeIndex
+          : null,
+      ...(emptyPlot
+        ? { result: null, computing: false, clearCounter: st.clearCounter + 1 }
+        : {}),
+    });
+    if (!emptyPlot) get().runEvaluate();
+    get().showToast(`Redid: ${entry.label}`);
+    return true;
   },
 
   setSelectedConceptId: (selectedConceptId) => set({ selectedConceptId }),
