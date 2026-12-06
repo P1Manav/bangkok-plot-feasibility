@@ -1,25 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { PLOT_PRESETS } from '../utils/presets';
 import landingSample from '../utils/landingSample.json';
 import { formatNumber } from '../utils/format';
-
-const LazyLandingGlobeHero = lazy(() => import('./LandingGlobeHero'));
-
-function canMountIdleGlobe(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (!window.matchMedia?.('(min-width: 1024px)').matches) return false;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
-  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-  if (nav.connection?.saveData) return false;
-  if ((navigator.hardwareConcurrency ?? 4) < 4) return false;
-  try {
-    const c = document.createElement('canvas');
-    return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 export default function LandingPage() {
   const theme = useAppStore((s) => s.theme);
@@ -27,49 +9,6 @@ export default function LandingPage() {
   const openAppView = useAppStore((s) => s.openAppView);
   const hasEnteredApp = useAppStore((s) => s.hasEnteredApp);
   const plotRingLngLat = useAppStore((s) => s.plotRingLngLat);
-  const previewCardRef = useRef<HTMLDivElement | null>(null);
-  const [mountGlobe, setMountGlobe] = useState(false);
-
-  useEffect(() => {
-    if (mountGlobe || !canMountIdleGlobe()) return;
-    let idleTimer: number | null = null;
-    let idleHandle: number | null = null;
-    const trigger = () => {
-      if (typeof window.requestIdleCallback === 'function') {
-        idleHandle = window.requestIdleCallback(() => setMountGlobe(true), { timeout: 2000 });
-      } else {
-        setMountGlobe(true);
-      }
-    };
-    const el = previewCardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      idleTimer = window.setTimeout(trigger, 3600);
-    } else {
-      const obs = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((e) => e.isIntersecting)) {
-            idleTimer = window.setTimeout(trigger, 3600);
-            obs.disconnect();
-          }
-        },
-        { threshold: 0.2 }
-      );
-      obs.observe(el);
-      return () => {
-        obs.disconnect();
-        if (idleTimer !== null) window.clearTimeout(idleTimer);
-        if (idleHandle !== null && typeof window.cancelIdleCallback === 'function') {
-          window.cancelIdleCallback(idleHandle);
-        }
-      };
-    }
-    return () => {
-      if (idleTimer !== null) window.clearTimeout(idleTimer);
-      if (idleHandle !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleHandle);
-      }
-    };
-  }, [mountGlobe]);
 
   const canResume = hasEnteredApp && plotRingLngLat.length >= 3;
   const p2013 = landingSample.packs[0];
@@ -167,14 +106,10 @@ export default function LandingPage() {
           </div>
 
           <div
-            ref={previewCardRef}
             className="landing-preview-card"
             aria-label="Architectural 3D setback and height-plane diagram"
-            onPointerEnter={() => {
-              if (!mountGlobe && canMountIdleGlobe()) setMountGlobe(true);
-            }}
           >
-            <div className={`landing-preview-stage ${mountGlobe ? 'has-globe' : ''}`}>
+            <div className="landing-preview-stage">
               <svg viewBox="0 0 360 250" className="landing-iso-svg" role="img" aria-label="Isometric diagram showing parcel setbacks, 2x height plane, and podium plus tower massing">
               {/* Road reserve strip */}
               <polygon points="24,185 170,235 205,220 59,170" fill="var(--surface-muted)" stroke="var(--border-strong)" strokeWidth="1" />
@@ -202,14 +137,9 @@ export default function LandingPage() {
               </g>
               <line x1="94" y1="30" x2="122" y2="75" stroke="var(--pass)" strokeWidth="1" strokeDasharray="2 2" strokeOpacity="0.7" />
             </svg>
-              {mountGlobe && (
-                <Suspense fallback={null}>
-                  <LazyLandingGlobeHero theme={theme} />
-                </Suspense>
-              )}
             </div>
             <div className="landing-preview-caption">
-              <span>Interactive 3D globe-to-parcel massing · Phra Khanong zoning</span>
+              <span>Parcel setbacks, 2x height plane &amp; massing diagram · Phra Khanong zoning</span>
             </div>
           </div>
         </section>
