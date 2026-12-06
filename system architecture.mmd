@@ -7,8 +7,7 @@ flowchart TB
     LLM["Local Ollama (qwen2.5:7b) draft translation only + human verification"]
     RULES["Schema-validated packs: plan2013.json, plan4thDraft.json, plan4thDraftWest.json, schema.json (verified / unverified / assumption)"]
     VQ["scripts/verify-quotes.ts: heuristic ASA glyph decode + audit, Tier-1/2 quote, clause, value & claim-support checks"]
-    OCRC["scripts/ocr-crosscheck.ts: offline Tesseract (-l tha) cross-check on 30 ASA PDF page renders"]
-    G25D["scripts/fetch-heights-25d.ts: Google Open Buildings 2.5D Temporal COG (2023-06-30, CC BY 4.0)"]
+    G25D["data-sources/google_25d_phra_khanong.json: Google Open Buildings 2.5D Temporal snapshot (2023-06-30, CC BY 4.0)"]
     OVP["Overpass OSM (ODbL) + Overture Maps (2026-11-18.0 pinned gz / env / duckdb)"]
     BMA["BMA ROAD_BMA GIS (DPW MapServer/0 + Phra Khanong District MapServer/1)"]
     ENRICH["scripts/enrich-site.ts: Google 2.5D infill, OSM>30% cross-check, BMA road matching & per-class LOOCV calibration"]
@@ -17,7 +16,6 @@ flowchart TB
     OCR --> LLM
     LLM --> RULES
     RULES --> VQ
-    RULES --> OCRC
     G25D --> ENRICH
     OVP --> ENRICH
     BMA --> ENRICH

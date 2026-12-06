@@ -45,7 +45,6 @@ Continuous Integration runs automatically on GitHub Actions ([.github/workflows/
 | `npm test` | Run Vitest suite (`engine.test.ts`: 42 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots = 46 total) |
 | `npm run build:presets` | Derive `src/utils/presetsData.json` and `src/utils/landingSample.json` from `public/data/roads.geojson` |
 | `npm run verify:quotes` | Heuristic ASA decode (with per-file audit), Tier-1/2 Thai quote, clause-owner, numeric value & non-numeric claim-support checks (`rules/*.json`) |
-| `npm run ocr:crosscheck` | Offline Tesseract (`-l tha`) cross-check against `30` rendered ASA PDF page samples |
 | `npm run check:paths` | Scan all tracked text files (`ts/tsx/json/yml/md/mjs/mmd/html/css/txt` & dotfiles) for local drive paths, file URIs, or user home directories |
 | `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite ([e2e/feasibility.spec.ts](e2e/feasibility.spec.ts)) |
 | `npm run smoke:live` | Smoke test deployed Vercel URL in headless Chromium (`LIVE_URL` override supported) |
@@ -94,7 +93,6 @@ vercel --prod --yes
 - **Overture Maps:** © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/) (`2026-11-18.0` Buildings/Transportation layers under **ODbL 1.0**; Places/metadata under **CDLA-Permissive-2.0**).
 - **Google Open Buildings 2.5D Temporal & Official BMA GIS (`ROAD_BMA`):** Contains building data from Google Open Buildings 2.5D Temporal Dataset (Google Research, **`2023-06-30` snapshot**, derived from Copernicus Sentinel-2), licensed under [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) (`https://sites.research.google/gr/open-buildings/temporal/`), and official Phra Khanong public road right-of-way (`เขตทาง`) widths from BMA Department of Public Works & District Office ArcGIS layers (`ROAD_BMA`). Across `8,336` deduplicated buildings, `8,073` (`96.85%`) use Google 2.5D, `80` OSM `levels_x_3m`, `3` `osm_height`, `180` continuous residual heuristics (`33` OSM-vs-Google `> 30%` disagreements retain explicit OSM values). Across `1,525` road segments: **`115` verified** (`80` BMA District official, `34` BMA DPW official, `1` `osm_width`) and `1,410` estimated (`775` corridor-measured, `470` `class_default`, `65` one-sided, `62` named overrides, `22` sibling-street, `16` lane estimates; ground-truth calibration `MAE 6.43 m`, `p90 18.0 m` over `114` BMA segments saved in `public/data/road-calibration.json`).
 - **Basemap Vector Tiles, Globe Texture & 3D Renderer:** [OpenFreeMap](https://openfreemap.org/) (`OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, MIT style/code & ODbL data); [NASA Earth Observatory / GIBS](https://gibs.earthdata.nasa.gov/) `BlueMarble_NextGeneration` global raster tiles (**Public Domain**); [IMAGO pseudo-AuthaGraph SVG](https://commons.wikimedia.org/wiki/File:Blank_world_map_AuthaGraph_projection.svg) by Justinkunimune (**CC0 1.0 Public Domain**, Natural Earth borders); [Three.js](https://threejs.org/) (`three`, **MIT License**) for the lazy-loaded custom WebGL site/shadow layer.
-- **Documentation Additions:** [docs/VERIFICATION_LEDGER.md](docs/VERIFICATION_LEDGER.md) (external review proof ledger) and [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md) (deliverables map).
 - **Primary Thai Regulatory Sources:**
   - Bangkok Comprehensive Plan B.E. 2556 (`mr56-bma-full.pdf`, Royal Gazette Vol. 130 Part 41 Kor, 16 May B.E. 2556).
   - Draft 4th Revision of the Bangkok Comprehensive Plan (Committee-approved `9 April 2026` -> `90-day public posting` -> targeted enactment `~2027`; `plan4bangkok.com` `09_ข้อกำหนดฯ`, `11_แนบท้ายฯ`).
@@ -112,6 +110,5 @@ vercel --prod --yes
 - [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) — Engineering and legal interpretation judgment calls.
 - [docs/AI_MISSES.md](docs/AI_MISSES.md) — Running log of where initial AI/LLM assumptions differed from primary Thai statutory texts.
 - [docs/EXTENDING.md](docs/EXTENDING.md) — Worked `< 10-minute` examples for adding sub-zones, setback rules, and building types.
-- [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) — 5-minute walkthrough and live-edit curveball guide.
 - [DECISIONS.md](DECISIONS.md) — Architectural & product choices.
 - [KNOWN_ISSUES.md](KNOWN_ISSUES.md) — Known gaps and roadmap.

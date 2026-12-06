@@ -33,6 +33,7 @@ export function walkDirectoryFiles(rootDir) {
         entry.name === 'node_modules' ||
         entry.name === 'dist' ||
         entry.name === '.git' ||
+        entry.name === '_local' ||
         entry.name === 'test-results' ||
         entry.name === 'playwright-report'
       ) {
