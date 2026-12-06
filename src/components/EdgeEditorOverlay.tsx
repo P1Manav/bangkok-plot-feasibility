@@ -37,11 +37,16 @@ export function EdgeEditorOverlay() {
   if (!edge) return null;
 
   const calMeta = siteData?.qualityMeta?.roadCalibration;
+  const methodStats = calMeta?.byMethod?.[edge.widthSource ?? ''];
   const methodUnc =
-    calMeta?.byMethod?.[edge.widthSource ?? '']?.p90ErrorM ??
+    methodStats?.uncertaintyM ??
+    methodStats?.p90ErrorM ??
+    calMeta?.overall?.uncertaintyM ??
     calMeta?.overall?.p90ErrorM ??
     3.5;
   const roundedUnc = Math.max(1.5, Math.ceil(methodUnc * 2) / 2);
+  const coveragePct =
+    methodStats?.coveragePct ?? calMeta?.overall?.coveragePct ?? 88;
 
   return (
     <div className="floating-card" data-testid="edge-editor-card">
@@ -102,7 +107,7 @@ export function EdgeEditorOverlay() {
               }}
             >
               <span data-testid="edge-width-source-note">
-                About <strong>{edge.roadWidthM.toFixed(1)} m</strong>, typically within ±{roundedUnc.toFixed(1)} m (calibrated BMA p90; not a guarantee).
+                About <strong>{edge.roadWidthM.toFixed(1)} m</strong>, within ±{roundedUnc.toFixed(1)} m (covers {Math.round(coveragePct)}% of BMA ground-truth roads; not a guarantee — see sensitivity table below).
               </span>
               <button
                 type="button"

@@ -22,6 +22,8 @@ export interface RuleEntry<T = number | boolean | string | null> {
   source: RuleSource;
   status: VerificationStatus;
   matchTier?: QuoteMatchTier;
+  supportType?: 'explicit' | 'inferred';
+  keywordsInExcerpt?: string[];
   thaiExcerpt?: string;
   notes?: string;
 }
@@ -51,7 +53,6 @@ export interface BuildingTypeConfig {
   thaiLegalTerm: string;
   allowedInZone: boolean;
   farApplies: boolean;
-  enclosedParkingCountsTowardFar: boolean;
   osrApplies: boolean;
   bcaMinOpenSpacePlotPercent: RuleEntry<number>;
   floorToFloorMeters: RuleEntry<number>;
@@ -115,7 +116,7 @@ export interface RulesPack {
     bonusCombinedTotalCapPercent: RuleEntry<number>;
     parkingUnitThresholdSqm: RuleEntry<number>;
     parkingLargeBuildingRatioSqm: RuleEntry<number>;
-    enclosedParkingCountsTowardFar: RuleEntry<boolean>;
+    podiumParkingCountsTowardFar: RuleEntry<boolean>;
     basementParkingCountsTowardFar: RuleEntry<boolean>;
     parkingSpaceAreaAllowanceSqm: RuleEntry<number>;
     setbackBandGovernsByWholeBuilding: RuleEntry<boolean>;
@@ -161,6 +162,15 @@ export interface AssumptionOverrides {
   podiumFloorToFloorMeters?: number;
   parkingSpaceAreaAllowanceSqm?: number;
   maxBasementParkingLevels?: number;
+  basementParkingCountsTowardFar?: boolean;
+}
+
+export interface AssumptionWarning {
+  field: keyof AssumptionOverrides | string;
+  label: string;
+  inputValue: string | number;
+  appliedValue: number;
+  reason: string;
 }
 
 export interface FeasibilityInput {
@@ -232,6 +242,9 @@ export interface ConceptDesign {
   unavailableReason?: string;
   slices: FloorSlice[];
   totalGfaSqm: number;
+  farTotalGfaSqm: number;
+  basementGfaCountedSqm: number;
+  podiumParkingGfaExcludedSqm: number;
   netSaleableAreaSqm: number;
   coreAreaSqm: number;
   estimatedUnitCount: number;
@@ -285,6 +298,7 @@ export interface FeasibilityResult {
   dependsOnEstimatedRoadWidth: boolean;
   estimatedRoadEdgesAffecting: number[];
   validationWarnings: string[];
+  assumptionWarnings: AssumptionWarning[];
   repairedFromSelfIntersection: boolean;
   outsideZone: boolean;
   straddlingZone: boolean;
@@ -312,6 +326,15 @@ export interface FeasibilityResult {
     gfaDeltaSqm: number;
     wholeMaxHeightM: number;
     perWallMaxHeightM: number;
+    heightDeltaM: number;
+  };
+  basementParkingCountsTowardFar: boolean;
+  basementFarConflictDelta?: {
+    countBasementGfaSqm: number;
+    exemptBasementGfaSqm: number;
+    gfaDeltaSqm: number;
+    countBasementMaxHeightM: number;
+    exemptBasementMaxHeightM: number;
     heightDeltaM: number;
   };
   bindingRoadConfidence: 'verified_bma' | 'user_confirmed' | 'estimated' | 'none';

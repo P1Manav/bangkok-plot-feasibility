@@ -46,14 +46,32 @@ export interface RoadCalibrationGroupStats {
   count: number;
   maeM: number;
   p90ErrorM: number;
+  coveragePct?: number;
+  uncertaintyM?: number;
+  chosenMethod?: string;
+  baselineMaeM?: number;
 }
 
 export interface RoadCalibrationMeta {
   groundTruthSegmentsCount: number;
   generatedFrom: string;
+  evaluationProtocol?: string;
   overall: RoadCalibrationGroupStats;
   byMethod: Record<string, RoadCalibrationGroupStats>;
   byHighwayClass: Record<string, RoadCalibrationGroupStats>;
+  loocvByClass?: Record<
+    string,
+    {
+      count: number;
+      chosenMethod: string;
+      chosenMaeM: number;
+      baselineMaeM: number;
+      p90ErrorM: number;
+      uncertaintyM: number;
+      coveragePct: number;
+      methods: Record<string, { maeM: number; p90ErrorM: number; coveragePct: number }>;
+    }
+  >;
 }
 
 export interface DataQualityMeta {
@@ -228,6 +246,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       return false;
     }
     const s = decoded.state;
+    const warningMsg =
+      decoded.assumptionWarnings.length > 0
+        ? `Share link had out-of-range assumptions (clamped): ${decoded.assumptionWarnings
+            .map((w) => `${w.label} (${w.inputValue} -> ${w.appliedValue})`)
+            .join('; ')}`
+        : null;
     set({
       activePresetId: null,
       drawMode: 'select',
@@ -239,7 +263,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       parkingStrategy: s.parkingStrategy,
       setbackBandMode: s.setbackBandMode,
       assumptionOverrides: s.assumptionOverrides,
-      shareDecodeWarning: null,
+      shareDecodeWarning: warningMsg,
       selectedEdgeIndex: null,
     });
     if (get().siteData) get().runEvaluate();

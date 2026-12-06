@@ -64,6 +64,8 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     const inspector = page.getByLabel('Feasibility inspector');
     await page.getByTestId('building-type-select').selectOption('office');
     await expect(inspector.getByText(/Lobby Podium \+ Office Tower|Deep-Plate Office Block/i)).toBeVisible();
+    await page.getByTestId('building-type-select').selectOption('hotel');
+    await expect(inspector.getByText(/Hotel Tower|Guestroom Wing/i).first()).toBeVisible();
     await page.getByTestId('building-type-select').selectOption('mixed_use');
     await expect(inspector.getByText(/Retail Podium/i).first()).toBeVisible();
     await page.getByTestId('building-type-select').selectOption('condo');
@@ -223,6 +225,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('estimated-road-dependency-banner')).toBeVisible();
     await page.getByTestId('inspector-tab-edges').click();
     await page.locator('.edge-row', { hasText: /Road \(/ }).first().click();
+    await expect(page.getByTestId('edge-width-source-note')).toContainText(/covers \d+% of BMA ground-truth roads/i);
     await expect(page.getByTestId('confirm-edge-width-btn')).toBeVisible();
     await page.getByTestId('confirm-edge-width-btn').click();
     await expect(page.getByTestId('road-confidence-badge')).toContainText(/user-confirmed/i);
@@ -244,11 +247,20 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByTestId('mark-nearest-road-btn').click();
     await expect(page.getByTestId('no-road-banner')).toBeHidden();
 
-    // Return to L-Sukhumvit for Assumptions, Share Link, Print Summary, Binding Constraint, Data Quality & out-of-zone
+    // Return to L-Sukhumvit for Basement FAR toggle, Assumptions bounds clamping, Share Link, Print Summary, Binding Constraint & Data Quality
     await page.getByLabel('Plot preset').selectOption('l-sukhumvit');
     await expect(page.getByTestId('road-confidence-badge')).toContainText(/verified \(BMA\)/i);
+    await expect(page.getByTestId('basement-far-delta')).toBeVisible();
+    await page.getByTestId('basement-far-no').click();
+    await expect(page.getByTestId('parking-basement')).toContainText(/FAR Exempt/i);
+    await page.getByTestId('basement-far-yes').click();
+    await expect(page.getByTestId('parking-basement')).toContainText(/FAR Counted/i);
+
     await page.getByTestId('assumptions-toggle-btn').click();
     await expect(page.getByTestId('assumptions-panel')).toBeVisible();
+    await page.getByTestId('assumption-f2f').fill('0.5');
+    await expect(page.getByTestId('assumption-warnings')).toBeVisible();
+    await page.getByTestId('reset-assumptions-btn').click();
     await page.getByTestId('assumption-avg-unit').fill('65');
     await page.getByTestId('assumptions-toggle-btn').click();
 
@@ -286,6 +298,7 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await expect(page.getByTestId('google-snapshot-caveat')).toContainText(/2023-06-30/);
     await expect(page.getByTestId('osm-google-disagreements')).toContainText(/33/);
     await expect(page.getByTestId('road-calibration-section')).toContainText(/114 BMA/i);
+    await expect(page.getByTestId('road-calibration-section')).toContainText(/LOOCV MAE/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/google_25d_temporal/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/bma_dpw_official/i);
     await expect(page.getByTestId('data-quality-panel')).toContainText(/bma_district_official/i);
@@ -322,9 +335,11 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/09-out-of-zone-or-far-west.png` });
     }
 
-    // Invalid hash graceful recovery + valid share hash restoration across navigation
+    // Invalid hash graceful recovery + out-of-range assumption share token + valid share hash restoration
     await page.goto('/#bkk1_corrupted_invalid');
     await expect(page.getByTestId('share-decode-warning')).toBeVisible({ timeout: 20_000 });
+    await page.goto('/#bkk1_eyJ2IjoxLCJwIjpbWzEwMC42MDUzLDEzLjY5NDJdLFsxMDAuNjA1ODUsMTMuNjk0Ml0sWzEwMC42MDU4NSwxMy42OTQ2XSxbMTAwLjYwNTMsMTMuNjk0Nl1dLCJlIjpbWzAsMSwzMCwxLDBdXSwiYnQiOiJjb25kbyIsInBrIjoicGxhbjIwMTMiLCJibiI6W10sInBzIjowLCJzYiI6MCwiYnAiOjAsIm92Ijp7ImZsb29yVG9GbG9vck1ldGVycyI6MC41LCJhdmdDb25kb1VuaXRTaXplU3FtIjowfX0');
+    await expect(page.getByTestId('share-decode-warning')).toContainText(/clamped/i, { timeout: 20_000 });
     await page.goto(`/${sharedHash}`);
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('share-decode-warning')).toBeHidden();

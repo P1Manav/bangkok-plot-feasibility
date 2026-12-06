@@ -1,16 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-interface RuleLike {
+export interface RuleLike {
   id?: string;
   label?: string;
   value?: unknown;
   applicableToCondo?: boolean;
   status?: string;
   matchTier?: 'strict' | 'lenient';
+  supportType?: 'explicit' | 'inferred';
+  keywordsInExcerpt?: string[];
   sourceFile?: string;
   thaiExcerpt?: string;
   source?: { document?: string; clause?: string; urlOrPage?: string };
+}
+
+export interface SubstitutionStat {
+  sourceFile: string;
+  rule: string;
+  count: number;
+  samples: string[];
 }
 
 export function thaiDigitsToArabic(input: string): string {
@@ -95,62 +104,104 @@ export function extractQuoteNumbers(excerpt: string): number[] {
 }
 
 /**
- * Losslessly decodes legacy ASA PDF font / PUA encodings while preserving every Thai tone mark
- * (`่ ้ ๊ ๋ ์`). Does NOT strip tone marks.
+ * Legacy ASA PDF glyph heuristic decode, audited per-file and OCR cross-checked on 30 samples.
+ * Decodes PUA ligatures (\uF701-\uF714) and file-scoped ASCII tone glyphs while preserving genuine digits
+ * (never rewrites digits preceded by whitespace/clauses or followed by units).
  */
-export function decodeLegacyAsaGlyphs(input: string, sourceFile?: string): string {
-  let s = input;
-  const puaMap: Record<string, string> = {
-    '\uf701': 'ิ',
-    '\uf702': 'ี',
-    '\uf703': 'ึ',
-    '\uf704': 'ื',
-    '\uf705': '่',
-    '\uf706': '้',
-    '\uf70a': '่',
-    '\uf70b': '้',
-    '\uf70c': '๊',
-    '\uf70d': '๋',
-    '\uf70e': '์',
-    '\uf710': 'ั',
-    '\uf711': '็',
-    '\uf712': '็',
-    '\uf713': '่',
-    '\uf714': '้',
+export function decodeLegacyAsaGlyphsWithAudit(
+  input: string,
+  sourceFile?: string
+): { decoded: string; audit: SubstitutionStat[] } {
+  const sf = sourceFile ?? '(inline)';
+  const audit: SubstitutionStat[] = [];
+
+  const trackReplace = (text: string, ruleName: string, re: RegExp, rep: string): string => {
+    let count = 0;
+    const samples: string[] = [];
+    const out = text.replace(re, (m, ...args) => {
+      const offset = args[args.length - 2] as number;
+      count++;
+      if (samples.length < 3 && typeof offset === 'number') {
+        const ctx = text
+          .slice(Math.max(0, offset - 6), Math.min(text.length, offset + m.length + 6))
+          .replace(/\r?\n/g, ' ');
+        samples.push(`${ctx} -> ${rep}`);
+      }
+      return rep;
+    });
+    if (count > 0) audit.push({ sourceFile: sf, rule: ruleName, count, samples });
+    return out;
   };
-  for (const [k, v] of Object.entries(puaMap)) {
-    s = s.split(k).join(v);
+
+  let s = input;
+  const puaMap: Array<[RegExp, string, string]> = [
+    [/\uf701/g, 'ิ', 'PUA_f701->ิ'],
+    [/\uf702/g, 'ี', 'PUA_f702->ี'],
+    [/\uf703/g, 'ึ', 'PUA_f703->ึ'],
+    [/\uf704/g, 'ื', 'PUA_f704->ื'],
+    [/\uf705|\uf70a|\uf713/g, '่', 'PUA_mai_ek->่'],
+    [/\uf706|\uf70b|\uf714/g, '้', 'PUA_mai_tho->้'],
+    [/\uf70c/g, '๊', 'PUA_mai_tri->๊'],
+    [/\uf70d/g, '๋', 'PUA_mai_chattawa->๋'],
+    [/\uf70e/g, '์', 'PUA_thanthakhat->์'],
+    [/\uf710/g, 'ั', 'PUA_f710->ั'],
+    [/\uf711|\uf712/g, '็', 'PUA_maitaikhu->็'],
+  ];
+  for (const [re, rep, label] of puaMap) {
+    s = trackReplace(s, label, re, rep);
   }
 
-  // File-exact control glyphs used by legacy ASA PDF fonts (discovered by inspecting raw bytes)
+  // File-exact control glyphs used by legacy ASA PDF fonts
   if (sourceFile === 'bma2544.txt') {
-    s = s.split('\u0017').join('่').split('\u0012').join('้');
+    s = trackReplace(s, 'ctrl_0x17->่', /\u0017/g, '่');
+    s = trackReplace(s, 'ctrl_0x12->้', /\u0012/g, '้');
   } else if (sourceFile === 'mr35-33-upd69.txt') {
-    s = s.split('\u0017').join('้').split('\u001a').join('่');
+    s = trackReplace(s, 'ctrl_0x17->้', /\u0017/g, '้');
+    s = trackReplace(s, 'ctrl_0x1a->่', /\u001a/g, '่');
   } else {
-    s = s.split('\u001a').join('่').split('\u0012').join('้').split('\u0017').join('้');
+    s = trackReplace(s, 'ctrl_0x1a->่', /\u001a/g, '่');
+    s = trackReplace(s, 'ctrl_0x12->้', /\u0012/g, '้');
+    s = trackReplace(s, 'ctrl_0x17->้', /\u0017/g, '้');
   }
 
-  // Legacy ASA ASCII tone-mark substitutions immediately after Thai glyphs (tone marks preserved!)
-  s = s.replace(/(?<=[\u0E00-\u0E7F])\u0007(?=[\u0E00-\u0E7F]|\s|$)/g, '่');
-  s = s.replace(/(?<=[\u0E00-\u0E7F])>(?=[\u0E00-\u0E7F]|\s|$)/g, '้');
-  s = s.replace(/(?<=[\u0E00-\u0E7F])\+(?=[\u0E00-\u0E7F]|\s|$)/g, '่');
-  s = s.replace(/(?<=[\u0E00-\u0E7F])=(?=[\u0E00-\u0E7F]|\s|$)/g, '้');
-  if (!sourceFile || sourceFile === 'mr35-33-upd69.txt') {
-    s = s.replace(/(?<=[\u0E00-\u0E7F])4(?=[\u0E00-\u0E7F]|\s|$)/g, '่');
-    s = s.replace(/(?<=[\u0E00-\u0E7F])3(?=[\u0E00-\u0E7F]|\s|$)/g, '้');
+  // Legacy ASA ASCII tone-mark substitutions immediately after Thai glyphs (restricted & unit-guarded)
+  s = trackReplace(s, 'ctrl_0x07->่', /(?<=[\u0E00-\u0E7F])\u0007(?=[\u0E00-\u0E7F]|\s|$)/g, '่');
+  s = trackReplace(s, 'ascii_gt->้', /(?<=[\u0E00-\u0E7F])>(?=[\u0E00-\u0E7F]|\s|$)/g, '้');
+  s = trackReplace(s, 'ascii_plus->่', /(?<=[\u0E00-\u0E7F])\+(?=[\u0E00-\u0E7F]|\s|$)/g, '่');
+  s = trackReplace(s, 'ascii_eq->้', /(?<=[\u0E00-\u0E7F])=(?=[\u0E00-\u0E7F]|\s|$)/g, '้');
+
+  // Strict guard for digits 3/4 in mr35-33-upd69.txt:
+  // Only match after Thai upper-combining vowels / nikhahit (ั ิ ี ึ ื ํ), NEVER after base consonants (so "ข้อ3", "สูง 3 เมตร", "สูง3เมตร", "ชั้น4" are untouched)
+  if (sourceFile === 'mr35-33-upd69.txt') {
+    const unitGuard = '(?!(?:\\s*(?:เมตร|ตารางเมตร|ตัน|คัน|ห้อง|ชั้น|ปี|บาท)))';
+    s = trackReplace(
+      s,
+      'ascii_digit4->่',
+      new RegExp(`(?<=[\\u0E31\\u0E34\\u0E35\\u0E36\\u0E37\\u0E4D])4(?=[\\u0E00-\\u0E7F]|\\s|$)${unitGuard}`, 'g'),
+      '่'
+    );
+    s = trackReplace(
+      s,
+      'ascii_digit3->้',
+      new RegExp(`(?<=[\\u0E31\\u0E34\\u0E35\\u0E36\\u0E37\\u0E4D])3(?=[\\u0E00-\\u0E7F]|\\s|$)${unitGuard}`, 'g'),
+      '้'
+    );
   }
 
   // Normalize decomposed nikhahit + tone + sara-aa (`ํ` + tone? + `า` -> tone? + `ำ`) and NFC
   s = s.replace(/\u0E4D([\u0E48-\u0E4C]?)\u0E32/g, '$1\u0E33');
-  return s.normalize('NFC');
+  return { decoded: s.normalize('NFC'), audit };
 }
 
-function normTier1(input: string, sourceFile?: string): string {
+export function decodeLegacyAsaGlyphs(input: string, sourceFile?: string): string {
+  return decodeLegacyAsaGlyphsWithAudit(input, sourceFile).decoded;
+}
+
+export function normTier1(input: string, sourceFile?: string): string {
   return decodeLegacyAsaGlyphs(input, sourceFile).replace(/\s+/g, '');
 }
 
-function normThaiTier2(input: string, sourceFile?: string): string {
+export function normThaiTier2(input: string, sourceFile?: string): string {
   return normTier1(input, sourceFile).replace(/[\u0E48-\u0E4C]/g, '');
 }
 
@@ -177,23 +228,25 @@ function buildClauseSections(rawDecoded: string, normFn: (s: string) => string):
   return sections;
 }
 
-function loadCorpus(dataDir: string): Record<string, CorpusDoc> {
-  const out: Record<string, CorpusDoc> = {};
+function loadCorpus(dataDir: string): { docs: Record<string, CorpusDoc>; audits: SubstitutionStat[] } {
+  const docs: Record<string, CorpusDoc> = {};
+  const audits: SubstitutionStat[] = [];
   if (!fs.existsSync(dataDir)) {
     throw new Error(`Missing data-sources directory: ${dataDir}`);
   }
-  for (const fn of fs.readdirSync(dataDir)) {
+  for (const fn of fs.readdirSync(dataDir).sort()) {
     if (!fn.endsWith('.txt')) continue;
     const raw = fs.readFileSync(path.join(dataDir, fn), 'utf8');
-    const decoded = decodeLegacyAsaGlyphs(raw, fn);
-    out[fn] = {
+    const { decoded, audit } = decodeLegacyAsaGlyphsWithAudit(raw, fn);
+    audits.push(...audit);
+    docs[fn] = {
       tier1: decoded.replace(/\s+/g, ''),
       tier2: decoded.replace(/[\u0E48-\u0E4C]/g, '').replace(/\s+/g, ''),
       sectionsTier1: buildClauseSections(decoded, (s) => s.replace(/\s+/g, '')),
       sectionsTier2: buildClauseSections(decoded, (s) => s.replace(/[\u0E48-\u0E4C]/g, '').replace(/\s+/g, '')),
     };
   }
-  return out;
+  return { docs, audits };
 }
 
 function extractClauseNumbers(clauseText: string): string[] {
@@ -262,8 +315,9 @@ export function verifyPackQuotes(
   warnings: QuoteWarning[];
   failures: QuoteFailure[];
   downgraded: number;
+  substitutionAudit: SubstitutionStat[];
 } {
-  const corpus = loadCorpus(dataDir);
+  const { docs: corpus, audits: substitutionAudit } = loadCorpus(dataDir);
   const failures: QuoteFailure[] = [];
   const warnings: QuoteWarning[] = [];
   let checkedVerified = 0;
@@ -283,32 +337,26 @@ export function verifyPackQuotes(
       if (entry.status !== 'verified') return;
       checkedVerified++;
       const excerpt = (entry.thaiExcerpt ?? '').trim();
-      if (!excerpt) {
+      const failAndMaybeDowngrade = (reason: string) => {
         failures.push({
           packFile: relPack,
           rulePath,
-          reason: 'Missing thaiExcerpt for verified rule',
-          excerpt: '',
+          reason,
+          excerpt: excerpt.slice(0, 120),
         });
         if (autoDowngrade) {
           entry.status = 'unverified';
           downgraded++;
           dirty = true;
         }
+      };
+
+      if (!excerpt) {
+        failAndMaybeDowngrade('Missing thaiExcerpt for verified rule');
         return;
       }
       if (excerpt.includes('...') || excerpt.includes('…')) {
-        failures.push({
-          packFile: relPack,
-          rulePath,
-          reason: 'Excerpt contains elision ("...") instead of contiguous primary text',
-          excerpt,
-        });
-        if (autoDowngrade) {
-          entry.status = 'unverified';
-          downgraded++;
-          dirty = true;
-        }
+        failAndMaybeDowngrade('Excerpt contains elision ("...") instead of contiguous primary text');
         return;
       }
 
@@ -356,47 +404,23 @@ export function verifyPackQuotes(
       }
 
       if (matchedTier === 0) {
-        failures.push({
-          packFile: relPack,
-          rulePath,
-          reason: `Quote not found verbatim in ${entry.sourceFile ?? 'data-sources/*.txt'}`,
-          excerpt: excerpt.slice(0, 120),
-        });
-        if (autoDowngrade) {
-          entry.status = 'unverified';
-          downgraded++;
-          dirty = true;
-        }
+        failAndMaybeDowngrade(`Quote not found verbatim in ${entry.sourceFile ?? 'data-sources/*.txt'}`);
         return;
       }
 
       if (clauseMismatchReason) {
-        failures.push({
-          packFile: relPack,
-          rulePath,
-          reason: clauseMismatchReason,
-          excerpt: excerpt.slice(0, 120),
-        });
-        if (autoDowngrade) {
-          entry.status = 'unverified';
-          downgraded++;
-          dirty = true;
-        }
+        failAndMaybeDowngrade(clauseMismatchReason);
         return;
       }
 
-      // Enforce declared matchTier consistency
       if (entry.matchTier === 'strict' && matchedTier === 2) {
-        failures.push({
-          packFile: relPack,
-          rulePath,
-          reason: `Declared matchTier="strict" but quote matched only under lenient tone-mark stripping`,
-          excerpt: excerpt.slice(0, 120),
-        });
+        failAndMaybeDowngrade(
+          'Declared matchTier="strict" but quote matched only under lenient tone-mark stripping'
+        );
         return;
       }
 
-      // 3. Value check (numbers + Thai digits/ratios + inclusive FAR boolean semantics)
+      // 2. Claim-support & Value verification
       if (typeof entry.value === 'number' && Number.isFinite(entry.value)) {
         const isIneligibleBonusSentinel =
           rulePath.startsWith('bonuses.') &&
@@ -412,29 +436,29 @@ export function verifyPackQuotes(
               (pctEquivalent !== null && Math.abs(n - pctEquivalent) < 1e-4)
           );
           if (!valueMatched) {
-            failures.push({
-              packFile: relPack,
-              rulePath,
-              reason: `Rule value ${v} not confirmed in quote numbers [${parsedNums.join(', ')}]`,
-              excerpt: excerpt.slice(0, 120),
-            });
-            if (autoDowngrade) {
-              entry.status = 'unverified';
-              downgraded++;
-              dirty = true;
-            }
+            failAndMaybeDowngrade(`Rule value ${v} not confirmed in quote numbers [${parsedNums.join(', ')}]`);
             return;
           }
         }
-      } else if (entry.id === 'enclosedParkingCountsTowardFar' && entry.value === true) {
+      } else {
+        // Task B.1: Mandatory claim-support check for ALL verified non-numeric (boolean / string) rules
+        if (entry.supportType !== 'explicit') {
+          failAndMaybeDowngrade(
+            `Non-numeric verified rule requires supportType="explicit" (got "${entry.supportType ?? 'missing'}")`
+          );
+          return;
+        }
+        const kws = entry.keywordsInExcerpt ?? [];
+        if (!Array.isArray(kws) || kws.length === 0) {
+          failAndMaybeDowngrade('Non-numeric verified rule requires non-empty keywordsInExcerpt');
+          return;
+        }
         const normEx = normTier1(excerpt, matchedFile);
-        if (!normEx.includes('ทุกชั้นของอาคารทุกหลัง')) {
-          failures.push({
-            packFile: relPack,
-            rulePath,
-            reason: 'Inclusive all-floors wording ("ทุกชั้นของอาคารทุกหลัง") missing from quote',
-            excerpt: excerpt.slice(0, 120),
-          });
+        const missingKws = kws.filter((kw) => !normEx.includes(normTier1(kw, matchedFile)));
+        if (missingKws.length > 0) {
+          failAndMaybeDowngrade(
+            `Non-numeric verified quote missing required support keyword(s): [${missingKws.join(', ')}]`
+          );
           return;
         }
       }
@@ -471,7 +495,14 @@ export function verifyPackQuotes(
     }
   }
 
-  return { checkedVerified, tier1Passes, warnings, failures, downgraded };
+  return {
+    checkedVerified,
+    tier1Passes,
+    warnings,
+    failures,
+    downgraded,
+    substitutionAudit,
+  };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]).endsWith('verify-quotes.ts');
@@ -483,6 +514,22 @@ if (isMain) {
     `[verify-quotes] ${res.checkedVerified} verified rules checked, ${res.failures.length} failure(s): ${res.tier1Passes} strict matches, ${res.warnings.length} lenient matches` +
       (autoDowngrade ? ` (downgraded ${res.downgraded})` : '')
   );
+
+  // Per-file legacy ASA glyph substitution audit summary (Task E.1)
+  const auditByFile = new Map<string, { total: number; rules: string[] }>();
+  for (const st of res.substitutionAudit) {
+    const cur = auditByFile.get(st.sourceFile) ?? { total: 0, rules: [] };
+    cur.total += st.count;
+    cur.rules.push(`${st.rule}(${st.count}, ex="${st.samples[0] ?? ''}")`);
+    auditByFile.set(st.sourceFile, cur);
+  }
+  if (auditByFile.size > 0) {
+    console.log('[verify-quotes] Legacy glyph decode audit:');
+    for (const [sf, info] of auditByFile) {
+      console.log(`  AUDIT ${sf}: ${info.total} substitutions [${info.rules.join('; ')}]`);
+    }
+  }
+
   if (res.warnings.length > 0) {
     console.warn(`[verify-quotes] Lenient Tier-2 warnings (${res.warnings.length}):`);
     for (const w of res.warnings) {

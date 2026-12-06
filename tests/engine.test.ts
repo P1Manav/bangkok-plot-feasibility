@@ -18,7 +18,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FeatureCollection, LineString, Polygon } from 'geojson';
-import { verifyPackQuotes } from '../scripts/verify-quotes';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { decodeLegacyAsaGlyphs, verifyPackQuotes } from '../scripts/verify-quotes';
+import { scanFilesForLocalPaths } from '../scripts/check-paths.mjs';
+import { validateAssumptionOverrides } from '../src/engine';
 import {
   decodeShareStateToken,
   encodeShareStateToken,
@@ -958,8 +962,8 @@ describe('Bangkok Zoning Geometry Engine', () => {
       path.resolve(process.cwd(), 'data-sources'),
       false
     );
-    expect(res.checkedVerified).toBe(144);
-    expect(res.tier1Passes).toBe(144);
+    expect(res.checkedVerified).toBe(141);
+    expect(res.tier1Passes).toBe(141);
     expect(res.warnings).toHaveLength(0);
     expect(res.failures).toHaveLength(0);
 
@@ -1507,6 +1511,289 @@ describe('Bangkok Zoning Geometry Engine', () => {
       expect(html).toContain(bt.label);
       expect(html).toContain('OpenStreetMap contributors');
       expect(html).toContain('Key Unverified Legal Questions');
+    }
+  });
+
+  it('30. Task A.5: basementParkingCountsTowardFar & podiumParkingCountsTowardFar alter engine GFA, height & FAR across 4 building types and 3 shapes', () => {
+    // 45x45 m = 2,025 m² rectangle, L-shape & corner lot on 30 m road under plan4thDraft (FAR 8.0) so FAR saturates
+    const rect45 = rectMeters(45, 45);
+    const lShapeBig: [number, number][] = [
+      toLngLat([ORIGIN_UTM[0], ORIGIN_UTM[1]]),
+      toLngLat([ORIGIN_UTM[0] + 55, ORIGIN_UTM[1]]),
+      toLngLat([ORIGIN_UTM[0] + 55, ORIGIN_UTM[1] + 24]),
+      toLngLat([ORIGIN_UTM[0] + 26, ORIGIN_UTM[1] + 24]),
+      toLngLat([ORIGIN_UTM[0] + 26, ORIGIN_UTM[1] + 55]),
+      toLngLat([ORIGIN_UTM[0], ORIGIN_UTM[1] + 55]),
+    ];
+    const corner45 = rectMeters(45, 45);
+
+    const rectEdges30: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false, confirmedWidth: true },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const lEdges30: PlotEdgeInput[] = lShapeBig.map((_, idx) =>
+      idx === 0
+        ? { index: idx, role: 'road', roadWidthM: 30, osmEstimated: false, confirmedWidth: true }
+        : { index: idx, role: 'neighbour', roadWidthM: 0 }
+    );
+    const cornerEdges30: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false, confirmedWidth: true },
+      { index: 1, role: 'road', roadWidthM: 12, osmEstimated: false, confirmedWidth: true },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const nearBts = [toLngLat([ORIGIN_UTM[0] + 50, ORIGIN_UTM[1] + 50])];
+
+    for (const [shapeName, ring, edges] of [
+      ['rect', rect45, rectEdges30],
+      ['L-shape', lShapeBig, lEdges30],
+      ['corner', corner45, cornerEdges30],
+    ] as const) {
+      for (const bt of plan4thDraft.buildingTypes) {
+        const resCounted = evaluateFeasibility({
+          plotRingLngLat: ring,
+          edges,
+          buildingTypeId: bt.id,
+          rulesPack: plan2013,
+          activeBonusIds: [],
+          stationsLngLat: nearBts,
+          parkingStrategy: 'basement',
+          assumptionOverrides: { basementParkingCountsTowardFar: true },
+        });
+        const resExempt = evaluateFeasibility({
+          plotRingLngLat: ring,
+          edges,
+          buildingTypeId: bt.id,
+          rulesPack: plan2013,
+          activeBonusIds: [],
+          stationsLngLat: nearBts,
+          parkingStrategy: 'basement',
+          assumptionOverrides: { basementParkingCountsTowardFar: false },
+        });
+        assertEngineInvariants(resCounted);
+        assertEngineInvariants(resExempt);
+
+        const cCount = [...resCounted.concepts.filter((c) => c.available)].sort((a, b) => b.totalGfaSqm - a.totalGfaSqm)[0]!;
+        const cExempt = [...resExempt.concepts.filter((c) => c.available)].sort((a, b) => b.totalGfaSqm - a.totalGfaSqm)[0]!;
+        expect(resCounted.basementParkingCountsTowardFar, `${shapeName}/${bt.id}`).toBe(true);
+        expect(resExempt.basementParkingCountsTowardFar, `${shapeName}/${bt.id}`).toBe(false);
+        expect(cCount.farTotalGfaSqm, `${shapeName}/${bt.id} FAR bounded when basement counted`).toBeLessThanOrEqual(
+          resCounted.maxAllowedGfaSqm + 1.0
+        );
+        expect(cExempt.totalGfaSqm, `${shapeName}/${bt.id} exempt above-ground GFA > counted`).toBeGreaterThan(
+          cCount.totalGfaSqm
+        );
+        expect(resCounted.basementFarConflictDelta?.gfaDeltaSqm ?? 0).toBeGreaterThan(0);
+      }
+    }
+
+    // Verify podiumParkingCountsTowardFar toggles above-ground buildable budget & FAR accounting under podium parking strategy
+    const podiumExemptPack: RulesPack = {
+      ...plan2013,
+      rules: {
+        ...plan2013.rules,
+        podiumParkingCountsTowardFar: {
+          ...plan2013.rules.podiumParkingCountsTowardFar,
+          value: false,
+        },
+      },
+    };
+    const podRing = rectMeters(55, 55);
+    const podEdges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false, confirmedWidth: true },
+      { index: 1, role: 'road', roadWidthM: 30, osmEstimated: false, confirmedWidth: true },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+    const podCounted = evaluateFeasibility({
+      plotRingLngLat: podRing,
+      edges: podEdges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      stationsLngLat: nearBts,
+      parkingStrategy: 'podium',
+    });
+    const podExempt = evaluateFeasibility({
+      plotRingLngLat: podRing,
+      edges: podEdges,
+      buildingTypeId: 'condo',
+      rulesPack: podiumExemptPack,
+      activeBonusIds: [],
+      stationsLngLat: nearBts,
+      parkingStrategy: 'podium',
+    });
+    const bestPodCounted = [...podCounted.concepts.filter((c) => c.available)].sort((a, b) => b.totalGfaSqm - a.totalGfaSqm)[0]!;
+    const bestPodExempt = [...podExempt.concepts.filter((c) => c.available)].sort((a, b) => b.totalGfaSqm - a.totalGfaSqm)[0]!;
+    expect(bestPodExempt.podiumParkingGfaExcludedSqm).toBeGreaterThan(0);
+    expect(bestPodExempt.farTotalGfaSqm).toBeLessThan(bestPodCounted.farTotalGfaSqm);
+    expect(bestPodExempt.farUsed).toBeLessThan(bestPodCounted.farUsed);
+    expect(bestPodExempt.checklist.find((ck) => ck.id === 'far')?.actual).toContain('excl.');
+  });
+
+  it('31. Task B.3: verifyPackQuotes rejects inferred or unsupported non-numeric verified claims and passes explicit keyword-backed osrDenominator', () => {
+    const tmpInf = path.join(os.tmpdir(), `tampered-inferred-${Date.now()}.json`);
+    const sampleInf = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
+    // Force basementParkingCountsTowardFar to verified while only inferred -> must fail
+    sampleInf.rules.basementParkingCountsTowardFar.status = 'verified';
+    sampleInf.rules.basementParkingCountsTowardFar.supportType = 'inferred';
+    sampleInf.rules.basementParkingCountsTowardFar.source.clause = 'ข้อ ๔';
+    fs.writeFileSync(tmpInf, JSON.stringify(sampleInf, null, 2), 'utf8');
+    try {
+      const res = verifyPackQuotes([tmpInf], path.resolve(process.cwd(), 'data-sources'), false);
+      expect(res.failures.some((f) => f.rulePath === 'rules.basementParkingCountsTowardFar' && /inferred/i.test(f.reason))).toBe(true);
+    } finally {
+      if (fs.existsSync(tmpInf)) fs.unlinkSync(tmpInf);
+    }
+
+    // Strip keywordsInExcerpt from osrDenominator -> must fail non-numeric claim-support gate
+    const tmpKw = path.join(os.tmpdir(), `tampered-kw-${Date.now()}.json`);
+    const sampleKw = JSON.parse(fs.readFileSync('rules/plan2013.json', 'utf8'));
+    sampleKw.rules.osrDenominator.keywordsInExcerpt = ['คำที่ไม่มีอยู่ในข้อความจริง'];
+    fs.writeFileSync(tmpKw, JSON.stringify(sampleKw, null, 2), 'utf8');
+    try {
+      const res = verifyPackQuotes([tmpKw], path.resolve(process.cwd(), 'data-sources'), false);
+      expect(res.failures.some((f) => f.rulePath === 'rules.osrDenominator' && /keyword/i.test(f.reason))).toBe(true);
+    } finally {
+      if (fs.existsSync(tmpKw)) fs.unlinkSync(tmpKw);
+    }
+  });
+
+  it('32. Task C.4: road-calibration.json LOOCV chosen method never has higher MAE than class_default baseline', () => {
+    const cal = JSON.parse(fs.readFileSync('public/data/road-calibration.json', 'utf8'));
+    expect(cal.groundTruthSegmentsCount).toBe(114);
+    expect(cal.evaluationProtocol).toMatch(/Leave-One-Out Cross-Validation/i);
+    expect(cal.loocvByClass).toBeDefined();
+
+    for (const [cls, info] of Object.entries(cal.loocvByClass as Record<string, any>)) {
+      expect(info.chosenMaeM, `class ${cls} MAE <= baseline`).toBeLessThanOrEqual(info.baselineMaeM + 1e-9);
+      if (info.chosenMethod !== 'class_default') {
+        expect(info.chosenMaeM, `non-default ${cls} strictly beats baseline`).toBeLessThan(info.baselineMaeM);
+      }
+      expect(info.coveragePct, `class ${cls} coverage valid`).toBeGreaterThan(0);
+      expect(info.coveragePct, `class ${cls} coverage <= 100`).toBeLessThanOrEqual(100);
+      expect(info.uncertaintyM, `class ${cls} uncertainty >= p90`).toBeGreaterThanOrEqual(info.p90ErrorM - 1e-9);
+    }
+  });
+
+  it('33. Task D.4: out-of-range assumption inputs (0.5, 50, 0, -2, NaN) and share tokens clamp cleanly with structured warnings', () => {
+    const plot40x50 = rectMeters(40, 50);
+    const edges: PlotEdgeInput[] = [
+      { index: 0, role: 'road', roadWidthM: 30, osmEstimated: false },
+      { index: 1, role: 'neighbour', roadWidthM: 0 },
+      { index: 2, role: 'neighbour', roadWidthM: 0 },
+      { index: 3, role: 'neighbour', roadWidthM: 0 },
+    ];
+
+    const extremeLow = evaluateFeasibility({
+      plotRingLngLat: plot40x50,
+      edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      assumptionOverrides: {
+        floorToFloorMeters: 0.5,
+        avgCondoUnitSizeSqm: 0,
+        maxBasementParkingLevels: -2,
+      },
+    });
+    expect(extremeLow.valid).toBe(true);
+    expect(extremeLow.assumptionWarnings.length).toBe(3);
+    expect(extremeLow.concepts[0]!.slices[0]!.heightM).toBeCloseTo(2.6, 1);
+    expect(extremeLow.concepts[0]!.basementLevelsCount).toBeLessThanOrEqual(1);
+
+    const extremeHighAndNaN = evaluateFeasibility({
+      plotRingLngLat: plot40x50,
+      edges,
+      buildingTypeId: 'mixed_use',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      assumptionOverrides: {
+        floorToFloorMeters: 50,
+        podiumFloorToFloorMeters: Number.NaN,
+      },
+    });
+    expect(extremeHighAndNaN.valid).toBe(true);
+    expect(extremeHighAndNaN.assumptionWarnings.length).toBe(2);
+    // Mixed-use podium uses reverted default 3.8 m on F1-F3, upper tower uses clamped 6.0 m on top floors
+    const muSlices = extremeHighAndNaN.concepts[0]!.slices;
+    expect(muSlices[0]!.heightM).toBeCloseTo(3.8, 1);
+    expect(muSlices[muSlices.length - 1]!.heightM - muSlices[muSlices.length - 2]!.heightM).toBeCloseTo(6.0, 1);
+
+    // Crafted share token carrying out-of-range assumptions & bp flag
+    const req = createRequire(import.meta.url);
+    const { Buffer } = req('node:buffer');
+    const badPayload = {
+      v: 1,
+      p: plot40x50,
+      e: [[0, 1, 18, 1, 0]],
+      bt: 'mixed_use',
+      pk: 'plan4thDraft',
+      bn: [],
+      ps: 0,
+      sb: 0,
+      bp: 0,
+      ov: { floorToFloorMeters: 0.5, avgCondoUnitSizeSqm: 0, maxBasementParkingLevels: -2 },
+    };
+    const b64u = Buffer.from(JSON.stringify(badPayload), 'utf8')
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+    const decoded = decodeShareStateToken(`#bkk1_${b64u}`);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.state.assumptionOverrides.floorToFloorMeters).toBe(2.6);
+      expect(decoded.state.assumptionOverrides.avgCondoUnitSizeSqm).toBe(18);
+      expect(decoded.state.assumptionOverrides.maxBasementParkingLevels).toBe(1);
+      expect(decoded.state.assumptionOverrides.basementParkingCountsTowardFar).toBe(false);
+      expect(decoded.assumptionWarnings.length).toBe(3);
+    }
+
+    const validDefault = validateAssumptionOverrides({ floorToFloorMeters: 3.2 }, 'condo', plan2013);
+    expect(validDefault.warnings).toHaveLength(0);
+  });
+
+  it('34. Task E.1: ASA glyph digit guard preserves literal numbers like ข้อ3 / สูง 3 เมตร / ชั้น 4 while fixing tone marks', () => {
+    const literalNums = 'ข้อ3 สูง 3 เมตร สูง3เมตร ชั้น 4 พื้นที่ 300 ตารางเมตร';
+    expect(decodeLegacyAsaGlyphs(literalNums, 'mr35-33-upd69.txt')).toBe(literalNums);
+    expect(decodeLegacyAsaGlyphs('าคารที4บุคคล', 'mr35-33-upd69.txt')).toBe('าคารที่บุคคล');
+    expect(decodeLegacyAsaGlyphs('่อไปนี3', 'mr35-33-upd69.txt')).toBe('่อไปนี้');
+  });
+
+  it('35. Task F.3: check-paths.mjs flags drive-letter, file-URI, /Users/<name>/, and /home/<name>/ in .mmd/.css/.env/.txt with and without Git', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bkk-check-paths-'));
+    try {
+      const sampleDrive = ['D', ':', '/', 'secret-repo/a.txt'].join('');
+      const sampleUri = ['fi', 'le://', '/tmp/report.pdf'].join('');
+      const sampleMac = ['/', 'Users', '/alice/workspace'].join('');
+      const sampleLinux = ['/', 'home', '/bob/project'].join('');
+
+      fs.writeFileSync(path.join(tmpRoot, 'diagram.mmd'), `A["${sampleDrive}"]\n`, 'utf8');
+      fs.writeFileSync(path.join(tmpRoot, 'style.css'), `/* ${sampleUri} */\n`, 'utf8');
+      fs.writeFileSync(path.join(tmpRoot, '.env.local'), `DATA_DIR=${sampleMac}\n`, 'utf8');
+      fs.writeFileSync(path.join(tmpRoot, 'notes.txt'), `path=${sampleLinux}\n`, 'utf8');
+
+      // 1) Without Git (filesystem walk fallback)
+      const hitsNoGit = scanFilesForLocalPaths(tmpRoot, { useGit: false });
+      expect(hitsNoGit.length).toBe(4);
+      expect(hitsNoGit.some((h) => h.startsWith('diagram.mmd:'))).toBe(true);
+      expect(hitsNoGit.some((h) => h.startsWith('style.css:'))).toBe(true);
+      expect(hitsNoGit.some((h) => h.startsWith('.env.local:'))).toBe(true);
+      expect(hitsNoGit.some((h) => h.startsWith('notes.txt:'))).toBe(true);
+
+      // 2) With real Git index (`git ls-files`)
+      execFileSync('git', ['init'], { cwd: tmpRoot, stdio: 'ignore' });
+      execFileSync('git', ['add', 'diagram.mmd', 'style.css', '.env.local', 'notes.txt'], {
+        cwd: tmpRoot,
+        stdio: 'ignore',
+      });
+      const hitsWithGit = scanFilesForLocalPaths(tmpRoot, { useGit: true });
+      expect(hitsWithGit.length).toBe(4);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });

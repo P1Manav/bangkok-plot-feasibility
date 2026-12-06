@@ -135,7 +135,9 @@ export default function PrintSummaryModal({
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 10 }}>
                   <span>{c.name}</span>
                   <span>
-                    {Math.round(c.totalGfaSqm).toLocaleString()} m² · FAR {c.farUsed.toFixed(2)} · {c.maxHeightM.toFixed(1)} m · {c.overallPass ? 'PASS' : 'FAIL'}
+                    {Math.round(c.totalGfaSqm).toLocaleString()} m²
+                    {c.basementGfaCountedSqm > 0 ? ` (+${Math.round(c.basementGfaCountedSqm).toLocaleString()} m² bsmt)` : ''}
+                    {' '}· FAR {c.farUsed.toFixed(2)} · {c.maxHeightM.toFixed(1)} m · {c.overallPass ? 'PASS' : 'FAIL'}
                   </span>
                 </div>
                 <div style={{ fontSize: 9, color: '#374151', marginTop: 2 }}>
@@ -147,11 +149,26 @@ export default function PrintSummaryModal({
 
           <h2 className="print-h2">Key Unverified Legal Questions & Engineering Assumptions</h2>
           <div className="print-list" style={{ fontSize: 9.5 }}>
+            <div>
+              <strong>[UNVERIFIED] Basement Parking FAR Mode:</strong>{' '}
+              {result.basementParkingCountsTowardFar ? 'Counted toward FAR (Yes — conservative default)' : 'Excluded from FAR (No)'}
+              {result.basementFarConflictDelta && result.basementFarConflictDelta.gfaDeltaSqm !== 0
+                ? ` · Exempt vs Counted delta: +${Math.round(result.basementFarConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · +${result.basementFarConflictDelta.heightDeltaM.toFixed(1)} m ht`
+                : ''}
+            </div>
             {result.keyAssumptions.map((ka) => (
               <div key={ka.ruleId}>
                 <strong>[{ka.status.toUpperCase()}] {ka.label}:</strong> {ka.valueSummary} ({ka.clause})
               </div>
             ))}
+            {result.assumptionWarnings.length > 0 && (
+              <div style={{ marginTop: 4, color: '#92400e' }}>
+                <strong>Out-of-range overrides clamped:</strong>{' '}
+                {result.assumptionWarnings
+                  .map((w) => `${w.label} (${String(w.inputValue)} -> ${w.appliedValue})`)
+                  .join('; ')}
+              </div>
+            )}
           </div>
 
           <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid #d1d5db', fontSize: 8.5, color: '#4b5563' }}>

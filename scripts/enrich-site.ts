@@ -842,109 +842,283 @@ function main() {
     }
   }
 
-  // Calibration against official BMA-verified segments (Task D.4): compute what fallback estimators predict for BMA ground-truth edges
-  interface CalSample {
+  // Calibration against official BMA-verified segments using strict Leave-One-Out Cross-Validation (Task C)
+  const classDefaultMap: Record<string, number> = {
+    motorway: 30,
+    trunk: 24,
+    primary: 18,
+    primary_link: 12,
+    secondary: 12,
+    secondary_link: 10,
+    tertiary: 10,
+    tertiary_link: 8,
+    residential: 6,
+    unclassified: 6,
+    living_street: 5,
+    service: 5,
+  };
+
+  interface CalRow {
+    id: string;
     actualM: number;
-    predM: number;
-    absErrM: number;
-    method: string;
     highway: string;
+    classDefaultM: number;
+    rawFeatureM: number;
+    hasMeasuredCorridor: boolean;
+    hasDualOverride: boolean;
   }
-  const resolveFallbackEstimate = (r: Feature<LineString>): { widthM: number; method: string } => {
-    const props = r.properties!;
-    const rawSrc = String(props['widthSource'] ?? 'class_default');
-    const origWidth = Number(props['width'] ?? 8);
-    const name = String(props['name'] ?? '').trim();
-    const highway = String(props['highway'] ?? '');
-    const id = String(props['id'] ?? '');
-    const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
-    const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
-    if (rawSrc === 'lanes_x_3.25m') {
-      if (ov && isDualArterial) return { widthM: ov.widthM, method: 'named_corridor_override' };
-      return { widthM: origWidth, method: 'lanes_x_3.25m' };
-    }
-    const measured = pendingCorridorResults.get(id) ?? null;
-    const sameStreet = name ? streetCorridorWidths.get(name) : undefined;
-    if (measured && measured.mode === 'corridor_buildings_measured' && (!isDualArterial || !ov)) {
-      return { widthM: measured.widthM, method: 'corridor_buildings_measured' };
-    }
-    if (sameStreet && sameStreet.length > 0 && (!isDualArterial || !ov)) {
-      const sortedS = [...sameStreet].sort((x, y) => x - y);
-      return { widthM: sortedS[Math.floor(sortedS.length / 2)], method: 'corridor_same_street' };
-    }
-    if (measured && measured.mode === 'corridor_onesided_estimated' && (!isDualArterial || !ov)) {
-      return { widthM: measured.widthM, method: 'corridor_onesided_estimated' };
-    }
-    if (ov) return { widthM: ov.widthM, method: 'named_corridor_override' };
-    return { widthM: origWidth, method: 'class_default' };
-  };
 
-  const summarizeGroup = (rows: CalSample[]) => {
-    const errs = rows.map((x) => x.absErrM).sort((a, b) => a - b);
-    const n = errs.length;
-    if (n === 0) return { count: 0, maeM: 2.0, p90ErrorM: 3.5 };
-    const mae = errs.reduce((a, b) => a + b, 0) / n;
-    const p90 = errs[Math.min(n - 1, Math.max(0, Math.ceil(0.9 * n) - 1))];
-    return {
-      count: n,
-      maeM: Math.round(mae * 100) / 100,
-      p90ErrorM: Math.round(p90 * 100) / 100,
-    };
-  };
-
-  const primaryCalRows: CalSample[] = [];
-  const syntheticBaselineRows: CalSample[] = [];
+  const calDataset: CalRow[] = [];
   for (const r of roadsFC.features) {
     const id = String(r.properties?.['id'] ?? '');
     const bmaHit = matchedBmaById.get(id);
     if (!bmaHit) continue;
-    const highway = String(r.properties?.['highway'] ?? 'unclassified') || 'unclassified';
-    const est = resolveFallbackEstimate(r);
-    const sample: CalSample = {
-      actualM: bmaHit.widthM,
-      predM: est.widthM,
-      absErrM: Math.abs(est.widthM - bmaHit.widthM),
-      method: est.method,
-      highway,
-    };
-    primaryCalRows.push(sample);
-    const classDefaultMap: Record<string, number> = {
-      primary: 18,
-      secondary: 12,
-      tertiary: 10,
-      residential: 6,
-      unclassified: 6,
-      living_street: 5,
-    };
-    if (classDefaultMap[highway] !== undefined) {
-      const clsW = classDefaultMap[highway];
-      syntheticBaselineRows.push({
-        actualM: bmaHit.widthM,
-        predM: clsW,
-        absErrM: Math.abs(clsW - bmaHit.widthM),
-        method: 'class_default',
-        highway,
-      });
+    const props = r.properties!;
+    const highway = String(props['highway'] ?? 'unclassified') || 'unclassified';
+    const name = String(props['name'] ?? '').trim();
+    const rawSrc = String(props['widthSource'] ?? 'class_default');
+    const origWidth = Number(props['width'] ?? classDefaultMap[highway] ?? 6);
+    const classDefaultM = classDefaultMap[highway] ?? origWidth;
+    const isDualArterial =
+      ['primary', 'trunk', 'motorway'].includes(highway) &&
+      /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
+    const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
+    const measured = pendingCorridorResults.get(id) ?? null;
+    const sameStreet = name ? streetCorridorWidths.get(name) : undefined;
+
+    let rawFeatureM = classDefaultM;
+    let hasMeasuredCorridor = false;
+    if (rawSrc === 'lanes_x_3.25m') {
+      rawFeatureM = ov && isDualArterial ? ov.widthM : origWidth;
+      hasMeasuredCorridor = true;
+    } else if (measured && measured.mode === 'corridor_buildings_measured' && (!isDualArterial || !ov)) {
+      rawFeatureM = measured.widthM;
+      hasMeasuredCorridor = true;
+    } else if (sameStreet && sameStreet.length > 0 && (!isDualArterial || !ov)) {
+      const sortedS = [...sameStreet].sort((x, y) => x - y);
+      rawFeatureM = sortedS[Math.floor(sortedS.length / 2)];
+      hasMeasuredCorridor = true;
+    } else if (measured && measured.mode === 'corridor_onesided_estimated' && (!isDualArterial || !ov)) {
+      rawFeatureM = measured.widthM;
+      hasMeasuredCorridor = true;
+    } else if (ov) {
+      rawFeatureM = ov.widthM;
+      hasMeasuredCorridor = true;
     }
+
+    calDataset.push({
+      id,
+      actualM: bmaHit.widthM,
+      highway,
+      classDefaultM,
+      rawFeatureM,
+      hasMeasuredCorridor,
+      hasDualOverride: Boolean(ov && isDualArterial),
+    });
   }
 
-  const byMethodCal: Record<string, { count: number; maeM: number; p90ErrorM: number }> = {};
-  const byHighwayCal: Record<string, { count: number; maeM: number; p90ErrorM: number }> = {};
-  for (const m of new Set(primaryCalRows.map((s) => s.method))) {
-    byMethodCal[m] = summarizeGroup(primaryCalRows.filter((s) => s.method === m));
+  const fitSimpleOls = (xs: number[], ys: number[]): { a: number; b: number } => {
+    const n = xs.length;
+    if (n === 0) return { a: 6, b: 0 };
+    const mx = xs.reduce((s, v) => s + v, 0) / n;
+    const my = ys.reduce((s, v) => s + v, 0) / n;
+    if (n < 3) return { a: my, b: 0 };
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = xs[i] - mx;
+      num += dx * (ys[i] - my);
+      den += dx * dx;
+    }
+    if (den < 1e-6) return { a: my, b: 0 };
+    const b = Math.max(-0.5, Math.min(1.5, num / den));
+    const a = my - b * mx;
+    return { a, b };
+  };
+
+  const clampWidth = (w: number) => Math.max(3, Math.min(50, Math.round(w * 2) / 2));
+
+  const summarizeErrors = (preds: number[], actuals: number[]) => {
+    const n = actuals.length;
+    if (n === 0) {
+      return { count: 0, maeM: 2.0, p90ErrorM: 3.5, uncertaintyM: 3.5, coveragePct: 90.0 };
+    }
+    const errs = actuals
+      .map((a, i) => Math.abs(preds[i] - a))
+      .sort((x, y) => x - y);
+    const mae = errs.reduce((s, e) => s + e, 0) / n;
+    const p90 = errs[Math.min(n - 1, Math.max(0, Math.ceil(0.9 * n) - 1))];
+    const uncertaintyM = Math.max(1.5, Math.ceil(p90 * 2) / 2);
+    const covered = errs.filter((e) => e <= uncertaintyM + 1e-9).length;
+    return {
+      count: n,
+      maeM: Math.round(mae * 100) / 100,
+      p90ErrorM: Math.round(p90 * 100) / 100,
+      uncertaintyM,
+      coveragePct: Math.round((covered / n) * 1000) / 10,
+    };
+  };
+
+  const CANDIDATE_METHODS = [
+    'class_default',
+    'corridor_raw',
+    'shrink_25',
+    'shrink_50',
+    'shrink_75',
+    'loocv_linear',
+  ] as const;
+  type CalMethodName = (typeof CANDIDATE_METHODS)[number];
+
+  interface ClassLoocvResult {
+    count: number;
+    chosenMethod: CalMethodName;
+    chosenMaeM: number;
+    baselineMaeM: number;
+    p90ErrorM: number;
+    uncertaintyM: number;
+    coveragePct: number;
+    olsParams: { a: number; b: number };
+    methods: Record<string, { count: number; maeM: number; p90ErrorM: number; uncertaintyM: number; coveragePct: number }>;
   }
-  byMethodCal['class_default'] = summarizeGroup(syntheticBaselineRows);
-  for (const h of new Set(primaryCalRows.map((s) => s.highway))) {
-    byHighwayCal[h] = summarizeGroup(primaryCalRows.filter((s) => s.highway === h));
+
+  const loocvByClass: Record<string, ClassLoocvResult> = {};
+  const loocvChosenPreds: number[] = [];
+  const loocvChosenActuals: number[] = [];
+  const methodFoldStats: Record<string, { preds: number[]; actuals: number[] }> = {};
+  for (const m of CANDIDATE_METHODS) methodFoldStats[m] = { preds: [], actuals: [] };
+
+  const highwayClasses = [...new Set(calDataset.map((c) => c.highway))].sort();
+  for (const h of highwayClasses) {
+    const group = calDataset.filter((c) => c.highway === h);
+    const n = group.length;
+    const actuals = group.map((g) => g.actualM);
+    const methodsSummary: ClassLoocvResult['methods'] = {};
+    const predsByMethod: Record<CalMethodName, number[]> = {
+      class_default: [],
+      corridor_raw: [],
+      shrink_25: [],
+      shrink_50: [],
+      shrink_75: [],
+      loocv_linear: [],
+    };
+
+    for (let i = 0; i < n; i++) {
+      const row = group[i];
+      const train = group.filter((_, j) => j !== i);
+      const ols = fitSimpleOls(
+        train.map((t) => t.rawFeatureM),
+        train.map((t) => t.actualM)
+      );
+
+      predsByMethod.class_default.push(row.classDefaultM);
+      predsByMethod.corridor_raw.push(row.rawFeatureM);
+      predsByMethod.shrink_25.push(clampWidth(0.25 * row.rawFeatureM + 0.75 * row.classDefaultM));
+      predsByMethod.shrink_50.push(clampWidth(0.5 * row.rawFeatureM + 0.5 * row.classDefaultM));
+      predsByMethod.shrink_75.push(clampWidth(0.75 * row.rawFeatureM + 0.25 * row.classDefaultM));
+      predsByMethod.loocv_linear.push(clampWidth(ols.a + ols.b * row.rawFeatureM));
+    }
+
+    for (const m of CANDIDATE_METHODS) {
+      methodsSummary[m] = summarizeErrors(predsByMethod[m], actuals);
+      methodFoldStats[m].preds.push(...predsByMethod[m]);
+      methodFoldStats[m].actuals.push(...actuals);
+    }
+
+    const baselineStats = methodsSummary.class_default;
+    let chosenMethod: CalMethodName = 'class_default';
+    let bestMae = baselineStats.maeM;
+    // Only deviate from class_default if >= 3 validation segments AND strictly lower LOOCV MAE
+    if (n >= 3) {
+      for (const m of CANDIDATE_METHODS) {
+        if (m === 'class_default') continue;
+        if (methodsSummary[m].maeM < bestMae - 1e-6) {
+          bestMae = methodsSummary[m].maeM;
+          chosenMethod = m;
+        }
+      }
+    }
+
+    const chosenStats = methodsSummary[chosenMethod];
+    loocvChosenPreds.push(...predsByMethod[chosenMethod]);
+    loocvChosenActuals.push(...actuals);
+
+    const fullOls = fitSimpleOls(
+      group.map((g) => g.rawFeatureM),
+      group.map((g) => g.actualM)
+    );
+
+    loocvByClass[h] = {
+      count: n,
+      chosenMethod,
+      chosenMaeM: chosenStats.maeM,
+      baselineMaeM: baselineStats.maeM,
+      p90ErrorM: chosenStats.p90ErrorM,
+      uncertaintyM: chosenStats.uncertaintyM,
+      coveragePct: chosenStats.coveragePct,
+      olsParams: {
+        a: Math.round(fullOls.a * 1000) / 1000,
+        b: Math.round(fullOls.b * 1000) / 1000,
+      },
+      methods: methodsSummary,
+    };
   }
-  const overallCal = summarizeGroup(primaryCalRows);
+
+  const byMethodCal: Record<
+    string,
+    { count: number; maeM: number; p90ErrorM: number; uncertaintyM: number; coveragePct: number }
+  > = {};
+  for (const m of CANDIDATE_METHODS) {
+    byMethodCal[m] = summarizeErrors(methodFoldStats[m].preds, methodFoldStats[m].actuals);
+  }
+  const byHighwayCal: Record<
+    string,
+    {
+      count: number;
+      maeM: number;
+      p90ErrorM: number;
+      uncertaintyM: number;
+      coveragePct: number;
+      chosenMethod: string;
+      baselineMaeM: number;
+    }
+  > = {};
+  for (const h of highwayClasses) {
+    const lc = loocvByClass[h];
+    byHighwayCal[h] = {
+      count: lc.count,
+      maeM: lc.chosenMaeM,
+      p90ErrorM: lc.p90ErrorM,
+      uncertaintyM: lc.uncertaintyM,
+      coveragePct: lc.coveragePct,
+      chosenMethod: lc.chosenMethod,
+      baselineMaeM: lc.baselineMaeM,
+    };
+  }
+  const overallCal = summarizeErrors(loocvChosenPreds, loocvChosenActuals);
 
   const roadCalibration = {
     groundTruthSegmentsCount: matchedBmaById.size,
     generatedFrom: 'bma_dpw_official + bma_district_official',
+    evaluationProtocol:
+      'Leave-One-Out Cross-Validation (LOOCV) per highway class comparing class_default baseline against corridor_raw, shrinkage (25/50/75%), and per-class LOOCV OLS; selects lowest-MAE method only when strictly better than class_default (with n>=3).',
     overall: overallCal,
     byMethod: byMethodCal,
     byHighwayClass: byHighwayCal,
+    loocvByClass: Object.fromEntries(
+      Object.entries(loocvByClass).map(([h, v]) => [
+        h,
+        {
+          count: v.count,
+          chosenMethod: v.chosenMethod,
+          chosenMaeM: v.chosenMaeM,
+          baselineMaeM: v.baselineMaeM,
+          p90ErrorM: v.p90ErrorM,
+          uncertaintyM: v.uncertaintyM,
+          coveragePct: v.coveragePct,
+          methods: v.methods,
+        },
+      ])
+    ),
   };
   fs.writeFileSync(
     path.join(outDir, 'road-calibration.json'),
@@ -957,8 +1131,10 @@ function main() {
     const props = r.properties!;
     const rawSrc = String(props['widthSource'] ?? 'class_default');
     const name = String(props['name'] ?? '').trim();
-    const highway = String(props['highway'] ?? '');
-    const isDualArterial = ['primary', 'trunk', 'motorway'].includes(highway) && /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
+    const highway = String(props['highway'] ?? 'unclassified') || 'unclassified';
+    const isDualArterial =
+      ['primary', 'trunk', 'motorway'].includes(highway) &&
+      /สุขุมวิท|ทางพิเศษ|อ่อนนุช/i.test(name);
     const id = String(props['id'] ?? '');
     const bmaHit = matchedBmaById.get(id);
 
@@ -973,67 +1149,46 @@ function main() {
       props['uncertaintyM'] = 0;
       props['widthSource'] = bmaHit.bmaSource;
       props['widthSourceNote'] = `Official BMA GIS ROAD_WIDTH=${bmaHit.widthM} m (${bmaHit.roadName}, ${bmaHit.bmaSource === 'bma_dpw_official' ? 'สำนักการโยธา กทม.' : 'สำนักงานเขตพระโขนง'})`;
-    } else if (rawSrc === 'lanes_x_3.25m') {
-      const ov = isDualArterial ? NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name)) : undefined;
-      if (ov) {
-        const unc = byMethodCal['named_corridor_override']?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['width'] = ov.widthM;
-        props['widthEstimated'] = true;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSource'] = 'named_corridor_override';
-        props['widthSourceNote'] = `${ov.note} (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
-      } else {
-        const unc = byMethodCal['lanes_x_3.25m']?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSourceNote'] = `Estimated from OSM lanes x 3.25 m (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
-      }
     } else {
-      const measured = pendingCorridorResults.get(id) ?? null;
       const ov = NAMED_ROAD_OVERRIDES.find((o) => o.pattern.test(name));
+      const measured = pendingCorridorResults.get(id) ?? null;
       const sameStreet = name ? streetCorridorWidths.get(name) : undefined;
-      if (measured && measured.mode === 'corridor_buildings_measured' && (!isDualArterial || !ov)) {
-        const unc = byMethodCal['corridor_buildings_measured']?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['width'] = measured.widthM;
-        props['widthEstimated'] = true;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSource'] = 'corridor_buildings_measured';
-        props['widthSourceNote'] = `Measured between facing footprints (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
+      const classDefaultM = classDefaultMap[highway] ?? Number(props['width'] ?? 6);
+      let rawFeatureM = classDefaultM;
+      if (rawSrc === 'lanes_x_3.25m') {
+        rawFeatureM = ov && isDualArterial ? ov.widthM : Number(props['width'] ?? classDefaultM);
+      } else if (measured && measured.mode === 'corridor_buildings_measured' && (!isDualArterial || !ov)) {
+        rawFeatureM = measured.widthM;
       } else if (sameStreet && sameStreet.length > 0 && (!isDualArterial || !ov)) {
         const sortedS = [...sameStreet].sort((x, y) => x - y);
-        const unc = byMethodCal['corridor_same_street']?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['width'] = sortedS[Math.floor(sortedS.length / 2)];
-        props['widthEstimated'] = true;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSource'] = 'corridor_same_street';
-        props['widthSourceNote'] = `Estimated from facing buildings along ${name} (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
+        rawFeatureM = sortedS[Math.floor(sortedS.length / 2)];
       } else if (measured && measured.mode === 'corridor_onesided_estimated' && (!isDualArterial || !ov)) {
-        const unc = byMethodCal['corridor_onesided_estimated']?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['width'] = measured.widthM;
-        props['widthEstimated'] = true;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSource'] = 'corridor_onesided_estimated';
-        props['widthSourceNote'] = `Estimated 2x centerline-to-building offset (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
+        rawFeatureM = measured.widthM;
       } else if (ov) {
-        const unc = byMethodCal['named_corridor_override']?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['width'] = ov.widthM;
-        props['widthEstimated'] = true;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSource'] = 'named_corridor_override';
-        props['widthSourceNote'] = `${ov.note} (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
-      } else {
-        const unc = byMethodCal['class_default']?.p90ErrorM ?? byHighwayCal[highway]?.p90ErrorM ?? overallCal.p90ErrorM;
-        props['widthEstimated'] = true;
-        props['widthVerified'] = false;
-        props['uncertaintyM'] = Math.max(1.5, Math.ceil(unc * 2) / 2);
-        props['widthSource'] = 'class_default';
-        props['widthSourceNote'] = `Default width for OSM highway=${highway || 'unclassified'} (~±${props['uncertaintyM']} m calibrated p90 error, unverified)`;
+        rawFeatureM = ov.widthM;
       }
+
+      const clsCal = loocvByClass[highway];
+      const chosenMethod: CalMethodName = clsCal?.chosenMethod ?? 'class_default';
+      let predW = classDefaultM;
+      if (chosenMethod === 'corridor_raw') predW = rawFeatureM;
+      else if (chosenMethod === 'shrink_25') predW = clampWidth(0.25 * rawFeatureM + 0.75 * classDefaultM);
+      else if (chosenMethod === 'shrink_50') predW = clampWidth(0.5 * rawFeatureM + 0.5 * classDefaultM);
+      else if (chosenMethod === 'shrink_75') predW = clampWidth(0.75 * rawFeatureM + 0.25 * classDefaultM);
+      else if (chosenMethod === 'loocv_linear' && clsCal) {
+        predW = clampWidth(clsCal.olsParams.a + clsCal.olsParams.b * rawFeatureM);
+      }
+
+      const uncM = clsCal?.uncertaintyM ?? overallCal.uncertaintyM;
+      const covPct = clsCal?.coveragePct ?? overallCal.coveragePct;
+      props['width'] = predW;
+      props['widthEstimated'] = true;
+      props['widthVerified'] = false;
+      props['uncertaintyM'] = uncM;
+      props['coveragePct'] = covPct;
+      props['widthSource'] = chosenMethod;
+      props['widthSourceNote'] =
+        `About ${predW.toFixed(1)} m (LOOCV ${chosenMethod} for highway=${highway}, ±${uncM.toFixed(1)} m covers ${Math.round(covPct)}% of BMA ground-truth roads; unverified — check Sensitivity Table or Confirm width)`;
     }
 
     const finalSrc = String(props['widthSource']);

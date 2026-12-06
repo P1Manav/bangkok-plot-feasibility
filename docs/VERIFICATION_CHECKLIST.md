@@ -4,7 +4,9 @@ Every rule marked `"status": "verified"` in [plan2013.json](../rules/plan2013.js
 
 ### Automated Quote, Clause & Numeric Audit
 
-**`144` verified rules checked, `0` failures: `144` strict matches, `0` lenient matches** across the three JSON rule packs (`48` verified entries per pack, including `enclosedParkingCountsTowardFar` under `MR 56 ข้อ ๔` / `Draft 4 ข้อ ๒`, `MR 55 ข้อ 22` floor height minimums, and `BMA 2544 ข้อ 86(1)` car stall dimensions). All legacy ASA PDF PUA ligatures (`\uF701–\uF714`) and legacy ASCII tone-mark glyph substitutions are decoded losslessly while preserving every Thai tone mark (`่ ้ ๊ ๋ ์`).
+**`141` verified rules checked, `0` failures: `141` strict matches, `0` lenient matches** across the three JSON rule packs (`47` verified entries per pack, including `osrDenominator` with explicit keyword support under `MR 56 ข้อ ๔` / `Draft 4 ข้อ ๒`, `MR 55 ข้อ 22` floor height minimums, and `BMA 2544 ข้อ 86(1)` car stall dimensions). All legacy ASA PDF PUA ligatures (`\uF701–\uF714`) and legacy ASCII tone-mark glyph substitutions use heuristic decode, audited per-file (`17,916` substitutions logged across `4` ASA text files) and OCR cross-checked via `tesseract -l tha` on `30` distinct ASA PDF page samples (`29/30` matched at `>=72%` 4-gram recall, `96.0%` mean similarity).
+
+Note: `podiumParkingCountsTowardFar` and `basementParkingCountsTowardFar` are **separated and marked `"unverified"`** (`supportType: "inferred"`) because `MR 56 ข้อ ๔` / `Draft 4 ข้อ ๒` count all enclosed floors while remaining silent on underground basements (`ใต้ดิน`) and `MR 56 ข้อ ๕๔` exempts only public park-and-ride stalls at 8 named stations; both default conservatively to `true` (`Yes`) with a live UI toggle.
 
 ---
 
@@ -27,7 +29,7 @@ Every rule marked `"status": "verified"` in [plan2013.json](../rules/plan2013.js
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `farBase` (2013 ย.7-21) | `5.0 ratio` | Bangkok Comprehensive Plan B.E. 2556 · ข้อ ๑๔ วรรคสาม (๑) | p. 30 | `มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๕ : ๑` | `strict` | `[ ]` | `[ ]` |
 | `osrMinPercent` (2013 ย.7-21) | `6.0 % of GFA` | Bangkok Comprehensive Plan B.E. 2556 · ข้อ ๑๔ วรรคสาม (๒) | p. 30 | `มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละ ๖` | `strict` | `[ ]` | `[ ]` |
-| `enclosedParkingCountsTowardFar` (2013) | `true (boolean)` | Bangkok Comprehensive Plan B.E. 2556 · ข้อ ๔ และ ข้อ ๕๔ | p. 2 & 78 | `“อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน” หมายความว่า อัตราส่วนพื้นที่อาคารรวมทุกชั้น ของอาคารทุกหลังต่อพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร` | `strict` | `[ ]` | `[ ]` |
+| `podiumParkingCountsTowardFar` / `basementParkingCountsTowardFar` (2013) | `true` default (`unverified`, `inferred`) | Bangkok Comprehensive Plan B.E. 2556 · ข้อ ๔ และ ข้อ ๕๔ | p. 2 & 78 | `“อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน” หมายความว่า อัตราส่วนพื้นที่อาคารรวมทุกชั้น ของอาคารทุกหลังต่อพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร` | `unverified` (inferred default) | `[ ]` | `[ ]` |
 | `farBase` (4th Draft ย.10-5) | `5.5 ratio` | Draft 4th Revision (`09_ข้อกำหนดฯ`) · Clause 15, Para 3(1) (ย.10) | p. 44 | `มีอัตราส่วนพื้นที่อาคารรวมไม่เกิน ๕.๕ : ๑` | `strict` | `[ ]` | `[ ]` |
 | `osrMinPercent` (4th Draft ย.10-5) | `7.5 % of GFA` | Draft 4th Revision (`09_ข้อกำหนดฯ`) · Clause 15, Para 3(2) (ย.10) | p. 44 | `มีอัตราส่วนพื้นที่ว่างไม่น้อยกว่าร้อยละเจ็ดจุดห้า และต้องมีที่ว่างไม่ต่ำกว่าเกณฑ์ขั้นต่ำ ของที่ว่างตามกฎหมายว่าด้วยการควบคุมอาคาร` | `strict` | `[ ]` | `[ ]` |
 | `farBase` (4th Draft West ย.9-26) | `5.0 ratio` | Draft 4th Revision (`09_ข้อกำหนดฯ`) · Clause 14, Para 3(1) (ย.9) | p. 40 | `ข้อ ๑๔ ที่ดินประเภท ย. ๙ ... (๑) มีอัตราส่วนพื้นที่อาคารรวมไม่เกิน ๕ : ๑` | `strict` | `[ ]` | `[ ]` |

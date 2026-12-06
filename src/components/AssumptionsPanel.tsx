@@ -1,20 +1,78 @@
-import type { AssumptionOverrides, BuildingTypeConfig, RulesPack } from '../engine';
+import { useEffect, useState } from 'react';
+import type {
+  AssumptionOverrides,
+  AssumptionWarning,
+  BuildingTypeConfig,
+  RulesPack,
+} from '../engine';
+import { getAssumptionBounds } from '../engine/assumptions';
 
 interface Props {
   pack: RulesPack;
   buildingCfg: BuildingTypeConfig;
   overrides: AssumptionOverrides;
+  assumptionWarnings?: AssumptionWarning[];
   onChange: (patch: Partial<AssumptionOverrides>) => void;
   onReset: () => void;
+}
+
+function NumericDraftInput({
+  value,
+  min,
+  max,
+  step,
+  testId,
+  onCommit,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  testId: string;
+  onCommit: (nextVal: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft((prev) => {
+      const parsed = Number(prev);
+      if (Number.isFinite(parsed) && parsed === value) return prev;
+      return String(value);
+    });
+  }, [value]);
+
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (raw.trim() === '') {
+          onCommit(Number.NaN);
+          return;
+        }
+        onCommit(Number(raw));
+      }}
+      className="select-ctrl mono"
+      style={{ width: 70, textAlign: 'right' }}
+      data-testid={testId}
+    />
+  );
 }
 
 export default function AssumptionsPanel({
   pack,
   buildingCfg,
   overrides,
+  assumptionWarnings = [],
   onChange,
   onReset,
 }: Props) {
+  const bounds = getAssumptionBounds(buildingCfg.id);
   const avgUnit =
     overrides.avgCondoUnitSizeSqm ??
     buildingCfg.avgUnitOrKeySizeSqm?.value ??
@@ -65,8 +123,26 @@ export default function AssumptionsPanel({
       </div>
 
       <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-        Editable inputs that reflect market or engineering practice (not law). Statutory minimums (MR 55 Cl. 22 & BMA 2544 Cl. 86) stay locked as verified rules.
+        Editable inputs that reflect market or engineering practice (not law). Statutory minimums (MR 55 Cl. 22 & BMA 2544 Cl. 86) clamp out-of-range edits automatically.
       </div>
+
+      {assumptionWarnings.length > 0 && (
+        <div
+          className="banner warn"
+          data-testid="assumption-warnings"
+          role="status"
+          style={{ fontSize: 10.5 }}
+        >
+          <strong>Out-of-range assumption clamped:</strong>
+          <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+            {assumptionWarnings.map((w) => (
+              <li key={w.field}>
+                <strong>{w.label}:</strong> {String(w.inputValue)} → {w.appliedValue} ({w.reason})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {(buildingCfg.id === 'condo' || buildingCfg.id === 'mixed_use') && (
         <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11 }}>
@@ -78,19 +154,13 @@ export default function AssumptionsPanel({
                 : '< 60 m² -> uses Large Building 1 stall / 120 m²'}
             </div>
           </div>
-          <input
-            type="number"
-            min={18}
-            max={250}
-            step={1}
+          <NumericDraftInput
             value={avgUnit}
-            onChange={(e) => {
-              const v = Number.parseFloat(e.target.value);
-              if (Number.isFinite(v)) onChange({ avgCondoUnitSizeSqm: v });
-            }}
-            className="select-ctrl mono"
-            style={{ width: 70, textAlign: 'right' }}
-            data-testid="assumption-avg-unit"
+            min={bounds.avgCondoUnitSizeSqm.min}
+            max={bounds.avgCondoUnitSizeSqm.max}
+            step={1}
+            testId="assumption-avg-unit"
+            onCommit={(v) => onChange({ avgCondoUnitSizeSqm: v })}
           />
         </label>
       )}
@@ -99,22 +169,16 @@ export default function AssumptionsPanel({
         <div>
           <div>Tower Floor-to-Floor (m)</div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            Min 2.60 m resi / 3.00 m office under MR 55 Cl. 22
+            {bounds.floorToFloorMeters.minReason} (range {bounds.floorToFloorMeters.min.toFixed(1)}–{bounds.floorToFloorMeters.max.toFixed(1)} m)
           </div>
         </div>
-        <input
-          type="number"
-          min={2.6}
-          max={6.0}
-          step={0.1}
+        <NumericDraftInput
           value={f2f}
-          onChange={(e) => {
-            const v = Number.parseFloat(e.target.value);
-            if (Number.isFinite(v)) onChange({ floorToFloorMeters: v });
-          }}
-          className="select-ctrl mono"
-          style={{ width: 70, textAlign: 'right' }}
-          data-testid="assumption-f2f"
+          min={bounds.floorToFloorMeters.min}
+          max={bounds.floorToFloorMeters.max}
+          step={0.1}
+          testId="assumption-f2f"
+          onCommit={(v) => onChange({ floorToFloorMeters: v })}
         />
       </label>
 
@@ -122,22 +186,16 @@ export default function AssumptionsPanel({
         <div>
           <div>Podium Floor-to-Floor (m)</div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            Min 3.50 m commercial retail under MR 55 Cl. 22(5)
+            {bounds.podiumFloorToFloorMeters.minReason} (range {bounds.podiumFloorToFloorMeters.min.toFixed(1)}–{bounds.podiumFloorToFloorMeters.max.toFixed(1)} m)
           </div>
         </div>
-        <input
-          type="number"
-          min={2.8}
-          max={6.5}
-          step={0.1}
+        <NumericDraftInput
           value={podF2f}
-          onChange={(e) => {
-            const v = Number.parseFloat(e.target.value);
-            if (Number.isFinite(v)) onChange({ podiumFloorToFloorMeters: v });
-          }}
-          className="select-ctrl mono"
-          style={{ width: 70, textAlign: 'right' }}
-          data-testid="assumption-podium-f2f"
+          min={bounds.podiumFloorToFloorMeters.min}
+          max={bounds.podiumFloorToFloorMeters.max}
+          step={0.1}
+          testId="assumption-podium-f2f"
+          onCommit={(v) => onChange({ podiumFloorToFloorMeters: v })}
         />
       </label>
 
@@ -145,22 +203,16 @@ export default function AssumptionsPanel({
         <div>
           <div>Gross Parking Allowance (m²/car)</div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            Includes aisle/ramp; statutory net stall is 2.40 x 5.00 m
+            Range {bounds.parkingSpaceAreaAllowanceSqm.min}–{bounds.parkingSpaceAreaAllowanceSqm.max} m²/car incl. aisle/ramp; statutory net stall is 2.40 x 5.00 m
           </div>
         </div>
-        <input
-          type="number"
-          min={15}
-          max={50}
-          step={1}
+        <NumericDraftInput
           value={sqmPerCar}
-          onChange={(e) => {
-            const v = Number.parseFloat(e.target.value);
-            if (Number.isFinite(v)) onChange({ parkingSpaceAreaAllowanceSqm: v });
-          }}
-          className="select-ctrl mono"
-          style={{ width: 70, textAlign: 'right' }}
-          data-testid="assumption-sqm-per-car"
+          min={bounds.parkingSpaceAreaAllowanceSqm.min}
+          max={bounds.parkingSpaceAreaAllowanceSqm.max}
+          step={1}
+          testId="assumption-sqm-per-car"
+          onCommit={(v) => onChange({ parkingSpaceAreaAllowanceSqm: v })}
         />
       </label>
 
@@ -168,22 +220,16 @@ export default function AssumptionsPanel({
         <div>
           <div>Basement Level Cap (levels)</div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            Soft-clay / groundwater engineering practice (1–8)
+            Soft-clay / groundwater engineering practice ({bounds.maxBasementParkingLevels.min}–{bounds.maxBasementParkingLevels.max})
           </div>
         </div>
-        <input
-          type="number"
-          min={1}
-          max={8}
-          step={1}
+        <NumericDraftInput
           value={baseCap}
-          onChange={(e) => {
-            const v = Number.parseInt(e.target.value, 10);
-            if (Number.isFinite(v)) onChange({ maxBasementParkingLevels: v });
-          }}
-          className="select-ctrl mono"
-          style={{ width: 70, textAlign: 'right' }}
-          data-testid="assumption-basement-cap"
+          min={bounds.maxBasementParkingLevels.min}
+          max={bounds.maxBasementParkingLevels.max}
+          step={1}
+          testId="assumption-basement-cap"
+          onCommit={(v) => onChange({ maxBasementParkingLevels: v })}
         />
       </label>
     </div>

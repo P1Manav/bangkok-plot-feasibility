@@ -5,13 +5,13 @@ An interactive, zero-backend, client-side **Bangkok Multi-Use Plot Feasibility &
 - **Live Deployment:** [https://bangkok-plot-feasibility-seven.vercel.app](https://bangkok-plot-feasibility-seven.vercel.app)
 - **Source Repository:** [https://github.com/P1Manav/bangkok-plot-feasibility](https://github.com/P1Manav/bangkok-plot-feasibility)
 
-Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a live 3D map, inspect and override per-edge road widths (`estimated` badged when heuristic), switch across **Condominium**, **Office**, **Hotel**, and **Mixed-Use** programs, toggle FAR bonuses and **Basement (Non-FAR) vs Podium (FAR)** parking strategies, inspect the **Binding Constraint & Rules Applied** drawer, adjust directional 3D **Sun Light** shading, and compare parametric concept designs (`A`, `B`, `C`) with per-floor use tagging (`Parking`, `Retail / Podium`, `Office`, `Hotel`, `Residential`), net saleable areas, core areas, and shoelace-reconciled floor GFA tables.
+Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a live 3D map, inspect and override per-edge road widths (`estimated` badged when heuristic), switch across **Condominium**, **Office**, **Hotel**, and **Mixed-Use** programs, toggle FAR bonuses, **Basement / Podium** parking strategies and **Basement FAR Counted (Yes / No)** interpretation, inspect the **Binding Constraint & Rules Applied** drawer, adjust directional 3D **Sun Light** shading, and compare parametric concept designs (`A`, `B`, `C`) with per-floor use tagging (`Parking`, `Retail / Podium`, `Office`, `Hotel`, `Residential`), net saleable areas, core areas, and shoelace-reconciled floor GFA tables.
 
 ---
 
 ## Features & Regulatory Scope
 
-- **Regulatory Provenance Everywhere:** Every rule in [rules/plan2013.json](rules/plan2013.json), [rules/plan4thDraft.json](rules/plan4thDraft.json), and [rules/plan4thDraftWest.json](rules/plan4thDraftWest.json) validates against [rules/schema.json](rules/schema.json) with a three-tier status model (**`"verified"`**, **`"unverified"`**, **`"assumption"`**), `matchTier` (`strict | lenient`), interactive **Assumptions** overrides, a prominent **Key Assumptions** strip, and a live **`Setback: Whole bldg / Per wall`** conflict toggle showing GFA and height deltas. (`144 verified rules checked, 0 failures: 144 strict matches, 0 lenient matches`).
+- **Regulatory Provenance Everywhere:** Every rule in [rules/plan2013.json](rules/plan2013.json), [rules/plan4thDraft.json](rules/plan4thDraft.json), and [rules/plan4thDraftWest.json](rules/plan4thDraftWest.json) validates against [rules/schema.json](rules/schema.json) with a three-tier status model (**`"verified"`**, **`"unverified"`**, **`"assumption"`**), `matchTier` (`strict | lenient`), `supportType` (`explicit | inferred`), interactive **Assumptions** overrides validated against `MR 55 ข้อ 22` minimums (`src/engine/assumptions.ts`), a prominent **Key Assumptions** strip, and live **`Setback: Whole bldg / Per wall`** and **`Basement parking counts toward FAR: Yes / No`** conflict toggles showing GFA and height deltas (`141 verified rules checked, 0 failures: 141 strict matches, 0 lenient matches`).
 - **Shareable URL & Printable A4 Summary:** Encodes plot geometry, edges, confirmed widths, pack, bonuses, parking strategy, setback-band mode, and assumptions into a versioned `#bkk1_<token>` URL hash (`src/utils/shareState.ts`), plus an A4 printable **Feasibility Summary** view.
 - **Exact Metric Envelope Engine (`src/engine/`):**
   - Reprojects WGS84 plot rings to **EPSG:32647 (UTM Zone 47N metres)** via `proj4`, validates/repairs self-intersections, auto-detects **East (`ย.10-5`) vs West (`ย.9-26`)** sub-zone centroids under the 4th Draft, and cleanly disables evaluation outside mapped boundaries.
@@ -20,7 +20,7 @@ Draw any plot polygon (L-shapes, courtyards, corners, irregular parcels) on a li
   - Subtracts Euclidean segment capsules (`whole_building` conservative default or `per_wall` stepped BMA 2544 mode; `MR 33 ข้อ 4` `6.0 m` all-sides when `>= 23 m`) and enforces `2x` opposite-roadway height planes (`MR 55 ข้อ 44`) with strict corner (`[0..60 m]` along narrower road) and opposing-flanking exemptions (`MR 55 ข้อ 45/46`).
   - Trims top slabs via binary-search inward offsetting so polygon shoelace areas reconcile identically with GFA, Net, and Core tables.
 - **Responsive Code-Split 3D Architecture:**
-  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` (`1,054 kB` async chunk) + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker + lazy secondary panels (`60.95 kB` main entry JS, rule-fingerprinted LRU cache hitting `6.69 ms` p50 / `26.05 ms` p95 median-of-3 across `320` plots; `RoadSensitivityTable` `6–30 m` matrix, inline `Confirm width`, calibrated `uncertaintyM` ranges from `114` BMA ground-truth roads).
+  - Lazy-loaded `MapLibre GL JS` `fill-extrusion` (`1,054 kB` async chunk) + `terra-draw` vertex editing + `Zustand` + `Comlink` Web Worker + lazy secondary panels (`66.55 kB` main entry JS, rule-fingerprinted LRU cache hitting `11.57 ms` p50 / `41.17 ms` p95 median-of-3 across `320` plots; `RoadSensitivityTable` `6–30 m` matrix, inline `Confirm width`, LOOCV `uncertaintyM` ranges & coverage `%` calibrated against `114` BMA ground-truth roads).
 
 ---
 
@@ -45,9 +45,10 @@ Continuous Integration runs automatically on GitHub Actions ([.github/workflows/
 | :--- | :--- |
 | `npm run dev` | Start Vite dev server with hot reload |
 | `npm run build` | Type-check (`tsc -b`) and build static code-split bundle into `dist/` |
-| `npm test` | Run Vitest suite (`engine.test.ts`: 29 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
-| `npm run verify:quotes` | Lossless ASA Tier-1 vs lenient Tier-2 Thai quote, clause-owner & Thai/Arabic value checks (`rules/*.json`) |
-| `npm run check:paths` | Scan all tracked text files (`ts/tsx/json/yml/md/mjs`) for local drive paths, file URIs, macOS home directories, or local usernames |
+| `npm test` | Run Vitest suite (`engine.test.ts`: 35 tests + `drills.test.ts`: 3 extension drills + `fuzz.test.ts`: 320 plots) |
+| `npm run verify:quotes` | Heuristic ASA decode (with per-file audit), Tier-1/2 Thai quote, clause-owner, numeric value & non-numeric claim-support checks (`rules/*.json`) |
+| `npm run ocr:crosscheck` | Offline Tesseract (`-l tha`) cross-check against `30` rendered ASA PDF page samples |
+| `npm run check:paths` | Scan all tracked text files (`ts/tsx/json/yml/md/mjs/mmd/html/css/txt` & dotfiles) for local drive paths, file URIs, or user home directories |
 | `npm run test:e2e` | Run Playwright headless Chromium WebGL E2E & adversarial suite ([e2e/feasibility.spec.ts](e2e/feasibility.spec.ts)) |
 | `npm run smoke:live` | Smoke test deployed Vercel URL in headless Chromium (`LIVE_URL` override supported) |
 | `npm run preview` | Preview built `dist/` locally |

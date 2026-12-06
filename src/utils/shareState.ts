@@ -1,10 +1,12 @@
 import type {
   AssumptionOverrides,
+  AssumptionWarning,
   LngLatRing,
   ParkingStrategy,
   PlotEdgeInput,
   SetbackBandMode,
 } from '../engine';
+import { validateAssumptionOverrides } from '../engine/assumptions';
 
 export const MAX_SHARE_TOKEN_LENGTH = 4096;
 
@@ -28,6 +30,7 @@ interface CompactPayloadV1 {
   bn: string[];
   ps: 0 | 1;
   sb: 0 | 1;
+  bp?: 0 | 1;
   ov?: AssumptionOverrides;
 }
 
@@ -77,6 +80,9 @@ export function encodeShareStateToken(state: ShareableAppState): string {
     ps: state.parkingStrategy === 'podium' ? 1 : 0,
     sb: state.setbackBandMode === 'per_wall' ? 1 : 0,
   };
+  if (state.assumptionOverrides.basementParkingCountsTowardFar !== undefined) {
+    payload.bp = state.assumptionOverrides.basementParkingCountsTowardFar ? 1 : 0;
+  }
   if (Object.keys(state.assumptionOverrides).length > 0) {
     payload.ov = state.assumptionOverrides;
   }
@@ -85,7 +91,7 @@ export function encodeShareStateToken(state: ShareableAppState): string {
 
 export function decodeShareStateToken(
   rawHash: string
-): { ok: true; state: ShareableAppState } | { ok: false; error: string } {
+): { ok: true; state: ShareableAppState; assumptionWarnings: AssumptionWarning[] } | { ok: false; error: string } {
   const token = rawHash.startsWith('#') ? rawHash.slice(1).trim() : rawHash.trim();
   if (!token) {
     return { ok: false, error: 'Empty share token.' };
@@ -170,21 +176,15 @@ export function decodeShareStateToken(
     }
   }
 
-  const ov: AssumptionOverrides = {};
-  if (parsed.ov && typeof parsed.ov === 'object') {
-    const checkNum = (val: unknown, lo: number, hi: number): number | undefined =>
-      typeof val === 'number' && Number.isFinite(val) && val >= lo && val <= hi ? val : undefined;
-    const avgUnit = checkNum(parsed.ov.avgCondoUnitSizeSqm, 18, 250);
-    const f2f = checkNum(parsed.ov.floorToFloorMeters, 2.6, 6.0);
-    const podF2f = checkNum(parsed.ov.podiumFloorToFloorMeters, 2.8, 6.5);
-    const pkgSqm = checkNum(parsed.ov.parkingSpaceAreaAllowanceSqm, 15, 50);
-    const baseCap = checkNum(parsed.ov.maxBasementParkingLevels, 1, 8);
-    if (avgUnit !== undefined) ov.avgCondoUnitSizeSqm = avgUnit;
-    if (f2f !== undefined) ov.floorToFloorMeters = f2f;
-    if (podF2f !== undefined) ov.podiumFloorToFloorMeters = podF2f;
-    if (pkgSqm !== undefined) ov.parkingSpaceAreaAllowanceSqm = pkgSqm;
-    if (baseCap !== undefined) ov.maxBasementParkingLevels = Math.round(baseCap);
+  const rawOv: Record<string, unknown> =
+    parsed.ov && typeof parsed.ov === 'object' ? { ...(parsed.ov as Record<string, unknown>) } : {};
+  if (parsed.bp === 0 || parsed.bp === 1) {
+    rawOv.basementParkingCountsTowardFar = parsed.bp === 1;
   }
+  const { sanitized: ov, warnings: assumptionWarnings } = validateAssumptionOverrides(
+    rawOv,
+    buildingTypeId
+  );
 
   return {
     ok: true,
@@ -198,5 +198,6 @@ export function decodeShareStateToken(
       setbackBandMode: parsed.sb === 1 ? 'per_wall' : 'whole_building',
       assumptionOverrides: ov,
     },
+    assumptionWarnings,
   };
 }

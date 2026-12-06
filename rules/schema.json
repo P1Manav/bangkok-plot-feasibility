@@ -64,7 +64,6 @@
           "thaiLegalTerm",
           "allowedInZone",
           "farApplies",
-          "enclosedParkingCountsTowardFar",
           "osrApplies",
           "bcaMinOpenSpacePlotPercent",
           "floorToFloorMeters",
@@ -81,7 +80,6 @@
           "thaiLegalTerm": { "type": "string" },
           "allowedInZone": { "type": "boolean" },
           "farApplies": { "type": "boolean" },
-          "enclosedParkingCountsTowardFar": { "type": "boolean" },
           "osrApplies": { "type": "boolean" },
           "bcaMinOpenSpacePlotPercent": { "$ref": "#/$defs/ruleEntry" },
           "floorToFloorMeters": { "$ref": "#/$defs/ruleEntry" },
@@ -134,7 +132,7 @@
         "bonusCombinedTotalCapPercent",
         "parkingUnitThresholdSqm",
         "parkingLargeBuildingRatioSqm",
-        "enclosedParkingCountsTowardFar",
+        "podiumParkingCountsTowardFar",
         "basementParkingCountsTowardFar",
         "parkingSpaceAreaAllowanceSqm",
         "setbackBandGovernsByWholeBuilding"
@@ -172,7 +170,7 @@
         "bonusCombinedTotalCapPercent": { "$ref": "#/$defs/ruleEntry" },
         "parkingUnitThresholdSqm": { "$ref": "#/$defs/ruleEntry" },
         "parkingLargeBuildingRatioSqm": { "$ref": "#/$defs/ruleEntry" },
-        "enclosedParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" },
+        "podiumParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" },
         "basementParkingCountsTowardFar": { "$ref": "#/$defs/ruleEntry" },
         "parkingSpaceAreaAllowanceSqm": { "$ref": "#/$defs/ruleEntry" },
         "setbackBandGovernsByWholeBuilding": { "$ref": "#/$defs/ruleEntry" },
@@ -233,6 +231,11 @@
         "source": { "$ref": "#/$defs/ruleSource" },
         "status": { "type": "string", "enum": ["verified", "unverified", "assumption"] },
         "matchTier": { "type": "string", "enum": ["strict", "lenient"] },
+        "supportType": { "type": "string", "enum": ["explicit", "inferred"] },
+        "keywordsInExcerpt": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "sourceFile": { "type": "string" },
         "thaiExcerpt": { "type": "string" },
         "notes": { "type": "string" }

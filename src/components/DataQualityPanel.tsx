@@ -133,13 +133,22 @@ export default function DataQualityPanel({ siteData, onClose }: Props) {
             Road Estimator Calibration ({meta.roadCalibration.groundTruthSegmentsCount} BMA Ground-Truth Segs)
           </div>
           <div className="mono" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 2 }}>
-            Overall MAE: {meta.roadCalibration.overall.maeM} m · p90 error: {meta.roadCalibration.overall.p90ErrorM} m
+            LOOCV MAE: {meta.roadCalibration.overall.maeM} m · p90: {meta.roadCalibration.overall.p90ErrorM} m
+            {meta.roadCalibration.overall.coveragePct !== undefined
+              ? ` · Coverage: ${meta.roadCalibration.overall.coveragePct}%`
+              : ''}
           </div>
           <div className="mono" style={{ fontSize: 9.5, marginTop: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
-            {Object.entries(meta.roadCalibration.byMethod).map(([m, st]) => (
-              <div key={m} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{m} (n={st.count})</span>
-                <span>MAE {st.maeM}m / p90 {st.p90ErrorM}m</span>
+            {Object.entries(meta.roadCalibration.byHighwayClass).map(([cls, st]) => (
+              <div key={cls} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                <span>
+                  {cls} (n={st.count}
+                  {st.chosenMethod ? `, ${st.chosenMethod}` : ''})
+                </span>
+                <span>
+                  MAE {st.maeM}m{st.baselineMaeM !== undefined ? ` vs ${st.baselineMaeM}m base` : ''} ·{' '}
+                  {st.coveragePct !== undefined ? `${st.coveragePct}% cov` : `p90 ${st.p90ErrorM}m`}
+                </span>
               </div>
             ))}
           </div>

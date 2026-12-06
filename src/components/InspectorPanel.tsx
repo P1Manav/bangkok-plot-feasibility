@@ -311,6 +311,7 @@ export function InspectorPanel() {
               pack={pack}
               buildingCfg={activeBtCfg}
               overrides={assumptionOverrides}
+              assumptionWarnings={result?.assumptionWarnings}
               onChange={updateAssumptions}
               onReset={resetAssumptions}
             />
@@ -378,8 +379,8 @@ export function InspectorPanel() {
             {result.dependsOnEstimatedRoadWidth && (
               <div className="banner warn" data-testid="estimated-road-dependency-banner">
                 <strong>Result depends on estimated road width</strong> (Edge{' '}
-                {result.estimatedRoadEdgesAffecting.map((i) => `#${i + 1}`).join(', ')}). Verify ROW
-                width against cadastral survey or explore thresholds in Edges.
+                {result.estimatedRoadEdgesAffecting.map((i) => `#${i + 1}`).join(', ')}). Check the{' '}
+                <strong>Sensitivity Table</strong> or click <strong>Confirm width</strong> in Edge Editor / Edges tab.
               </div>
             )}
 
@@ -486,6 +487,69 @@ export function InspectorPanel() {
                   result.setbackConflictDelta.heightDeltaM === 0
                     ? `Whole vs Per-wall delta: 0 m² / 0.0 m (${result.setbackRegimeUsed === 'high_rise_xl_6m' ? 'MR33 6 m all-sides governs >=23 m' : 'identical footprint'})`
                     : `Per-wall vs Whole delta: ${result.setbackConflictDelta.gfaDeltaSqm >= 0 ? '+' : ''}${Math.round(result.setbackConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · ${result.setbackConflictDelta.heightDeltaM >= 0 ? '+' : ''}${result.setbackConflictDelta.heightDeltaM.toFixed(1)} m ht`}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  paddingTop: 2,
+                  borderTop: '1px dashed var(--border)',
+                }}
+              >
+                <span style={{ fontSize: 10.5, fontWeight: 600 }} title="Unverified legal question: Plan/Draft sum all floors without an explicit private basement parking exemption.">
+                  Basement parking counts toward FAR{' '}
+                  <span className="badge unverified">unverified</span>
+                </span>
+                <div className="seg-group" role="radiogroup" aria-label="Basement parking counts toward FAR">
+                  <button
+                    type="button"
+                    className={`seg-btn ${result.basementParkingCountsTowardFar ? 'active' : ''}`}
+                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    onClick={() => updateAssumptions({ basementParkingCountsTowardFar: true })}
+                    data-testid="basement-far-yes"
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${!result.basementParkingCountsTowardFar ? 'active' : ''}`}
+                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    onClick={() => updateAssumptions({ basementParkingCountsTowardFar: false })}
+                    data-testid="basement-far-no"
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+
+              {result.basementFarConflictDelta && (
+                <div
+                  className="mono"
+                  style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}
+                  data-testid="basement-far-delta"
+                >
+                  {result.basementFarConflictDelta.gfaDeltaSqm === 0 &&
+                  result.basementFarConflictDelta.heightDeltaM === 0
+                    ? `Basement FAR Exempt vs Counted delta: 0 m² / 0.0 m (FAR headroom not saturated)`
+                    : `Basement Exempt vs Counted delta: +${Math.round(result.basementFarConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · +${result.basementFarConflictDelta.heightDeltaM.toFixed(1)} m ht`}
+                </div>
+              )}
+
+              {result.assumptionWarnings.length > 0 && !showAssumptionsPanel && (
+                <div
+                  className="banner warn"
+                  data-testid="assumption-warnings"
+                  style={{ fontSize: 10, padding: '4px 6px' }}
+                >
+                  <strong>Clamped assumptions:</strong>{' '}
+                  {result.assumptionWarnings
+                    .map((w) => `${w.label} (${w.inputValue} → ${w.appliedValue})`)
+                    .join(' · ')}
                 </div>
               )}
 
@@ -676,6 +740,11 @@ export function InspectorPanel() {
                     data-testid="concept-summary-metrics"
                   >
                     <span>GFA: {Math.round(selectedConcept.totalGfaSqm).toLocaleString()} m²</span>
+                    {selectedConcept.basementGfaCountedSqm > 0 && (
+                      <span>
+                        FAR GFA: {Math.round(selectedConcept.farTotalGfaSqm).toLocaleString()} m² (incl. {Math.round(selectedConcept.basementGfaCountedSqm).toLocaleString()} m² bsmt)
+                      </span>
+                    )}
                     <span>Net: {Math.round(selectedConcept.netSaleableAreaSqm).toLocaleString()} m²</span>
                     <span>Core: {Math.round(selectedConcept.coreAreaSqm).toLocaleString()} m²</span>
                     {selectedConcept.estimatedUnitCount > 0 && (
@@ -713,7 +782,7 @@ export function InspectorPanel() {
                   onClick={() => setParkingStrategy('basement')}
                   data-testid="parking-basement"
                 >
-                  Basement (Non-FAR)
+                  Basement ({result.basementParkingCountsTowardFar ? 'FAR Counted' : 'FAR Exempt'})
                 </button>
                 <button
                   type="button"
@@ -722,7 +791,7 @@ export function InspectorPanel() {
                   onClick={() => setParkingStrategy('podium')}
                   data-testid="parking-podium"
                 >
-                  Podium Floors (Counted in FAR)
+                  Podium Floors ({pack.rules.podiumParkingCountsTowardFar?.value === false ? 'FAR Exempt' : 'FAR Counted'})
                 </button>
               </div>
             </div>
@@ -954,7 +1023,7 @@ export function InspectorPanel() {
                           </div>
                           {e.role === 'road' && (e.widthSourceNote || e.osmEstimated !== false) && (
                             <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
-                              {e.widthSourceNote ?? 'Estimated road width [unverified — verify ROW]'}
+                              {e.widthSourceNote ?? 'Estimated road width [unverified — use Confirm or Sensitivity Table below]'}
                             </div>
                           )}
                         </div>

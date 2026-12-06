@@ -16,12 +16,14 @@ import {
 } from './rulesResolver';
 import { computeEnvelopeAndGhostLayers } from './envelope';
 import { generateConceptDesigns } from './concepts';
+import { validateAssumptionOverrides } from './assumptions';
 
 export * from './types';
 export { toUtm, toLngLat, ringToUtm, polygonsUtmToLngLat } from './projection';
 export { validateAndRepairPlot, hasSelfIntersection } from './polygonOps';
 export { resolveRegulationContext } from './rulesResolver';
 export { computeProjectedFootprintUnionArea, buildChecklist } from './concepts';
+export { validateAssumptionOverrides, getAssumptionBounds, getAssumptionDefaults } from './assumptions';
 
 const FEASIBILITY_CACHE = new Map<string, FeasibilityResult>();
 const FEASIBILITY_CACHE_MAX = 64;
@@ -54,7 +56,7 @@ function buildInputCacheKey(input: FeasibilityInput): string {
   const bonusesKey = [...input.activeBonusIds].sort().join(',');
   const ov = input.assumptionOverrides;
   const ovKey = ov
-    ? `${ov.avgCondoUnitSizeSqm ?? ''}:${ov.floorToFloorMeters ?? ''}:${ov.podiumFloorToFloorMeters ?? ''}:${ov.parkingSpaceAreaAllowanceSqm ?? ''}:${ov.maxBasementParkingLevels ?? ''}`
+    ? `${ov.avgCondoUnitSizeSqm ?? ''}:${ov.floorToFloorMeters ?? ''}:${ov.podiumFloorToFloorMeters ?? ''}:${ov.parkingSpaceAreaAllowanceSqm ?? ''}:${ov.maxBasementParkingLevels ?? ''}:${ov.basementParkingCountsTowardFar ?? ''}`
     : '';
   return [
     buildPackFingerprint(input.rulesPack),
@@ -75,62 +77,69 @@ function applyAssumptionOverrides(
   pack: RulesPack,
   buildingTypeId: string,
   overrides?: AssumptionOverrides
-): RulesPack {
-  if (!overrides) return pack;
+): { pack: RulesPack; warnings: ReturnType<typeof validateAssumptionOverrides>['warnings'] } {
+  if (!overrides) return { pack, warnings: [] };
+  const { sanitized, warnings } = validateAssumptionOverrides(overrides, buildingTypeId, pack);
   const hasAny =
-    overrides.avgCondoUnitSizeSqm !== undefined ||
-    overrides.floorToFloorMeters !== undefined ||
-    overrides.podiumFloorToFloorMeters !== undefined ||
-    overrides.parkingSpaceAreaAllowanceSqm !== undefined ||
-    overrides.maxBasementParkingLevels !== undefined;
-  if (!hasAny) return pack;
+    sanitized.avgCondoUnitSizeSqm !== undefined ||
+    sanitized.floorToFloorMeters !== undefined ||
+    sanitized.podiumFloorToFloorMeters !== undefined ||
+    sanitized.parkingSpaceAreaAllowanceSqm !== undefined ||
+    sanitized.maxBasementParkingLevels !== undefined ||
+    sanitized.basementParkingCountsTowardFar !== undefined;
+  if (!hasAny) return { pack, warnings };
 
-  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const nextRules = { ...pack.rules };
-  if (overrides.avgCondoUnitSizeSqm !== undefined && nextRules.assumedAvgCondoUnitSizeSqm) {
+  if (sanitized.avgCondoUnitSizeSqm !== undefined && nextRules.assumedAvgCondoUnitSizeSqm) {
     nextRules.assumedAvgCondoUnitSizeSqm = {
       ...nextRules.assumedAvgCondoUnitSizeSqm,
-      value: clamp(overrides.avgCondoUnitSizeSqm, 18, 250),
+      value: sanitized.avgCondoUnitSizeSqm,
     };
   }
-  if (overrides.parkingSpaceAreaAllowanceSqm !== undefined && nextRules.parkingSpaceAreaAllowanceSqm) {
+  if (sanitized.parkingSpaceAreaAllowanceSqm !== undefined && nextRules.parkingSpaceAreaAllowanceSqm) {
     nextRules.parkingSpaceAreaAllowanceSqm = {
       ...nextRules.parkingSpaceAreaAllowanceSqm,
-      value: clamp(overrides.parkingSpaceAreaAllowanceSqm, 15, 50),
+      value: sanitized.parkingSpaceAreaAllowanceSqm,
     };
   }
-  if (overrides.maxBasementParkingLevels !== undefined && nextRules.maxBasementParkingLevels) {
+  if (sanitized.maxBasementParkingLevels !== undefined && nextRules.maxBasementParkingLevels) {
     nextRules.maxBasementParkingLevels = {
       ...nextRules.maxBasementParkingLevels,
-      value: Math.round(clamp(overrides.maxBasementParkingLevels, 1, 8)),
+      value: sanitized.maxBasementParkingLevels,
+    };
+  }
+  if (sanitized.basementParkingCountsTowardFar !== undefined && nextRules.basementParkingCountsTowardFar) {
+    nextRules.basementParkingCountsTowardFar = {
+      ...nextRules.basementParkingCountsTowardFar,
+      value: sanitized.basementParkingCountsTowardFar,
     };
   }
 
   const nextBts = pack.buildingTypes.map((bt) => {
     if (bt.id !== buildingTypeId) return bt;
     const copy = { ...bt };
-    if (overrides.floorToFloorMeters !== undefined) {
+    if (sanitized.floorToFloorMeters !== undefined) {
       copy.floorToFloorMeters = {
         ...copy.floorToFloorMeters,
-        value: clamp(overrides.floorToFloorMeters, 2.6, 6.0),
+        value: sanitized.floorToFloorMeters,
       };
     }
-    if (overrides.podiumFloorToFloorMeters !== undefined) {
+    if (sanitized.podiumFloorToFloorMeters !== undefined) {
       copy.podiumFloorToFloorMeters = {
         ...copy.podiumFloorToFloorMeters,
-        value: clamp(overrides.podiumFloorToFloorMeters, 2.8, 6.5),
+        value: sanitized.podiumFloorToFloorMeters,
       };
     }
-    if (overrides.avgCondoUnitSizeSqm !== undefined && copy.avgUnitOrKeySizeSqm && bt.id !== 'hotel') {
+    if (sanitized.avgCondoUnitSizeSqm !== undefined && copy.avgUnitOrKeySizeSqm && bt.id !== 'hotel') {
       copy.avgUnitOrKeySizeSqm = {
         ...copy.avgUnitOrKeySizeSqm,
-        value: clamp(overrides.avgCondoUnitSizeSqm, 18, 250),
+        value: sanitized.avgCondoUnitSizeSqm,
       };
     }
     return copy;
   });
 
-  return { ...pack, rules: nextRules, buildingTypes: nextBts };
+  return { pack: { ...pack, rules: nextRules, buildingTypes: nextBts }, warnings };
 }
 
 function makeEmptyGhostLayers(): Record<GhostStage, GhostLayerData> {
@@ -168,6 +177,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       dependsOnEstimatedRoadWidth: false,
       estimatedRoadEdgesAffecting: [],
       validationWarnings: validated.warnings,
+      assumptionWarnings: [],
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: false,
       straddlingZone: false,
@@ -189,6 +199,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       over10000Allowed: false,
       setbackRegimeUsed: 'low_rise_9m',
       setbackBandMode: input.setbackBandMode ?? 'whole_building',
+      basementParkingCountsTowardFar: Boolean(input.rulesPack.rules.basementParkingCountsTowardFar?.value ?? true),
       bindingRoadConfidence: 'none',
       keyAssumptions: [],
       ghostLayers: makeEmptyGhostLayers(),
@@ -221,6 +232,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       dependsOnEstimatedRoadWidth: false,
       estimatedRoadEdgesAffecting: [],
       validationWarnings: [],
+      assumptionWarnings: [],
       repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
       outsideZone: true,
       straddlingZone: false,
@@ -242,6 +254,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       over10000Allowed: false,
       setbackRegimeUsed: 'low_rise_9m',
       setbackBandMode: input.setbackBandMode ?? 'whole_building',
+      basementParkingCountsTowardFar: Boolean(input.rulesPack.rules.basementParkingCountsTowardFar?.value ?? true),
       bindingRoadConfidence: 'none',
       keyAssumptions: [],
       ghostLayers: makeEmptyGhostLayers(),
@@ -258,7 +271,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     zoneAudit.matchedSubZonePackId === 'plan4thDraftWest' && input.rulesPackWest
       ? input.rulesPackWest
       : input.rulesPack;
-  const effectivePack = applyAssumptionOverrides(
+  const { pack: effectivePack, warnings: assumptionWarnings } = applyAssumptionOverrides(
     baseEffectivePack,
     input.buildingTypeId,
     input.assumptionOverrides
@@ -335,6 +348,72 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     setbackBandMode
   );
 
+  // Compare basementParkingCountsTowardFar=true vs false transparently (when basement parking can affect FAR)
+  const basementCountsFar = effectivePack.rules.basementParkingCountsTowardFar?.value ?? true;
+  const pickPrimaryMetrics = (list: typeof concepts) => {
+    const avail = list.filter((c) => c.available);
+    if (avail.length === 0) return { gfa: 0, height: 0, hasBasement: false };
+    const top = [...avail].sort((a, b) => b.totalGfaSqm - a.totalGfaSqm)[0];
+    return {
+      gfa: Math.round(top.totalGfaSqm * 100) / 100,
+      height: Math.round(top.maxHeightM * 100) / 100,
+      hasBasement: list.some((c) => c.basementLevelsCount > 0),
+    };
+  };
+  const currentMetrics = pickPrimaryMetrics(concepts);
+  const groundEnvAreaEst = env.allowedEnvelopeSlices[0]?.footprintAreaSqm ?? 0;
+  const needsCounterfactual =
+    (basementCountsFar && currentMetrics.hasBasement) ||
+    (!basementCountsFar &&
+      concepts.some(
+        (c) =>
+          c.basementLevelsCount > 0 &&
+          c.totalGfaSqm + c.basementLevelsCount * groundEnvAreaEst > ctx.maxAllowedGfaSqm + 0.5
+      ));
+  let basementFarConflictDelta: FeasibilityResult['basementFarConflictDelta'];
+  if (!needsCounterfactual) {
+    basementFarConflictDelta = {
+      countBasementGfaSqm: currentMetrics.gfa,
+      exemptBasementGfaSqm: currentMetrics.gfa,
+      gfaDeltaSqm: 0,
+      countBasementMaxHeightM: currentMetrics.height,
+      exemptBasementMaxHeightM: currentMetrics.height,
+      heightDeltaM: 0,
+    };
+  } else {
+    const altPack: RulesPack = {
+      ...effectivePack,
+      rules: {
+        ...effectivePack.rules,
+        basementParkingCountsTowardFar: {
+          ...effectivePack.rules.basementParkingCountsTowardFar,
+          value: !basementCountsFar,
+        },
+      },
+    };
+    const altConcepts = generateConceptDesigns(
+      validated.outerRingUtm,
+      validated.areaSqm,
+      env.allowedEnvelopeSlices,
+      ctx,
+      altPack,
+      floorToFloorM,
+      input.parkingStrategy ?? 'basement',
+      setbackBandMode
+    );
+    const altMetrics = pickPrimaryMetrics(altConcepts);
+    const countM = basementCountsFar ? currentMetrics : altMetrics;
+    const exemptM = basementCountsFar ? altMetrics : currentMetrics;
+    basementFarConflictDelta = {
+      countBasementGfaSqm: countM.gfa,
+      exemptBasementGfaSqm: exemptM.gfa,
+      gfaDeltaSqm: Math.round((exemptM.gfa - countM.gfa) * 100) / 100,
+      countBasementMaxHeightM: countM.height,
+      exemptBasementMaxHeightM: exemptM.height,
+      heightDeltaM: Math.round((exemptM.height - countM.height) * 100) / 100,
+    };
+  }
+
   const warnings = [...validated.warnings];
   if (ctx.straddlingZone) {
     warnings.push(`Plot straddles the ${effectivePack.zone.code} boundary (evaluated using centroid zone).`);
@@ -405,7 +484,9 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
           {
             ruleId: er.basementParkingCountsTowardFar.id,
             label: er.basementParkingCountsTowardFar.label,
-            valueSummary: 'Basement parking excluded from FAR',
+            valueSummary: er.basementParkingCountsTowardFar.value
+              ? 'Counted toward FAR (conservative unverified default)'
+              : 'Excluded from FAR (user interpretation)',
             status: er.basementParkingCountsTowardFar.status,
             clause: er.basementParkingCountsTowardFar.source.clause,
             sourceNote: er.basementParkingCountsTowardFar.notes ?? 'Plan/Draft texts silent on basements.',
@@ -422,6 +503,20 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
                 },
               ]
             : []),
+        ]
+      : []),
+    ...(input.parkingStrategy === 'podium' || concepts.some((c) => c.parkingFloorsCount > 0)
+      ? [
+          {
+            ruleId: er.podiumParkingCountsTowardFar.id,
+            label: er.podiumParkingCountsTowardFar.label,
+            valueSummary: er.podiumParkingCountsTowardFar.value
+              ? 'Counted toward FAR (conservative unverified default)'
+              : 'Excluded from FAR',
+            status: er.podiumParkingCountsTowardFar.status,
+            clause: er.podiumParkingCountsTowardFar.source.clause,
+            sourceNote: er.podiumParkingCountsTowardFar.notes ?? 'Plan/Draft texts have no private podium parking exclusion.',
+          },
         ]
       : []),
     {
@@ -475,6 +570,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     estimatedRoadEdgesAffecting,
     bindingRoadConfidence,
     validationWarnings: warnings,
+    assumptionWarnings,
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
     outsideZone: ctx.outsideZone,
     straddlingZone: ctx.straddlingZone,
@@ -497,6 +593,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     setbackRegimeUsed: env.setbackRegimeUsed,
     setbackBandMode,
     setbackConflictDelta,
+    basementParkingCountsTowardFar: basementCountsFar,
+    basementFarConflictDelta,
     keyAssumptions,
     ghostLayers: env.ghostLayers,
     allowedEnvelopeSlices: env.allowedEnvelopeSlices,

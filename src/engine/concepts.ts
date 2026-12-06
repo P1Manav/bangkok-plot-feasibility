@@ -480,7 +480,10 @@ export function buildChecklist(
   parkingSpacesRequired: number,
   parkingStrategiesTried: string[] = [],
   usedPodiumFallback = false,
-  setbackBandMode: SetbackBandMode = 'whole_building'
+  setbackBandMode: SetbackBandMode = 'whole_building',
+  farTotalGfaSqmInput?: number,
+  basementGfaCountedSqm = 0,
+  podiumParkingGfaExcludedSqm = 0
 ): {
   checklist: ChecklistItem[];
   overallPass: boolean;
@@ -493,24 +496,25 @@ export function buildChecklist(
 } {
   const r = pack.rules;
   const bt = ctx.buildingCfg;
-  const farUsed = plotAreaSqm > 0 ? totalGfaSqm / plotAreaSqm : 0;
+  const farTotalGfaSqm = farTotalGfaSqmInput ?? totalGfaSqm;
+  const farUsed = plotAreaSqm > 0 ? farTotalGfaSqm / plotAreaSqm : 0;
 
   // 1.5 True footprint union across ALL floors projected onto ground
   const groundFootprintAreaSqm = computeProjectedFootprintUnionArea(slices);
   const openSpaceSqm = Math.max(0, plotAreaSqm - groundFootprintAreaSqm);
-  const osrActualPercent = totalGfaSqm > 0 ? (openSpaceSqm / totalGfaSqm) * 100 : 100;
+  const osrActualPercent = farTotalGfaSqm > 0 ? (openSpaceSqm / farTotalGfaSqm) * 100 : 100;
   const openSpacePlotPercent = plotAreaSqm > 0 ? (openSpaceSqm / plotAreaSqm) * 100 : 0;
 
   const isHighRise = maxHeightM >= r.highRiseHeightThresholdM.value - 1e-4;
   const isExtraLarge = totalGfaSqm >= r.extraLargeGfaThresholdSqm.value - 1e-4;
 
-  const minOsrRequiredSqm = bt.osrApplies ? (r.osrMinPercent.value / 100) * totalGfaSqm : 0;
+  const minOsrRequiredSqm = bt.osrApplies ? (r.osrMinPercent.value / 100) * farTotalGfaSqm : 0;
   const minPlotOpenPct = bt.bcaMinOpenSpacePlotPercent?.value ?? r.bcaOpenSpaceMinPercentHighRise.value;
   const minBcaOpenSqm = (minPlotOpenPct / 100) * plotAreaSqm;
   const osrPass = openSpaceSqm + 0.5 >= Math.max(minOsrRequiredSqm, minBcaOpenSqm);
 
   const farPass =
-    totalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5 && farUsed <= ctx.effectiveFarCap + 0.005;
+    farTotalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5 && farUsed <= ctx.effectiveFarCap + 0.005;
 
   // 1.3 Separate independent Height Plane check AND separate 23m/10m Road Cap check
   const hpAudit = verifyHeightPlaneIndependently(slices, ctx.edges, pack);
@@ -578,12 +582,17 @@ export function buildChecklist(
       id: 'far',
       label: 'Floor Area Ratio (FAR)',
       pass: farPass,
-      actual: `${farUsed.toFixed(2)}:1 (${Math.round(totalGfaSqm).toLocaleString()} m²)`,
+      actual:
+        basementGfaCountedSqm > 0
+          ? `${farUsed.toFixed(2)}:1 (${Math.round(farTotalGfaSqm).toLocaleString()} m² incl. ${Math.round(basementGfaCountedSqm).toLocaleString()} m² basement)`
+          : podiumParkingGfaExcludedSqm > 0
+            ? `${farUsed.toFixed(2)}:1 (${Math.round(farTotalGfaSqm).toLocaleString()} m² excl. ${Math.round(podiumParkingGfaExcludedSqm).toLocaleString()} m² podium parking)`
+            : `${farUsed.toFixed(2)}:1 (${Math.round(farTotalGfaSqm).toLocaleString()} m²)`,
       limit: `<= ${ctx.effectiveFarCap.toFixed(2)}:1 (${Math.round(ctx.maxAllowedGfaSqm).toLocaleString()} m²)`,
       reason: farPass ? 'Within zone FAR & bonus budget' : 'Exceeds allowed FAR GFA budget',
       fixHint: farPass
         ? undefined
-        : 'Reduce tower floorplate or floor count, switch to basement parking (non-FAR), or enable an eligible FAR bonus.',
+        : 'Reduce tower floorplate or floor count, toggle non-FAR basement interpretation if applicable, or enable an eligible FAR bonus.',
       ruleId: 'farBase',
       clause: r.farBase.source.clause,
       status: r.farBase.status,
@@ -869,6 +878,8 @@ function evaluateConceptParking(
   provided: number;
   podiumFloors: number;
   basementLevels: number;
+  podiumParkingAreaSqm: number;
+  basementAreaSqm: number;
   strategiesTried: string[];
   usedPodiumFallback: boolean;
 } {
@@ -878,6 +889,8 @@ function evaluateConceptParking(
       provided: 0,
       podiumFloors: 0,
       basementLevels: 0,
+      podiumParkingAreaSqm: 0,
+      basementAreaSqm: 0,
       strategiesTried: [],
       usedPodiumFallback: false,
     };
@@ -947,6 +960,8 @@ function evaluateConceptParking(
         provided: 0,
         podiumFloors: 0,
         basementLevels: 0,
+        podiumParkingAreaSqm: 0,
+        basementAreaSqm: 0,
         strategiesTried: ['exempt (<1,000-2,000 m2 threshold)'],
         usedPodiumFallback: false,
       };
@@ -955,6 +970,18 @@ function evaluateConceptParking(
     const basementLevels =
       baysPerBasement > 0 ? Math.min(maxBasementCap, Math.ceil(requiredBase / baysPerBasement)) : 0;
     const basementProvided = basementLevels * baysPerBasement;
+    // Excavated basement area for required bays (partial plate if <= 1 level; full lower plates + partial top overflow)
+    const minBasementPlateSqm =
+      basementLevels === 0
+        ? 0
+        : basementLevels === 1
+          ? Math.min(groundEnvelopeAreaSqm, Math.max(140, Math.ceil((requiredBase * stallArea) / 0.8)))
+          : (basementLevels - 1) * groundEnvelopeAreaSqm +
+            Math.min(
+              groundEnvelopeAreaSqm,
+              Math.max(140, Math.ceil(((requiredBase - (basementLevels - 1) * baysPerBasement) * stallArea) / 0.8))
+            );
+    const basementAreaSqm = Math.round(minBasementPlateSqm * 100) / 100;
     strategiesTried.push(`basement (${basementLevels}/${maxBasementCap}L -> ${basementProvided} bays)`);
 
     if (basementProvided >= requiredBase) {
@@ -963,6 +990,8 @@ function evaluateConceptParking(
         provided: basementProvided,
         podiumFloors: 0,
         basementLevels,
+        podiumParkingAreaSqm: 0,
+        basementAreaSqm,
         strategiesTried,
         usedPodiumFallback: false,
       };
@@ -990,6 +1019,8 @@ function evaluateConceptParking(
           provided: basementProvided + podiumProvided,
           podiumFloors,
           basementLevels,
+          podiumParkingAreaSqm: Math.round(parkingGfa * 100) / 100,
+          basementAreaSqm,
           strategiesTried,
           usedPodiumFallback: true,
         };
@@ -1004,12 +1035,14 @@ function evaluateConceptParking(
       provided: basementProvided + podiumProvided,
       podiumFloors,
       basementLevels,
+      podiumParkingAreaSqm: Math.round(parkingGfa * 100) / 100,
+      basementAreaSqm,
       strategiesTried,
       usedPodiumFallback: podiumFloors > 0,
     };
   }
 
-  // Explicit Podium parking strategy (counted toward FAR), falling back to basement only if podium alone falls short
+  // Explicit Podium parking strategy, falling back to basement only if podium alone falls short
   const maxPodiumCandidate = Math.max(1, Math.min(maxPodiumCap, Math.floor(slices.length / 2)));
   let podiumFloors = 0;
   let provided = 0;
@@ -1029,6 +1062,8 @@ function evaluateConceptParking(
         provided,
         podiumFloors,
         basementLevels: 0,
+        podiumParkingAreaSqm: Math.round(parkingGfa * 100) / 100,
+        basementAreaSqm: 0,
         strategiesTried,
         usedPodiumFallback: false,
       };
@@ -1046,6 +1081,8 @@ function evaluateConceptParking(
       provided: totalWithBase,
       podiumFloors,
       basementLevels,
+      podiumParkingAreaSqm: Math.round(parkingGfa * 100) / 100,
+      basementAreaSqm: Math.round(basementLevels * groundEnvelopeAreaSqm * 100) / 100,
       strategiesTried,
       usedPodiumFallback: false,
     };
@@ -1056,6 +1093,8 @@ function evaluateConceptParking(
     provided,
     podiumFloors,
     basementLevels: 0,
+    podiumParkingAreaSqm: Math.round(parkingGfa * 100) / 100,
+    basementAreaSqm: 0,
     strategiesTried,
     usedPodiumFallback: false,
   };
@@ -1149,6 +1188,9 @@ export function generateConceptDesigns(
           : 'Plot too narrow for required setbacks.',
       slices: [] as FloorSlice[],
       totalGfaSqm: 0,
+      farTotalGfaSqm: 0,
+      basementGfaCountedSqm: 0,
+      podiumParkingGfaExcludedSqm: 0,
       netSaleableAreaSqm: 0,
       coreAreaSqm: 0,
       estimatedUnitCount: 0,
@@ -1206,26 +1248,189 @@ export function generateConceptDesigns(
     bt.id === 'office' ? 0.08 : bt.id === 'hotel' ? 0.16 : bt.id === 'mixed_use' ? 0.14 : 0.12;
 
   const avgUnitSqm = ctx.buildingCfg.avgUnitOrKeySizeSqm?.value ?? pack.rules.assumedAvgCondoUnitSizeSqm?.value ?? 35;
+  const podiumCountsFar = pack.rules.podiumParkingCountsTowardFar?.value ?? true;
+  const basementCountsFar = pack.rules.basementParkingCountsTowardFar?.value ?? true;
+
+  const slicePrefixWithinBudget = (baseSlices: FloorSlice[], budgetSqm: number): FloorSlice[] => {
+    const out: FloorSlice[] = [];
+    let cum = 0;
+    for (const s of baseSlices) {
+      const rem = budgetSqm - cum;
+      if (rem < 10) break;
+      if (s.footprintAreaSqm <= rem + 0.25) {
+        cum = Math.round((cum + s.footprintAreaSqm) * 100) / 100;
+        out.push({ ...s, cumulativeAreaSqm: cum });
+      } else {
+        const trimmed = trimPolygonsToTargetArea(s.polygonsUtm, rem);
+        const area = Math.round(polygonsAreaUtm(trimmed) * 100) / 100;
+        if (area < 10) break;
+        cum = Math.round((cum + area) * 100) / 100;
+        out.push({
+          ...s,
+          footprintAreaSqm: area,
+          cumulativeAreaSqm: cum,
+          polygonsUtm: trimmed,
+          polygonsLngLat: polygonsUtmToLngLat(trimmed),
+        });
+        break;
+      }
+    }
+    return out;
+  };
+
+  const solveParkingAwareSlices = (
+    footprintFn: (floorNum: number, envPolys: UtmPolygon[]) => UtmPolygon[],
+    maxFloorsLimit: number
+  ): {
+    slices: FloorSlice[];
+    pkg: ReturnType<typeof evaluateConceptParking>;
+    totalGfaSqm: number;
+    farTotalGfaSqm: number;
+    basementGfaCountedSqm: number;
+    podiumParkingGfaExcludedSqm: number;
+    maxHeightM: number;
+  } => {
+    const scoreSlices = (slices: FloorSlice[]) => {
+      const totalGfaSqm = slices.length > 0 ? slices[slices.length - 1].cumulativeAreaSqm : 0;
+      const maxHeightM = slices.length > 0 ? slices[slices.length - 1].heightM : 0;
+      const pkg = evaluateConceptParking(
+        slices,
+        groundEnvelopeAreaSqm,
+        totalGfaSqm,
+        maxHeightM,
+        parkingStrategy,
+        ctx,
+        pack
+      );
+      const basementGfaCountedSqm = basementCountsFar ? pkg.basementAreaSqm : 0;
+      const podiumParkingGfaExcludedSqm = !podiumCountsFar ? pkg.podiumParkingAreaSqm : 0;
+      const farTotalGfaSqm =
+        Math.round(Math.max(0, totalGfaSqm + basementGfaCountedSqm - podiumParkingGfaExcludedSqm) * 100) / 100;
+      return {
+        slices,
+        pkg,
+        totalGfaSqm,
+        farTotalGfaSqm,
+        basementGfaCountedSqm,
+        podiumParkingGfaExcludedSqm,
+        maxHeightM,
+      };
+    };
+
+    const initialSlices = extrudeDesignWithinEnvelope(
+      envelopeSlices,
+      footprintFn,
+      ctx.maxAllowedGfaSqm,
+      maxFloorsLimit,
+      plotAreaSqm,
+      osrPct,
+      bcaMinOpenPct
+    );
+    const initial = scoreSlices(initialSlices);
+    if (initial.slices.length === 0) return initial;
+
+    const evalAtBudget = (budgetSqm: number) =>
+      budgetSqm <= initial.totalGfaSqm + 0.25
+        ? scoreSlices(slicePrefixWithinBudget(initialSlices, budgetSqm))
+        : scoreSlices(
+            extrudeDesignWithinEnvelope(
+              envelopeSlices,
+              footprintFn,
+              budgetSqm,
+              maxFloorsLimit,
+              plotAreaSqm,
+              osrPct,
+              bcaMinOpenPct
+            )
+          );
+
+    // Fast path: already satisfies FAR budget and no non-FAR podium expansion applies
+    if (initial.farTotalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5) {
+      if (podiumCountsFar || initial.podiumParkingGfaExcludedSqm <= 0) {
+        return initial;
+      }
+      // Podium parking does not consume FAR: reclaim podium parking budget up to envelope limit
+      let best = initial;
+      for (let iter = 0; iter < 2; iter++) {
+        const nextBudget =
+          ctx.maxAllowedGfaSqm + best.podiumParkingGfaExcludedSqm - best.basementGfaCountedSqm;
+        const cand = evalAtBudget(nextBudget);
+        if (
+          cand.farTotalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5 &&
+          cand.totalGfaSqm > best.totalGfaSqm + 0.5
+        ) {
+          best = cand;
+        } else {
+          break;
+        }
+      }
+      return best;
+    }
+
+    // Counted basement parking pushed total FAR over cap -> adjust above-ground budget directly in <= 3 passes
+    let budget = Math.max(0, ctx.maxAllowedGfaSqm - initial.basementGfaCountedSqm + initial.podiumParkingGfaExcludedSqm);
+    let bestValid: ReturnType<typeof evalAtBudget> | null = null;
+    for (let iter = 0; iter < 3; iter++) {
+      const cand = evalAtBudget(budget);
+      if (cand.farTotalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5) {
+        if (!bestValid || cand.totalGfaSqm > bestValid.totalGfaSqm) {
+          bestValid = cand;
+        }
+        // If reducing above-ground GFA dropped required basement levels, try reclaiming headroom once
+        const headroom = ctx.maxAllowedGfaSqm - cand.farTotalGfaSqm;
+        if (headroom > 200 && iter < 2) {
+          budget = cand.totalGfaSqm + headroom;
+          continue;
+        }
+        break;
+      }
+      const nextBudget = Math.max(
+        0,
+        ctx.maxAllowedGfaSqm - cand.basementGfaCountedSqm + cand.podiumParkingGfaExcludedSqm
+      );
+      if (nextBudget >= budget - 1) {
+        budget = Math.max(0, budget - Math.max(50, cand.farTotalGfaSqm - ctx.maxAllowedGfaSqm));
+      } else {
+        budget = nextBudget;
+      }
+    }
+    if (!bestValid || bestValid.slices.length === 0) {
+      // Binary fallback between [0, ctx.maxAllowedGfaSqm] to find highest feasible >=1-floor solution
+      let lo = 0;
+      let hi = ctx.maxAllowedGfaSqm;
+      for (let step = 0; step < 5; step++) {
+        const mid = (lo + hi) / 2;
+        const cand = evalAtBudget(mid);
+        if (cand.farTotalGfaSqm <= ctx.maxAllowedGfaSqm + 0.5) {
+          if (cand.slices.length > 0 && (!bestValid || cand.totalGfaSqm > bestValid.totalGfaSqm)) {
+            bestValid = cand;
+          }
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+    }
+    return bestValid ?? evalAtBudget(0);
+  };
 
   const finalizeConcept = (
     id: 'A' | 'B' | 'C',
     name: string,
     subtitle: string,
-    slices: FloorSlice[],
+    solved: ReturnType<typeof solveParkingAwareSlices>,
     unavailableReason?: string,
     explicitPodiumFloors?: number
   ): ConceptDesign => {
-    const totalGfaSqm = slices.length > 0 ? slices[slices.length - 1].cumulativeAreaSqm : 0;
-    const maxHeightM = slices.length > 0 ? slices[slices.length - 1].heightM : 0;
-    const pkg = evaluateConceptParking(
+    const {
       slices,
-      groundEnvelopeAreaSqm,
+      pkg,
       totalGfaSqm,
+      farTotalGfaSqm,
+      basementGfaCountedSqm,
+      podiumParkingGfaExcludedSqm,
       maxHeightM,
-      parkingStrategy,
-      ctx,
-      pack
-    );
+    } = solved;
     const defaultPodium =
       explicitPodiumFloors ?? (bt.id === 'mixed_use' ? Math.min(2, slices.length) : bt.id === 'hotel' ? 1 : 0);
     const enriched = enrichConceptSlicesWithUses(
@@ -1248,7 +1453,10 @@ export function generateConceptDesigns(
       pkg.required,
       pkg.strategiesTried,
       pkg.usedPodiumFallback,
-      setbackBandMode
+      setbackBandMode,
+      farTotalGfaSqm,
+      basementGfaCountedSqm,
+      podiumParkingGfaExcludedSqm
     );
     const hardGateReasons: string[] = [];
     if (enriched.slices.length === 0) {
@@ -1275,12 +1483,15 @@ export function generateConceptDesigns(
       infeasibleReasons: hardGateReasons,
       slices: enriched.slices,
       totalGfaSqm,
+      farTotalGfaSqm,
+      basementGfaCountedSqm,
+      podiumParkingGfaExcludedSqm,
       netSaleableAreaSqm: enriched.netSaleableAreaSqm,
       coreAreaSqm: enriched.coreAreaSqm,
       estimatedUnitCount: enriched.estimatedUnitCount,
       maxHeightM,
       floorCount: enriched.slices.length,
-      farUsed: plotAreaSqm > 0 ? Math.round((totalGfaSqm / plotAreaSqm) * 100) / 100 : 0,
+      farUsed: plotAreaSqm > 0 ? Math.round((farTotalGfaSqm / plotAreaSqm) * 100) / 100 : 0,
       parkingStrategy,
       parkingSpacesRequired: pkg.required,
       parkingSpacesProvided: pkg.provided,
@@ -1302,14 +1513,9 @@ export function generateConceptDesigns(
     barFootprint,
     Math.min(polygonsAreaUtm(barFootprint), plotAreaSqm * slabCoverRatio)
   );
-  const slicesA = extrudeDesignWithinEnvelope(
-    envelopeSlices,
+  const solvedA = solveParkingAwareSlices(
     () => slabTargetFootprint,
-    ctx.maxAllowedGfaSqm,
-    ctx.highRiseAllowed ? envelopeSlices.length : midRiseMaxFloors,
-    plotAreaSqm,
-    osrPct,
-    bcaMinOpenPct
+    ctx.highRiseAllowed ? envelopeSlices.length : midRiseMaxFloors
   );
   const conceptAName =
     bt.id === 'office'
@@ -1323,8 +1529,8 @@ export function generateConceptDesigns(
     'A',
     conceptAName,
     `${bt.label} slab aligned to longest frontage (${bt.floorToFloorMeters.value.toFixed(1)} m/F)`,
-    slicesA,
-    slicesA.length === 0 ? 'Buildable slab too narrow after setbacks.' : undefined
+    solvedA,
+    solvedA.slices.length === 0 ? 'Buildable slab too narrow after setbacks.' : undefined
   );
 
   // --- CONCEPT B: Podium + Tower ---
@@ -1347,14 +1553,9 @@ export function generateConceptDesigns(
       ? towerInset
       : trimPolygonsToTargetArea(upperRect, upperArea * 0.64);
 
-  const slicesB = extrudeDesignWithinEnvelope(
-    envelopeSlices,
+  const solvedB = solveParkingAwareSlices(
     (fl) => (fl <= podiumFloors ? podiumTarget : towerBase),
-    ctx.maxAllowedGfaSqm,
-    envelopeSlices.length,
-    plotAreaSqm,
-    osrPct,
-    bcaMinOpenPct
+    envelopeSlices.length
   );
   const conceptBName =
     bt.id === 'mixed_use'
@@ -1370,8 +1571,8 @@ export function generateConceptDesigns(
     'B',
     conceptBName,
     `${podiumFloors}F podium (${bt.podiumFloorToFloorMeters.value.toFixed(1)} m/F) + upper tower (${bt.floorToFloorMeters.value.toFixed(1)} m/F)`,
-    slicesB,
-    slicesB.length === 0 ? 'Podium/tower footprint infeasible after setbacks.' : undefined,
+    solvedB,
+    solvedB.slices.length === 0 ? 'Podium/tower footprint infeasible after setbacks.' : undefined,
     podiumFloors
   );
 
@@ -1413,24 +1614,19 @@ export function generateConceptDesigns(
       courtyardFootprint = trimPolygonsToTargetArea(courtyardFootprint, courtyardCap);
     }
 
-    const slicesC = extrudeDesignWithinEnvelope(
-      envelopeSlices,
+    const solvedC = solveParkingAwareSlices(
       () => courtyardFootprint,
-      ctx.maxAllowedGfaSqm,
-      envelopeSlices.length,
-      plotAreaSqm,
-      osrPct,
-      bcaMinOpenPct
+      envelopeSlices.length
     );
 
-    if (slicesC.length > 0) {
+    if (solvedC.slices.length > 0) {
       conceptC = finalizeConcept(
         'C',
         'Concept C — Courtyard / L-Wing',
         solidity < 0.9
           ? 'Follows concave plot wings with landscaped court'
           : 'Perimeter block with central landscaped courtyard',
-        slicesC
+        solvedC
       );
     }
   }

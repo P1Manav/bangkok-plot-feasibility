@@ -25,7 +25,6 @@
       "thaiLegalTerm": "อาคารอยู่อาศัยรวม / อาคารชุด",
       "allowedInZone": true,
       "farApplies": true,
-      "enclosedParkingCountsTowardFar": true,
       "osrApplies": true,
       "bcaMinOpenSpacePlotPercent": {
         "id": "condoBcaOpenSpace",
@@ -144,7 +143,6 @@
       "thaiLegalTerm": "สำนักงาน",
       "allowedInZone": true,
       "farApplies": true,
-      "enclosedParkingCountsTowardFar": true,
       "osrApplies": true,
       "bcaMinOpenSpacePlotPercent": {
         "id": "officeBcaOpenSpace",
@@ -263,7 +261,6 @@
       "thaiLegalTerm": "โรงแรม",
       "allowedInZone": true,
       "farApplies": true,
-      "enclosedParkingCountsTowardFar": true,
       "osrApplies": true,
       "bcaMinOpenSpacePlotPercent": {
         "id": "hotelBcaOpenSpace",
@@ -392,7 +389,6 @@
       "thaiLegalTerm": "พาณิชยกรรม + อาคารชุด",
       "allowedInZone": true,
       "farApplies": true,
-      "enclosedParkingCountsTowardFar": true,
       "osrApplies": true,
       "bcaMinOpenSpacePlotPercent": {
         "id": "mixedBcaOpenSpace",
@@ -572,7 +568,44 @@
       "status": "verified",
       "thaiExcerpt": "“อัตราส่วนของที่ว่างต่อพื้นที่อาคารรวม” หมายความว่า อัตราส่วนของที่ว่างอันปราศจากสิ่งปกคลุม ของพื้นที่ดินที่ใช้เป็นที่ตั้งอาคารต่อพื้นที่อาคารรวมทุกชั้นของอาคารทุกหลัง",
       "sourceFile": "mr56-bma-full.txt",
-      "matchTier": "strict"
+      "matchTier": "strict",
+      "supportType": "explicit",
+      "keywordsInExcerpt": [
+        "อัตราส่วนของที่ว่างต่อพื้นที่อาคารรวม",
+        "พื้นที่อาคารรวมทุกชั้นของอาคารทุกหลัง"
+      ]
+    },
+    "podiumParkingCountsTowardFar": {
+      "id": "podiumParkingCountsTowardFar",
+      "label": "Enclosed Podium Parking Counts Toward FAR",
+      "value": true,
+      "unit": "boolean",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556 (2013)",
+        "clause": "ข้อ ๔ และ ข้อ ๕๔",
+        "urlOrPage": "p. 2 & p. 78"
+      },
+      "status": "unverified",
+      "supportType": "inferred",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "“อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน” หมายความว่า อัตราส่วนพื้นที่อาคารรวมทุกชั้น ของอาคารทุกหลังต่อพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร",
+      "notes": "Primary text counts all enclosed floors of all buildings (MR 56 ข้อ ๔ / Draft 4 ข้อ ๒) with MR 33 ข้อ ๑ excluding only roof decks/exterior roof stairs, and MR 56 ข้อ ๕๔ (Draft 4 ข้อ 74/79) exempting only public park-and-ride stalls near named transit stations; MR 55 ข้อ 42/43 covers exterior parking setbacks and BMA 2544 ข้อ ๔(14)/ข้อ 40 defines basements without private parking FAR exclusions. Marked unverified because BMA permitting interpretation varies for private podium and basement garages; defaults conservatively to true."
+    },
+    "basementParkingCountsTowardFar": {
+      "id": "basementParkingCountsTowardFar",
+      "label": "Basement Parking Counts Toward FAR",
+      "value": true,
+      "unit": "boolean",
+      "source": {
+        "document": "Bangkok Comprehensive Plan B.E. 2556 (2013)",
+        "clause": "ข้อ ๔ และ ข้อ ๕๔",
+        "urlOrPage": "p. 2 & p. 78"
+      },
+      "status": "unverified",
+      "supportType": "inferred",
+      "sourceFile": "mr56-bma-full.txt",
+      "thaiExcerpt": "“อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน” หมายความว่า อัตราส่วนพื้นที่อาคารรวมทุกชั้น ของอาคารทุกหลังต่อพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร",
+      "notes": "Primary text counts all enclosed floors of all buildings (MR 56 ข้อ ๔ / Draft 4 ข้อ ๒) with MR 33 ข้อ ๑ excluding only roof decks/exterior roof stairs, and MR 56 ข้อ ๕๔ (Draft 4 ข้อ 74/79) exempting only public park-and-ride stalls near named transit stations; MR 55 ข้อ 42/43 covers exterior parking setbacks and BMA 2544 ข้อ ๔(14)/ข้อ 40 defines basements without private parking FAR exclusions. Marked unverified because BMA permitting interpretation varies for private podium and basement garages; defaults conservatively to true."
     },
     "osrPermeableMinPercent": {
       "id": "osrPermeableMinPercent",
@@ -949,22 +982,6 @@
       "thaiExcerpt": "(16) อาคารขนาดใหญ่ ให้มีที่จอดรถ 1 คันต่อพื้นที่อาคาร 120 ตารางเมตร",
       "matchTier": "strict"
     },
-    "enclosedParkingCountsTowardFar": {
-      "id": "enclosedParkingCountsTowardFar",
-      "label": "Enclosed / Basement Parking Counts Toward FAR",
-      "value": true,
-      "unit": "boolean",
-      "source": {
-        "document": "Bangkok Comprehensive Plan B.E. 2556 (2013)",
-        "clause": "ข้อ ๔ และ ข้อ ๕๔",
-        "urlOrPage": "p. 2 & p. 78"
-      },
-      "status": "verified",
-      "notes": "Primary Plan/Draft texts count floor area across ALL enclosed floors (ทุกชั้นของอาคารทุกหลัง); MR 33 ข้อ ๑ excludes only roof decks/exterior roof stairs. The sole Clause 54 parking FAR exemption applies only to public park-and-ride stalls at 8 named stations.",
-      "matchTier": "strict",
-      "sourceFile": "mr56-bma-full.txt",
-      "thaiExcerpt": "“อัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดิน” หมายความว่า อัตราส่วนพื้นที่อาคารรวมทุกชั้น ของอาคารทุกหลังต่อพื้นที่ดินที่ใช้เป็นที่ตั้งอาคาร"
-    },
     "assumedAvgCondoUnitSizeSqm": {
       "id": "assumedAvgCondoUnitSizeSqm",
       "label": "Assumed Typical Unit Size for Parking Sanity Check (<60 m2 vs >=60 m2)",
@@ -1029,19 +1046,6 @@
       },
       "status": "assumption",
       "notes": "Minimum Parcel Average / Inscribed Width Warning Threshold — engineering/market practice, not law."
-    },
-    "basementParkingCountsTowardFar": {
-      "id": "basementParkingCountsTowardFar",
-      "label": "Basement Parking Exempted from FAR Budget (Design Strategy Choice)",
-      "value": false,
-      "unit": "boolean",
-      "source": {
-        "document": "Industry practice / MR 56 ข้อ ๔ ambiguity on underground non-habitable parking",
-        "clause": "ข้อ ๔ (compare MR 33 ข้อ 4 underground wall setbacks)",
-        "urlOrPage": "docs/ASSUMPTIONS.md"
-      },
-      "status": "unverified",
-      "notes": "2013 Plan (mr56-bma-full.txt) and Draft 4 (draft4_09_regulations.txt) are silent on underground basements (ใต้ดิน does not appear), while Clause 4 / Clause 2 sum all floors. Treated as non-FAR in basement strategy pending BMA permit ruling — do not infer a statutory exemption."
     },
     "parkingSpaceAreaAllowanceSqm": {
       "id": "parkingSpaceAreaAllowanceSqm",
