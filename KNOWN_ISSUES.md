@@ -23,3 +23,7 @@
 6. **Permeable Tree-Planting Share & Green-Wall Credits**
    - *Issue:* Checklists enforce total uncovered OSR area (`6% / 7.5% / 8.0%` of GFA plus `30%` / `10%` plot open-space floors), while Draft 4's `40%` tree-planting (`2x` roof / `3x` vertical wall coefficients) is cited in Rules & Sources rather than modeled as an explicit 3D landscape surface.
    - *Next:* Add podium-deck planter & green-wall area calculators.
+
+7. **Needs Human Decision (Deferred Visual Assets & Street Imagery)**
+   - **Street-Level / Close-Range Satellite Imagery:** Free high-resolution near-nadir street satellite tiles with unambiguous commercial-demo licensing were not added (NASA GIBS Blue Marble stops at macro/regional scales `z6..11.5`, transitioning into OpenFreeMap `liberty` vector tiles at city/street zoom). Requires human approval of a paid or attribution-restricted satellite provider if phototextured roofs/streets are wanted at zoom 16+.
+   - **AuthaGraph Globe Visual & Landing Asset Replacement:** Left unbuilt pending human licensing/permission review and asset choice vs. the current lazy-loaded interactive `LandingGlobeHero` canvas.

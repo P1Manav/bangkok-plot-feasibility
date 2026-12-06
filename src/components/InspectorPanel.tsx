@@ -1312,7 +1312,7 @@ export function InspectorPanel() {
           >
             OpenStreetMap contributors
           </a>{' '}
-          (ODbL) · Overture Maps Foundation (ODbL / CDLA-Permissive-2.0) · Google Open Buildings 2.5D Temporal (2023-06-30, CC BY 4.0) · BMA ROAD_BMA · OpenFreeMap © OpenMapTiles · NASA Earth Observatory / GIBS Blue Marble
+          (ODbL) · Overture Maps Foundation (ODbL / CDLA-Permissive-2.0) · Google Open Buildings 2.5D Temporal (2023-06-30, CC BY 4.0) · BMA ROAD_BMA · OpenFreeMap © OpenMapTiles · NASA Earth Observatory / GIBS Blue Marble · Three.js (MIT)
         </div>
       </div>
     </aside>

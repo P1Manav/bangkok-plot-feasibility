@@ -4,13 +4,15 @@ import type { LngLatPolygon, LngLatRing, UtmPolygon, UtmRing } from './types';
 export const UTM47N = '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
 export const WGS84 = 'EPSG:4326';
 
+const UTM47N_CONVERTER = proj4(WGS84, UTM47N);
+
 export function toUtm([lon, lat]: [number, number]): [number, number] {
-  const [x, y] = proj4(WGS84, UTM47N, [lon, lat]);
+  const [x, y] = UTM47N_CONVERTER.forward([lon, lat]);
   return [x, y];
 }
 
 export function toLngLat([x, y]: [number, number]): [number, number] {
-  const [lon, lat] = proj4(UTM47N, WGS84, [x, y]);
+  const [lon, lat] = UTM47N_CONVERTER.inverse([x, y]);
   return [Math.round(lon * 1e7) / 1e7, Math.round(lat * 1e7) / 1e7];
 }
 

@@ -32,6 +32,14 @@ export interface EnvelopeComputation {
   allowedEnvelopeSlices: FloorSlice[];
   envelopeMaxHeightM: number;
   envelopeCappedGfaSqm: number;
+  setbackConflictDelta?: {
+    wholeMaxGfaSqm: number;
+    perWallMaxGfaSqm: number;
+    gfaDeltaSqm: number;
+    wholeMaxHeightM: number;
+    perWallMaxHeightM: number;
+    heightDeltaM: number;
+  };
 }
 
 function segmentDistanceSq(
@@ -362,9 +370,9 @@ export function applyHeightPlaneAtHeight(
     }
 
     if (edge.roadWidthM <= maxWidth) {
-      if (strip) current = differenceUtm(current, [strip]);
-      if (current.length > 0 && capsule.length > 0) {
-        current = differenceUtm(current, capsule);
+      const subtractors = strip ? [strip, ...capsule] : capsule;
+      if (subtractors.length > 0) {
+        current = differenceUtm(current, subtractors);
       }
       if (current.length === 0) return { polys: [], cornerClauseApplied };
       bbox = polyBbox(current);
@@ -416,7 +424,8 @@ function evaluateRegimeEnvelope(
   floorToFloorM: number,
   regime: SetbackRegime,
   precomputedExemptions?: Map<number, PrecomputedHpExemptionSource[]>,
-  setbackBandMode: SetbackBandMode = 'whole_building'
+  setbackBandMode: SetbackBandMode = 'whole_building',
+  skipLngLat = false
 ): RegimeEvalResult {
   const maxHardFloors = 60;
   const r = pack.rules;
@@ -487,12 +496,16 @@ function evaluateRegimeEnvelope(
   const referenceFloors = Math.min(maxHardFloors, Math.max(10, capFloors + 3));
 
   const plotAreaCached = Math.round(polygonsAreaUtm(plotPoly) * 100) / 100;
-  const plotLngLatCached = polygonsUtmToLngLat(plotPoly);
+  const plotLngLatCached = skipLngLat ? [] : polygonsUtmToLngLat(plotPoly);
   const sbLowAreaCached = Math.round(polygonsAreaUtm(sbPolysLow) * 100) / 100;
-  const sbLowLngLatCached = polygonsUtmToLngLat(sbPolysLow);
+  const sbLowLngLatCached = skipLngLat ? [] : polygonsUtmToLngLat(sbPolysLow);
   const sbMidAreaCached =
     sbPolysMid === sbPolysLow ? sbLowAreaCached : Math.round(polygonsAreaUtm(sbPolysMid) * 100) / 100;
-  const sbMidLngLatCached = sbPolysMid === sbPolysLow ? sbLowLngLatCached : polygonsUtmToLngLat(sbPolysMid);
+  const sbMidLngLatCached = skipLngLat
+    ? []
+    : sbPolysMid === sbPolysLow
+      ? sbLowLngLatCached
+      : polygonsUtmToLngLat(sbPolysMid);
 
   const plotSlices: FloorSlice[] = [];
   const setbackSlices: FloorSlice[] = [];
@@ -557,7 +570,7 @@ function evaluateRegimeEnvelope(
     } else {
       hpArea = Math.round(polygonsAreaUtm(hpRes.polys) * 100) / 100;
       if (hpArea < 1) break;
-      hpLngLat = polygonsUtmToLngLat(hpRes.polys);
+      hpLngLat = skipLngLat ? [] : polygonsUtmToLngLat(hpRes.polys);
     }
 
     curHpPolys = hpRes.polys;
@@ -584,7 +597,7 @@ function evaluateRegimeEnvelope(
           const trimmed = trimPolygonsToTargetArea(hpRes.polys, remaining);
           const trimmedArea = Math.round(polygonsAreaUtm(trimmed) * 100) / 100;
           if (trimmed.length > 0 && trimmedArea >= 1.0) {
-            const trimmedLngLat = polygonsUtmToLngLat(trimmed);
+            const trimmedLngLat = skipLngLat ? [] : polygonsUtmToLngLat(trimmed);
             const fSlice = makeSliceCached(fl, minH, h, trimmed, trimmedLngLat, trimmedArea, cumFar);
             cumFar = fSlice.cumulativeAreaSqm;
             farSlices.push(fSlice);
@@ -593,6 +606,9 @@ function evaluateRegimeEnvelope(
       }
     }
 
+    if (skipLngLat && (h > regimeHeightCapM + 1e-4 || cumFar >= regimeGfaCapSqm - 1.0)) {
+      break;
+    }
     if (cumFar >= regimeGfaCapSqm - 1.0 && fl >= farSlices.length + 4) {
       break;
     }
@@ -634,7 +650,8 @@ export function computeEnvelopeAndGhostLayers(
   ctx: ResolvedRegulationContext,
   pack: RulesPack,
   floorToFloorM: number,
-  setbackBandMode: SetbackBandMode = 'whole_building'
+  setbackBandMode: SetbackBandMode = 'whole_building',
+  skipLngLat = false
 ): EnvelopeComputation {
   const plotPoly: UtmPolygon[] = [[outerRingUtm]];
   const candidates: RegimeEvalResult[] = [];
@@ -651,47 +668,113 @@ export function computeEnvelopeAndGhostLayers(
       floorToFloorM,
       'high_rise_xl_6m',
       precomputedExemptions,
-      setbackBandMode
+      setbackBandMode,
+      skipLngLat
     );
     candidates.push(highRes);
   }
 
+  let midRes: RegimeEvalResult | null = null;
   // Only run mid-rise (<23m) if high-rise didn't already saturate mid-rise's GFA ceiling
   if (!highRes || !highRes.valid || highRes.totalFarGfa < midTheoreticalMax - 0.5) {
-    candidates.push(
-      evaluateRegimeEnvelope(
-        plotPoly,
-        ctx,
-        pack,
-        floorToFloorM,
-        'mid_rise_23m',
-        precomputedExemptions,
-        setbackBandMode
-      )
+    midRes = evaluateRegimeEnvelope(
+      plotPoly,
+      ctx,
+      pack,
+      floorToFloorM,
+      'mid_rise_23m',
+      precomputedExemptions,
+      setbackBandMode,
+      skipLngLat
     );
+    candidates.push(midRes);
   }
 
+  let lowRes: RegimeEvalResult | null = null;
   // Only run low-rise (<=9m, <=3F) if no valid regime already exceeds low-rise's theoretical max
   const lowTheoreticalMax = Math.min(midTheoreticalMax, plotAreaSqm * 3.0);
   const bestSoFar = candidates.reduce((m, c) => (c.valid && c.totalFarGfa > m ? c.totalFarGfa : m), 0);
   if (bestSoFar < lowTheoreticalMax - 0.5) {
-    candidates.push(
-      evaluateRegimeEnvelope(
-        plotPoly,
-        ctx,
-        pack,
-        floorToFloorM,
-        'low_rise_9m',
-        precomputedExemptions,
-        setbackBandMode
-      )
+    lowRes = evaluateRegimeEnvelope(
+      plotPoly,
+      ctx,
+      pack,
+      floorToFloorM,
+      'low_rise_9m',
+      precomputedExemptions,
+      setbackBandMode,
+      skipLngLat
     );
+    candidates.push(lowRes);
   }
 
   const validCandidates = candidates.filter((c) => c.valid);
   // Choose legal regime achieving maximum feasible envelope GFA
   let chosen =
     validCandidates.sort((a, b) => b.totalFarGfa - a.totalFarGfa)[0] ?? candidates[candidates.length - 1];
+
+  let setbackConflictDelta: EnvelopeComputation['setbackConflictDelta'];
+  if (!skipLngLat) {
+    if (chosen.regime === 'high_rise_xl_6m') {
+      setbackConflictDelta = {
+        wholeMaxGfaSqm: Math.round(chosen.totalFarGfa * 100) / 100,
+        perWallMaxGfaSqm: Math.round(chosen.totalFarGfa * 100) / 100,
+        gfaDeltaSqm: 0,
+        wholeMaxHeightM: chosen.maxHeightM,
+        perWallMaxHeightM: chosen.maxHeightM,
+        heightDeltaM: 0,
+      };
+    } else {
+      const altMode: SetbackBandMode = setbackBandMode === 'whole_building' ? 'per_wall' : 'whole_building';
+      const altMidRes = evaluateRegimeEnvelope(
+        plotPoly,
+        ctx,
+        pack,
+        floorToFloorM,
+        'mid_rise_23m',
+        precomputedExemptions,
+        altMode,
+        true
+      );
+      const altCandidates: RegimeEvalResult[] = [];
+      if (highRes) altCandidates.push(highRes);
+      altCandidates.push(altMidRes);
+      if (lowRes) {
+        altCandidates.push(lowRes);
+      } else {
+        const altBest = altCandidates.reduce((m, c) => (c.valid && c.totalFarGfa > m ? c.totalFarGfa : m), 0);
+        if (altBest < lowTheoreticalMax - 0.5) {
+          altCandidates.push(
+            evaluateRegimeEnvelope(
+              plotPoly,
+              ctx,
+              pack,
+              floorToFloorM,
+              'low_rise_9m',
+              precomputedExemptions,
+              altMode,
+              true
+            )
+          );
+        }
+      }
+      const altValid = altCandidates.filter((c) => c.valid);
+      const altChosen =
+        altValid.sort((a, b) => b.totalFarGfa - a.totalFarGfa)[0] ?? altCandidates[altCandidates.length - 1];
+      const wholeGfa = setbackBandMode === 'whole_building' ? chosen.totalFarGfa : altChosen.totalFarGfa;
+      const perWallGfa = setbackBandMode === 'per_wall' ? chosen.totalFarGfa : altChosen.totalFarGfa;
+      const wholeHt = setbackBandMode === 'whole_building' ? chosen.maxHeightM : altChosen.maxHeightM;
+      const perWallHt = setbackBandMode === 'per_wall' ? chosen.maxHeightM : altChosen.maxHeightM;
+      setbackConflictDelta = {
+        wholeMaxGfaSqm: Math.round(wholeGfa * 100) / 100,
+        perWallMaxGfaSqm: Math.round(perWallGfa * 100) / 100,
+        gfaDeltaSqm: Math.round((perWallGfa - wholeGfa) * 100) / 100,
+        wholeMaxHeightM: wholeHt,
+        perWallMaxHeightM: perWallHt,
+        heightDeltaM: Math.round((perWallHt - wholeHt) * 100) / 100,
+      };
+    }
+  }
 
   const {
     regime,
@@ -803,5 +886,6 @@ export function computeEnvelopeAndGhostLayers(
     allowedEnvelopeSlices: farSlices,
     envelopeMaxHeightM: maxHeightM,
     envelopeCappedGfaSqm: totalFarGfa,
+    setbackConflictDelta,
   };
 }

@@ -231,7 +231,8 @@ export function trimPolygonsToTargetArea(
   let lo = 0;
   let hi = Math.sqrt(fullArea) * 0.75;
   let best = polys;
-  for (let iter = 0; iter < 13; iter++) {
+  const tolSqm = Math.max(0.25, targetAreaSqm * 0.002);
+  for (let iter = 0; iter < 10; iter++) {
     const mid = (lo + hi) * 0.5;
     const candidate = offsetPolygonsUtm(polys, -mid);
     const area = candidate.reduce((acc, p) => acc + polygonAreaUtm(p), 0);
@@ -240,7 +241,7 @@ export function trimPolygonsToTargetArea(
     } else {
       best = candidate;
       hi = mid;
-      if (targetAreaSqm - area < 0.05) break;
+      if (targetAreaSqm - area < tolSqm) break;
     }
   }
   const bestArea = best.reduce((acc, p) => acc + polygonAreaUtm(p), 0);

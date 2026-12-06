@@ -179,7 +179,7 @@ export default function PrintSummaryModal({
               <strong>Data Caveats:</strong> Zoning polygons in zone.geojson are approximate street/canal traces; Google Open Buildings 2.5D Temporal reflects a 2023-06-30 snapshot (CC BY 4.0); private sub-sois without BMA ROAD_BMA entries show estimated widths.
             </div>
             <div>
-              <strong>Attributions:</strong> Map & roads © OpenStreetMap contributors (ODbL) · Overture Maps Foundation (ODbL / CDLA-Permissive-2.0) · Google Open Buildings 2.5D Temporal (CC BY 4.0) · BMA ROAD_BMA GIS · OpenFreeMap © OpenMapTiles
+              <strong>Attributions:</strong> Map & roads © OpenStreetMap contributors (ODbL) · Overture Maps Foundation (ODbL / CDLA-Permissive-2.0) · Google Open Buildings 2.5D Temporal (CC BY 4.0) · BMA ROAD_BMA GIS · OpenFreeMap © OpenMapTiles · NASA Earth Observatory / GIBS Blue Marble · Three.js (MIT)
             </div>
           </div>
         </div>

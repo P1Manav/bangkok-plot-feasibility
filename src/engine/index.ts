@@ -15,7 +15,7 @@ import {
   resolveRegulationContext,
 } from './rulesResolver';
 import { computeEnvelopeAndGhostLayers } from './envelope';
-import { generateConceptDesigns } from './concepts';
+import { generateConceptDesignsWithDelta } from './concepts';
 import { validateAssumptionOverrides } from './assumptions';
 
 export * from './types';
@@ -361,39 +361,16 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   );
 
   // Compare whole_building vs per_wall envelope GFA & height transparently (when not already MR33 high-rise 6m all-sides)
-  let setbackConflictDelta: FeasibilityResult['setbackConflictDelta'];
-  if (env.setbackRegimeUsed === 'high_rise_xl_6m') {
-    setbackConflictDelta = {
-      wholeMaxGfaSqm: env.envelopeCappedGfaSqm,
-      perWallMaxGfaSqm: env.envelopeCappedGfaSqm,
-      gfaDeltaSqm: 0,
-      wholeMaxHeightM: env.envelopeMaxHeightM,
-      perWallMaxHeightM: env.envelopeMaxHeightM,
-      heightDeltaM: 0,
-    };
-  } else {
-    const altMode: SetbackBandMode = setbackBandMode === 'whole_building' ? 'per_wall' : 'whole_building';
-    const altEnv = computeEnvelopeAndGhostLayers(
-      validated.outerRingUtm,
-      validated.areaSqm,
-      ctx,
-      effectivePack,
-      floorToFloorM,
-      altMode
-    );
-    const wholeEnv = setbackBandMode === 'whole_building' ? env : altEnv;
-    const perWallEnv = setbackBandMode === 'per_wall' ? env : altEnv;
-    setbackConflictDelta = {
-      wholeMaxGfaSqm: Math.round(wholeEnv.envelopeCappedGfaSqm * 100) / 100,
-      perWallMaxGfaSqm: Math.round(perWallEnv.envelopeCappedGfaSqm * 100) / 100,
-      gfaDeltaSqm: Math.round((perWallEnv.envelopeCappedGfaSqm - wholeEnv.envelopeCappedGfaSqm) * 100) / 100,
-      wholeMaxHeightM: wholeEnv.envelopeMaxHeightM,
-      perWallMaxHeightM: perWallEnv.envelopeMaxHeightM,
-      heightDeltaM: Math.round((perWallEnv.envelopeMaxHeightM - wholeEnv.envelopeMaxHeightM) * 100) / 100,
-    };
-  }
+  const setbackConflictDelta: FeasibilityResult['setbackConflictDelta'] = env.setbackConflictDelta ?? {
+    wholeMaxGfaSqm: Math.round(env.envelopeCappedGfaSqm * 100) / 100,
+    perWallMaxGfaSqm: Math.round(env.envelopeCappedGfaSqm * 100) / 100,
+    gfaDeltaSqm: 0,
+    wholeMaxHeightM: env.envelopeMaxHeightM,
+    perWallMaxHeightM: env.envelopeMaxHeightM,
+    heightDeltaM: 0,
+  };
 
-  const concepts = generateConceptDesigns(
+  const conceptsWithDelta = generateConceptDesignsWithDelta(
     validated.outerRingUtm,
     validated.areaSqm,
     env.allowedEnvelopeSlices,
@@ -403,6 +380,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     input.parkingStrategy ?? 'basement',
     setbackBandMode
   );
+  const concepts = conceptsWithDelta.concepts;
 
   // Compare basementParkingCountsTowardFar=true vs false transparently (when basement parking can affect FAR)
   const basementCountsFar = effectivePack.rules.basementParkingCountsTowardFar?.value ?? true;
@@ -437,27 +415,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       heightDeltaM: 0,
     };
   } else {
-    const altPack: RulesPack = {
-      ...effectivePack,
-      rules: {
-        ...effectivePack.rules,
-        basementParkingCountsTowardFar: {
-          ...effectivePack.rules.basementParkingCountsTowardFar,
-          value: !basementCountsFar,
-        },
-      },
-    };
-    const altConcepts = generateConceptDesigns(
-      validated.outerRingUtm,
-      validated.areaSqm,
-      env.allowedEnvelopeSlices,
-      ctx,
-      altPack,
-      floorToFloorM,
-      input.parkingStrategy ?? 'basement',
-      setbackBandMode
-    );
-    const altMetrics = pickPrimaryMetrics(altConcepts);
+    const altMetrics = conceptsWithDelta.computeAltMetricsForBasementFar(!basementCountsFar);
     const countM = basementCountsFar ? currentMetrics : altMetrics;
     const exemptM = basementCountsFar ? altMetrics : currentMetrics;
     basementFarConflictDelta = {
