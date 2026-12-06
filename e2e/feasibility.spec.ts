@@ -71,6 +71,12 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     // Wait for initial preset & worker result
     await expect(page.getByTestId('kpi-plot-area')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('kpi-far')).toContainText('5.00:1');
+    // Verify HTML outward edge marker pill & Reset View button appear above canvas
+    await expect(page.getByTestId('map-edge-pill-0')).toBeVisible();
+    await expect(page.getByTestId('reset-view-btn')).toBeVisible();
+    await page.getByTestId('map-edge-pill-0').click();
+    await expect(page.getByTestId('edge-editor-card')).toBeVisible();
+    await page.getByLabel('Close edge editor').click();
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/01-initial-l-plot.png` });
 
@@ -164,10 +170,14 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
       await page.screenshot({ path: `${SCREENSHOT_DIR}/04-drawn-l-plot.png` });
     }
 
-    // 7. Toggle Ghost layers + Dark mode + verify zero page reloads
+    // 7. Toggle Ghost layers + Dark mode (true basemap dark without CSS filter) + verify zero page reloads
     await page.getByTestId('ghost-toggle-caps').click();
     await page.getByRole('button', { name: 'Toggle color theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const canvasFilter = await page
+      .locator('.map-canvas')
+      .evaluate((el) => window.getComputedStyle(el).filter);
+    expect(canvasFilter).toBe('none');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/05-dark-mode.png` });
 

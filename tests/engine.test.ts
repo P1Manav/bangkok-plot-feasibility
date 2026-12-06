@@ -21,6 +21,11 @@ import { buildPresetsFromRoads, PLOT_PRESETS } from '../src/utils/presets';
 import { formatDelta, formatNumber } from '../src/utils/format';
 import { HISTORY_LIMIT, resolveInitialView, useAppStore } from '../src/store/useAppStore';
 import landingSample from '../src/utils/landingSample.json';
+import {
+  buildConceptArchitecturalTrim,
+  buildEnvelopeDecorations,
+  computeOutwardEdgeBadgePositions,
+} from '../src/utils/massDecorations';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import fs from 'node:fs';
@@ -1927,5 +1932,34 @@ describe('Bangkok Zoning Geometry Engine', () => {
     expect(landingSample.plotAreaSqm).toBeGreaterThan(2000);
     expect(landingSample.packs[0].maxAllowedGfaSqm).toBeGreaterThan(landingSample.plotAreaSqm * 4);
     expect(landingSample.packs[1].maxAllowedGfaSqm).toBeGreaterThan(landingSample.packs[0].maxAllowedGfaSqm);
+  });
+
+  it('40. Phase 4 (D5): massDecorations builds envelope rim/posts, concept slab reveals/parapet, and deconflicted outward edge badges', () => {
+    const res = evaluateFeasibility({
+      plotRingLngLat: PLOT_PRESETS[0].ring,
+      edges: PLOT_PRESETS[0].edges,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+    });
+    expect(res.valid).toBe(true);
+    const farDeco = buildEnvelopeDecorations(res.ghostLayers.far_mass.slices);
+    expect(farDeco.features.some((f) => f.properties?.['kind'] === 'rim')).toBe(true);
+    expect(farDeco.features.some((f) => f.properties?.['kind'] === 'post')).toBe(true);
+
+    const b = res.concepts.find((c) => c.id === 'B')!;
+    const trim = buildConceptArchitecturalTrim(b.slices);
+    expect(trim.features.some((f) => f.properties?.['kind'] === 'slab')).toBe(true);
+    expect(trim.features.some((f) => f.properties?.['kind'] === 'parapet')).toBe(true);
+
+    const badges = computeOutwardEdgeBadgePositions(res.edges);
+    expect(badges).toHaveLength(res.edges.length);
+    for (let i = 0; i < badges.length; i++) {
+      for (let j = i + 1; j < badges.length; j++) {
+        const dx = (badges[i].lngLat[0] - badges[j].lngLat[0]) * 108100;
+        const dy = (badges[i].lngLat[1] - badges[j].lngLat[1]) * 110600;
+        expect(Math.hypot(dx, dy)).toBeGreaterThan(10);
+      }
+    }
   });
 });
