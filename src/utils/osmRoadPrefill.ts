@@ -29,10 +29,52 @@ export function normalizePlotRingCcw(ring: LngLatRing): LngLatRing {
   return clean;
 }
 
+export function roadMatchThresholdM(roadWidthM: number): number {
+  return Math.min(22, Math.max(4, roadWidthM) * 0.5 + 6.0);
+}
+
+/**
+ * Checks polyline bounding-box / segment-bbox intersection with the padded plot bbox
+ * so long arterial segments (like Sukhumvit Rd with vertices >500m away) are never skipped.
+ */
+function filterCandidateRoads(
+  ring: LngLatRing,
+  roadsFC: FeatureCollection<LineString> | null,
+  padDeg: number
+): Feature<LineString>[] {
+  if (!roadsFC || roadsFC.features.length === 0 || ring.length === 0) return [];
+  const lons = ring.map((p) => p[0]);
+  const lats = ring.map((p) => p[1]);
+  const minLon = Math.min(...lons) - padDeg;
+  const maxLon = Math.max(...lons) + padDeg;
+  const minLat = Math.min(...lats) - padDeg;
+  const maxLat = Math.max(...lats) + padDeg;
+
+  return roadsFC.features.filter((f) => {
+    const coords = f.geometry.coordinates;
+    for (let k = 0; k < coords.length; k++) {
+      const [x1, y1] = coords[k];
+      if (x1 >= minLon && x1 <= maxLon && y1 >= minLat && y1 <= maxLat) return true;
+      if (k + 1 < coords.length) {
+        const [x2, y2] = coords[k + 1];
+        if (
+          Math.max(x1, x2) >= minLon &&
+          Math.min(x1, x2) <= maxLon &&
+          Math.max(y1, y2) >= minLat &&
+          Math.min(y1, y2) <= maxLat
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
+}
+
 /**
  * Prefills edge roles (`road` vs `neighbour`) and road widths from nearby OSM roads.
- * An edge is marked `road` if its midpoint is within 24 m of an OSM road centerline
- * (or scaled by half the road width + 10 m) and approximately parallel (< 35 deg).
+ * An edge is marked `road` if its midpoint is within `min(22, w/2 + 6)` m of a mapped road centerline
+ * and aligned within <= 25 deg of the road segment bearing.
  */
 export function prefillEdgesFromOsm(
   plotRingLngLat: LngLatRing,
@@ -42,23 +84,7 @@ export function prefillEdgesFromOsm(
   const n = ring.length;
   if (n < 3) return [];
 
-  // Pre-filter roads within 120 m of plot bbox for speed
-  let candidateRoads: Feature<LineString>[] = [];
-  if (roadsFC && roadsFC.features.length > 0) {
-    const lons = ring.map((p) => p[0]);
-    const lats = ring.map((p) => p[1]);
-    const pad = 0.0012; // ~130 m
-    const minLon = Math.min(...lons) - pad;
-    const maxLon = Math.max(...lons) + pad;
-    const minLat = Math.min(...lats) - pad;
-    const maxLat = Math.max(...lats) + pad;
-
-    candidateRoads = roadsFC.features.filter((f) =>
-      f.geometry.coordinates.some(
-        ([x, y]) => x >= minLon && x <= maxLon && y >= minLat && y <= maxLat
-      )
-    );
-  }
+  const candidateRoads = filterCandidateRoads(ring, roadsFC, 0.0012);
 
   const edges: PlotEdgeInput[] = [];
 
@@ -76,7 +102,7 @@ export function prefillEdgesFromOsm(
       const snapped = turf.nearestPointOnLine(road, midPt, { units: 'meters' });
       const distM = snapped.properties.dist ?? Infinity;
       const roadW = Number(road.properties?.['width'] ?? 8);
-      const thresholdM = Math.max(14, roadW * 0.65 + 8);
+      const thresholdM = roadMatchThresholdM(roadW);
       if (distM > thresholdM) continue;
 
       // Check local road segment bearing alignment
@@ -87,7 +113,7 @@ export function prefillEdgesFromOsm(
       const rBearing = turf.bearing(turf.point(a), turf.point(b));
       let diff = Math.abs(((edgeBearing - rBearing + 540) % 180) - 90);
       diff = 90 - diff; // 0 = parallel, 90 = perpendicular
-      if (diff <= 38 && distM < bestDistM) {
+      if (diff <= 25 && distM < bestDistM) {
         bestDistM = distM;
         bestRoad = road;
       }
@@ -108,6 +134,8 @@ export function prefillEdgesFromOsm(
         roadName,
         osmEstimated,
         widthSource,
+        notAdjacentToMappedRoad: false,
+        nearestMappedRoadDistanceM: Math.round(bestDistM * 10) / 10,
         widthSourceNote:
           uncertaintyM > 0 && osmEstimated
             ? `About ${widthM} m, typically within ±${uncertaintyM} m (calibrated p90 error; not a guarantee)`
@@ -123,6 +151,65 @@ export function prefillEdgesFromOsm(
   }
 
   return edges;
+}
+
+/**
+ * Checks whether any edge marked `road` actually sits adjacent to a mapped road in `roadsFC`.
+ * Used to flag user-forced road frontages > threshold away with `notAdjacentToMappedRoad`.
+ */
+export function auditEdgeRoadAdjacency(
+  plotRingLngLat: LngLatRing,
+  edges: PlotEdgeInput[],
+  roadsFC: FeatureCollection<LineString> | null
+): PlotEdgeInput[] {
+  if (!roadsFC || roadsFC.features.length === 0) return edges;
+  const ring = normalizePlotRingCcw(plotRingLngLat);
+  if (ring.length < 3) return edges;
+
+  const candidateRoads = filterCandidateRoads(ring, roadsFC, 0.0025);
+
+  return edges.map((e) => {
+    if (e.role !== 'road' || e.index < 0 || e.index >= ring.length) {
+      if (!e.notAdjacentToMappedRoad && e.nearestMappedRoadDistanceM === undefined) return e;
+      return { ...e, notAdjacentToMappedRoad: undefined, nearestMappedRoadDistanceM: undefined };
+    }
+    const p1 = ring[e.index];
+    const p2 = ring[(e.index + 1) % ring.length];
+    const midPt = turf.point([(p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5]);
+    const edgeBearing = turf.bearing(turf.point(p1), turf.point(p2));
+
+    let minAnyDist = Infinity;
+    let minAnyRoadW = 0;
+    let bestAlignedDist = Infinity;
+    for (const road of candidateRoads) {
+      const snapped = turf.nearestPointOnLine(road, midPt, { units: 'meters' });
+      const distM = snapped.properties.dist ?? Infinity;
+      const roadW = Number(road.properties?.['width'] ?? 8);
+      if (distM < minAnyDist) {
+        minAnyDist = distM;
+        minAnyRoadW = roadW;
+      }
+      const idx = snapped.properties.index ?? 0;
+      const coords = road.geometry.coordinates;
+      const a = coords[Math.min(idx, coords.length - 2)];
+      const b = coords[Math.min(idx + 1, coords.length - 1)];
+      const rBearing = turf.bearing(turf.point(a), turf.point(b));
+      let diff = Math.abs(((edgeBearing - rBearing + 540) % 180) - 90);
+      diff = 90 - diff;
+      if (diff <= 25 && distM <= roadMatchThresholdM(roadW) && distM < bestAlignedDist) {
+        bestAlignedDist = distM;
+      }
+    }
+
+    const distOut = Number.isFinite(bestAlignedDist) ? bestAlignedDist : minAnyDist;
+    const thresh = roadMatchThresholdM(minAnyRoadW || 6);
+    const notAdjacent = !Number.isFinite(bestAlignedDist) && distOut > thresh;
+    return {
+      ...e,
+      notAdjacentToMappedRoad: notAdjacent,
+      nearestMappedRoadDistanceM: Number.isFinite(distOut) ? Math.round(distOut * 10) / 10 : undefined,
+    };
+  });
 }
 
 /**
@@ -152,18 +239,7 @@ export function findNearestRoadEdgeMatch(
 
   const roadFeatures = roadsFC?.features ?? [];
   if (roadFeatures.length > 0) {
-    const lons = ring.map((p) => p[0]);
-    const lats = ring.map((p) => p[1]);
-    const pad = 0.003; // ~330 m search radius
-    const minLon = Math.min(...lons) - pad;
-    const maxLon = Math.max(...lons) + pad;
-    const minLat = Math.min(...lats) - pad;
-    const maxLat = Math.max(...lats) + pad;
-    const nearby = roadFeatures.filter((f) =>
-      f.geometry.coordinates.some(
-        ([x, y]) => x >= minLon && x <= maxLon && y >= minLat && y <= maxLat
-      )
-    );
+    const nearby = filterCandidateRoads(ring, roadsFC, 0.003);
     const pool = nearby.length > 0 ? nearby : roadFeatures;
 
     for (let i = 0; i < n; i++) {

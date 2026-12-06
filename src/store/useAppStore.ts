@@ -16,13 +16,14 @@ import type {
 import plan2013Raw from '../../rules/plan2013.json';
 import plan4thRaw from '../../rules/plan4thDraft.json';
 import plan4thWestRaw from '../../rules/plan4thDraftWest.json';
-import { runRoadSensitivityWorker, scheduleEvaluation } from '../worker/client';
+import { cancelPendingEvaluation, runRoadSensitivityWorker, scheduleEvaluation } from '../worker/client';
 import {
+  auditEdgeRoadAdjacency,
   findNearestRoadEdgeMatch,
   normalizePlotRingCcw,
   prefillEdgesFromOsm,
 } from '../utils/osmRoadPrefill';
-import { PLOT_PRESETS } from '../utils/presets';
+import { PLOT_PRESETS, resolvePreset } from '../utils/presets';
 import { decodeShareStateToken, encodeShareStateToken } from '../utils/shareState';
 
 export type ActivePackId = 'plan2013' | 'plan4thDraft';
@@ -112,6 +113,7 @@ interface AppState {
 
   theme: 'light' | 'dark';
   drawMode: DrawMode;
+  clearCounter: number;
   activePresetId: string | null;
   plotRingLngLat: LngLatRing;
   edges: PlotEdgeInput[];
@@ -197,6 +199,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   theme: 'light',
   drawMode: 'select',
+  clearCounter: 0,
   activePresetId: initialPreset.id,
   plotRingLngLat: normalizePlotRingCcw(initialPreset.ring),
   edges: initialPreset.edges,
@@ -323,9 +326,22 @@ export const useAppStore = create<AppState>((set, get) => ({
         zonesRes.json(),
         metaRes.ok ? metaRes.json() : null,
       ]);
+      const cur = get();
+      const presetRefresh =
+        cur.activePresetId && roads
+          ? resolvePreset(cur.activePresetId, roads)
+          : undefined;
       set({
         siteData: { buildings, roads, landuse, stations, zones, qualityMeta },
         siteLoading: false,
+        ...(presetRefresh
+          ? {
+              plotRingLngLat: normalizePlotRingCcw(presetRefresh.ring),
+              edges: auditEdgeRoadAdjacency(presetRefresh.ring, presetRefresh.edges, roads),
+            }
+          : {
+              edges: auditEdgeRoadAdjacency(cur.plotRingLngLat, cur.edges, roads),
+            }),
       });
       get().runEvaluate();
     } catch (err) {
@@ -344,13 +360,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   setDrawMode: (drawMode) => set({ drawMode }),
 
   applyPreset: (presetId) => {
-    const preset = PLOT_PRESETS.find((p) => p.id === presetId);
+    const roads = get().siteData?.roads ?? null;
+    const preset = resolvePreset(presetId, roads);
     if (!preset) return;
     set({
       activePresetId: preset.id,
       drawMode: 'select',
       plotRingLngLat: normalizePlotRingCcw(preset.ring),
-      edges: preset.edges,
+      edges: auditEdgeRoadAdjacency(preset.ring, preset.edges, roads),
       selectedEdgeIndex: null,
       selectedConceptId: 'B',
     });
@@ -360,15 +377,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   updatePlotFromDraw: (ring, preserveEdgesIfSameCount = true) => {
     const normalized = normalizePlotRingCcw(ring);
     if (normalized.length < 3) {
-      set({ plotRingLngLat: [], edges: [], result: null, activePresetId: null });
+      cancelPendingEvaluation();
+      set({ plotRingLngLat: [], edges: [], result: null, computing: false, activePresetId: null });
       return;
     }
     const prevEdges = get().edges;
     const roadsFC = get().siteData?.roads ?? null;
-    const nextEdges =
+    const baseEdges =
       preserveEdgesIfSameCount && prevEdges.length === normalized.length
         ? prevEdges
         : prefillEdgesFromOsm(normalized, roadsFC);
+    const nextEdges = auditEdgeRoadAdjacency(normalized, baseEdges, roadsFC);
 
     set({
       activePresetId: null,
@@ -383,15 +402,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   clearPlot: () => {
-    set({
+    cancelPendingEvaluation();
+    set((st) => ({
       activePresetId: null,
       plotRingLngLat: [],
       edges: [],
       selectedEdgeIndex: null,
       result: null,
+      computing: false,
       sensitivityRows: [],
       drawMode: 'polygon',
-    });
+      clearCounter: st.clearCounter + 1,
+    }));
   },
 
   selectEdge: (selectedEdgeIndex) => {
@@ -442,7 +464,12 @@ export const useAppStore = create<AppState>((set, get) => ({
               : e.widthSourceNote,
       };
     });
-    set({ edges });
+    const auditedEdges = auditEdgeRoadAdjacency(
+      get().plotRingLngLat,
+      edges,
+      get().siteData?.roads ?? null
+    );
+    set({ edges: auditedEdges });
     get().runEvaluate();
   },
 
@@ -462,7 +489,12 @@ export const useAppStore = create<AppState>((set, get) => ({
             role: 'neighbour' as const,
             roadWidthM: 0,
           }));
-    const edges = existing.map((e) => (e.index === match.index ? match : e));
+    const rawEdges = existing.map((e) => (e.index === match.index ? match : e));
+    const edges = auditEdgeRoadAdjacency(
+      state.plotRingLngLat,
+      rawEdges,
+      state.siteData?.roads ?? null
+    );
     set({ edges, selectedEdgeIndex: match.index });
     get().runEvaluate();
   },
@@ -537,6 +569,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     scheduleEvaluation(
       buildFeasibilityInput(state),
       (result) => {
+        if (get().plotRingLngLat.length < 3) return;
         // Fallback if Concept C was selected on a plot that no longer qualifies
         const curSel = get().selectedConceptId;
         const cAvail = result.concepts.some((c) => c.id === curSel && c.available);

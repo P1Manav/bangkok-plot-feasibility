@@ -80,6 +80,8 @@ export function resolveEdges(
       confirmedWidth: custom?.confirmedWidth,
       widthSource: custom?.confirmedWidth ? 'user_confirmed' : custom?.widthSource,
       widthSourceNote: custom?.widthSourceNote,
+      notAdjacentToMappedRoad: custom?.notAdjacentToMappedRoad,
+      nearestMappedRoadDistanceM: custom?.nearestMappedRoadDistanceM,
       lengthM: Math.round(len * 100) / 100,
       startLngLat,
       endLngLat,
@@ -162,11 +164,20 @@ export function checkZoneContainment(
 ): {
   outsideZone: boolean;
   straddlingZone: boolean;
+  outsideVertexCount: number;
+  totalVertexCount: number;
   matchedZoneCode: string | null;
   matchedSubZonePackId: string | null;
 } {
   if (!zoneFeatures || zoneFeatures.length === 0 || plotRingLngLat.length < 3) {
-    return { outsideZone: false, straddlingZone: false, matchedZoneCode: null, matchedSubZonePackId: null };
+    return {
+      outsideZone: false,
+      straddlingZone: false,
+      outsideVertexCount: 0,
+      totalVertexCount: plotRingLngLat.length,
+      matchedZoneCode: null,
+      matchedSubZonePackId: null,
+    };
   }
   const matching = zoneFeatures.filter(
     (f) =>
@@ -176,6 +187,13 @@ export function checkZoneContainment(
       !f.properties?.['packId']
   );
   const zones = matching.length > 0 ? matching : zoneFeatures;
+
+  let outsideVertexCount = 0;
+  for (const pt of plotRingLngLat) {
+    const ptGeo = turf.point(pt);
+    const inAny = zones.some((z) => turf.booleanPointInPolygon(ptGeo, z));
+    if (!inAny) outsideVertexCount++;
+  }
 
   const closed = [...plotRingLngLat];
   if (
@@ -204,6 +222,8 @@ export function checkZoneContainment(
     return {
       outsideZone: true,
       straddlingZone: false,
+      outsideVertexCount,
+      totalVertexCount: plotRingLngLat.length,
       matchedZoneCode: null,
       matchedSubZonePackId: null,
     };
@@ -211,7 +231,9 @@ export function checkZoneContainment(
 
   return {
     outsideZone: false,
-    straddlingZone: !allInsideCentroidZone,
+    straddlingZone: !allInsideCentroidZone || outsideVertexCount > 0,
+    outsideVertexCount,
+    totalVertexCount: plotRingLngLat.length,
     matchedZoneCode: String(centroidMatch.properties?.['zoneCode'] ?? '') || null,
     matchedSubZonePackId: String(centroidMatch.properties?.['subZonePackId'] ?? '') || null,
   };

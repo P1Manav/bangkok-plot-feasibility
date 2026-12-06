@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { RULES_PACKS, useAppStore, type SelectedConceptId } from '../store/useAppStore';
+import { formatDelta, formatNumber, normalizeZero } from '../utils/format';
 import { formatStatusLabel, getStatusTooltip } from '../utils/statusFormat';
 
 const AssumptionsPanel = lazy(() => import('./AssumptionsPanel'));
@@ -191,6 +192,21 @@ export function InspectorPanel() {
     return { verified, lenient, unverified, assumption, total: items.length };
   }, [allRulesEntries, pack.bonuses]);
 
+  const packTotalVerifiedCount = useMemo(() => {
+    const btItems = pack.buildingTypes.flatMap((bt) => [
+      bt.floorToFloorMeters,
+      bt.podiumFloorToFloorMeters,
+      bt.bcaMinOpenSpacePlotPercent,
+      bt.parkingSqmPerSpace,
+      bt.efficiencyRatio,
+      bt.coreAreaRatio,
+      ...(bt.parkingPerRoomsThreshold ? [bt.parkingPerRoomsThreshold] : []),
+      ...(bt.avgUnitOrKeySizeSqm ? [bt.avgUnitOrKeySizeSqm] : []),
+    ]);
+    const rulesItems = Object.values(pack.rules).filter((r): r is NonNullable<typeof r> => Boolean(r));
+    return [...rulesItems, ...pack.bonuses, ...btItems].filter((x) => x.status === 'verified').length;
+  }, [pack]);
+
   const activeBtCfg = useMemo(
     () => pack.buildingTypes.find((b) => b.id === buildingTypeId) ?? pack.buildingTypes[0],
     [pack, buildingTypeId]
@@ -225,16 +241,24 @@ export function InspectorPanel() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span
-                className="swatch"
-                style={{ background: pack.zone.colorHex, width: 10, height: 10 }}
-              />
-              <span style={{ fontWeight: 600, fontSize: 14 }} data-testid="active-zone-code">
-                Zone {result?.valid ? result.activeZoneCode : pack.zone.code} ({pack.zone.category})
-              </span>
-              <span className={`badge ${pack.legalStatus === 'enacted' ? 'verified' : 'draft'}`}>
-                {pack.legalStatus}
-              </span>
+              {result?.outsideZone ? (
+                <span className="badge warn" data-testid="active-zone-code">
+                  Outside study area
+                </span>
+              ) : (
+                <>
+                  <span
+                    className="swatch"
+                    style={{ background: pack.zone.colorHex, width: 10, height: 10 }}
+                  />
+                  <span style={{ fontWeight: 600, fontSize: 14 }} data-testid="active-zone-code">
+                    Zone {result?.valid ? result.activeZoneCode : pack.zone.code} ({pack.zone.category})
+                  </span>
+                  <span className={`badge ${pack.legalStatus === 'enacted' ? 'verified' : 'draft'}`}>
+                    {pack.legalStatus}
+                  </span>
+                </>
+              )}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
               {pack.zone.district} · {pack.zone.studyCorridor}
@@ -474,10 +498,10 @@ export function InspectorPanel() {
                   style={{ fontSize: 11, color: 'var(--text-secondary)' }}
                   data-testid="setback-conflict-delta"
                 >
-                  {result.setbackConflictDelta.gfaDeltaSqm === 0 &&
-                  result.setbackConflictDelta.heightDeltaM === 0
+                  {normalizeZero(result.setbackConflictDelta.gfaDeltaSqm, 0) === 0 &&
+                  normalizeZero(result.setbackConflictDelta.heightDeltaM, 1) === 0
                     ? `Whole vs Per-wall delta: 0 m² / 0.0 m (${result.setbackRegimeUsed === 'high_rise_xl_6m' ? 'MR33 6 m all-sides governs >=23 m' : 'identical footprint'})`
-                    : `Per-wall vs Whole delta: ${result.setbackConflictDelta.gfaDeltaSqm >= 0 ? '+' : ''}${Math.round(result.setbackConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · ${result.setbackConflictDelta.heightDeltaM >= 0 ? '+' : ''}${result.setbackConflictDelta.heightDeltaM.toFixed(1)} m ht`}
+                    : `Per-wall vs Whole delta: ${formatDelta(result.setbackConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.setbackConflictDelta.heightDeltaM, 1, 'm ht')}`}
                 </div>
               )}
 
@@ -524,10 +548,10 @@ export function InspectorPanel() {
                   style={{ fontSize: 11, color: 'var(--text-secondary)' }}
                   data-testid="basement-far-delta"
                 >
-                  {result.basementFarConflictDelta.gfaDeltaSqm === 0 &&
-                  result.basementFarConflictDelta.heightDeltaM === 0
+                  {normalizeZero(result.basementFarConflictDelta.gfaDeltaSqm, 0) === 0 &&
+                  normalizeZero(result.basementFarConflictDelta.heightDeltaM, 1) === 0
                     ? `Basement FAR Exempt vs Counted delta: 0 m² / 0.0 m (FAR headroom not saturated)`
-                    : `Basement Exempt vs Counted delta: +${Math.round(result.basementFarConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · +${result.basementFarConflictDelta.heightDeltaM.toFixed(1)} m ht`}
+                    : `Basement Exempt vs Counted delta: ${formatDelta(result.basementFarConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.basementFarConflictDelta.heightDeltaM, 1, 'm ht')}`}
                 </div>
               )}
 
@@ -986,7 +1010,12 @@ export function InspectorPanel() {
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ fontWeight: 600, fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                            <span>Edge #{e.index + 1} · {e.role === 'road' ? `Road (${e.roadWidthM}m)` : 'Neighbour'}</span>
+                            <span>Edge #{e.index + 1} · {e.role === 'road' ? `Road (${formatNumber(e.roadWidthM, 0)}m)` : 'Neighbour'}</span>
+                            {e.role === 'road' && e.notAdjacentToMappedRoad && (
+                              <span className="badge warn" data-testid={`edges-tab-not-adj-${e.index}`}>
+                                not adjacent to a mapped road
+                              </span>
+                            )}
                             {e.role === 'road' && e.osmEstimated !== false && (
                               <span className="badge warn" data-testid={`edges-tab-est-${e.index}`}>
                                 estimated · unverified
@@ -1083,9 +1112,9 @@ export function InspectorPanel() {
           <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
             Rule provenance ({pack.zone.code})
           </span>
-          <span className="mono">
+          <span className="mono" title={`${ruleStatusCounts.verified} active rules/bonuses/type params verified (${packTotalVerifiedCount} across all 7 building types in ${pack.zone.code}; 141 total verified across all 3 rule packs)`}>
             <span style={{ color: 'var(--pass)', fontWeight: 500 }}>
-              {ruleStatusCounts.verified} verified ({ruleStatusCounts.verified - ruleStatusCounts.lenient} strict, {ruleStatusCounts.lenient} lenient)
+              {ruleStatusCounts.verified} active verified ({packTotalVerifiedCount} pack · 141 total)
             </span>
             {' · '}
             <span style={{ color: 'var(--warn)', fontWeight: 500 }}>{ruleStatusCounts.unverified} unverified</span>

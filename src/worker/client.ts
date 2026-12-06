@@ -27,6 +27,15 @@ let pendingCall: {
   onError: (err: Error) => void;
 } | null = null;
 
+export function cancelPendingEvaluation(): void {
+  latestJobId++;
+  pendingCall = null;
+  if (rafHandle !== null) {
+    cancelAnimationFrame(rafHandle);
+    rafHandle = null;
+  }
+}
+
 export function scheduleEvaluation(
   input: FeasibilityInput,
   onResult: (result: FeasibilityResult) => void,

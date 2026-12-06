@@ -9,7 +9,7 @@ import type {
   SetbackBandMode,
 } from './types';
 import { validateAndRepairPlot } from './polygonOps';
-import { polygonsUtmToLngLat, ringPerimeterUtm } from './projection';
+import { polygonsUtmToLngLat, ringPerimeterUtm, ringToUtm, signedAreaUtm } from './projection';
 import {
   checkZoneContainment,
   resolveRegulationContext,
@@ -165,25 +165,25 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       computeTimeMs: Math.round((performance.now() - t0) * 100) / 100,
     };
   }
-  const validated = validateAndRepairPlot(input.plotRingLngLat, input.rulesPack);
-
-  if (!validated.valid) {
+  if (!input.plotRingLngLat || input.plotRingLngLat.length < 3) {
     return {
       valid: false,
-      errorMessage: validated.errorMessage ?? 'Invalid plot polygon.',
+      errorMessage: 'Plot requires at least 3 distinct vertices.',
       infeasible: true,
-      infeasibleReasons: [validated.errorMessage ?? 'Invalid plot polygon.'],
+      infeasibleReasons: ['Plot requires at least 3 distinct vertices.'],
       noRoadFrontage: false,
       dependsOnEstimatedRoadWidth: false,
       estimatedRoadEdgesAffecting: [],
-      validationWarnings: validated.warnings,
+      validationWarnings: [],
       assumptionWarnings: [],
-      repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
+      repairedFromSelfIntersection: false,
       outsideZone: false,
       straddlingZone: false,
+      outsideVertexCount: 0,
+      totalVertexCount: input.plotRingLngLat?.length ?? 0,
       activeZoneCode: input.rulesPack.zone.code,
-      plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
-      plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,
+      plotAreaSqm: 0,
+      plotPerimeterM: 0,
       plotPolygonLngLat: [],
       nearestStationM: null,
       withinTransitRadius: false,
@@ -212,7 +212,7 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     };
   }
 
-  // 3.3 East/West sub-zone selection (ย.10-5 vs ย.9-26) & strict out-of-zone blocking
+  // (a) Zone containment check FIRST (before area limits) so outside-zone oversize boxes report Outside study area
   const zoneAudit = checkZoneContainment(
     input.plotRingLngLat,
     input.rulesPack.packId,
@@ -220,6 +220,10 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   );
 
   if (input.zoneFeatures && input.zoneFeatures.length > 0 && zoneAudit.outsideZone) {
+    const rawUtm = ringToUtm(input.plotRingLngLat);
+    const rawAreaSqm = Math.abs(signedAreaUtm(rawUtm));
+    const rawPerimM = ringPerimeterUtm(rawUtm);
+    const safeRing = signedAreaUtm(rawUtm) < 0 ? [...rawUtm].reverse() : rawUtm;
     return {
       valid: false,
       errorMessage:
@@ -233,13 +237,15 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       estimatedRoadEdgesAffecting: [],
       validationWarnings: [],
       assumptionWarnings: [],
-      repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
+      repairedFromSelfIntersection: false,
       outsideZone: true,
       straddlingZone: false,
-      activeZoneCode: 'Outside Study Zone',
-      plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
-      plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,
-      plotPolygonLngLat: polygonsUtmToLngLat([[validated.outerRingUtm]])[0],
+      outsideVertexCount: zoneAudit.outsideVertexCount,
+      totalVertexCount: zoneAudit.totalVertexCount,
+      activeZoneCode: 'Outside study area',
+      plotAreaSqm: Math.round(rawAreaSqm * 100) / 100,
+      plotPerimeterM: Math.round(rawPerimM * 100) / 100,
+      plotPolygonLngLat: safeRing.length >= 3 ? polygonsUtmToLngLat([[safeRing]])[0] : [],
       nearestStationM: null,
       withinTransitRadius: false,
       edges: [],
@@ -250,6 +256,56 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
       maxAllowedGfaSqm: 0,
       effectiveHeightCapM: 0,
       heightCapReason: 'Outside modelled zone boundaries',
+      highRiseAllowed: false,
+      over10000Allowed: false,
+      setbackRegimeUsed: 'low_rise_9m',
+      setbackBandMode: input.setbackBandMode ?? 'whole_building',
+      basementParkingCountsTowardFar: Boolean(input.rulesPack.rules.basementParkingCountsTowardFar?.value ?? true),
+      bindingRoadConfidence: 'none',
+      keyAssumptions: [],
+      ghostLayers: makeEmptyGhostLayers(),
+      allowedEnvelopeSlices: [],
+      envelopeMaxHeightM: 0,
+      envelopeCappedGfaSqm: 0,
+      concepts: [],
+      appliedRules: [],
+      computeTimeMs: Math.round((performance.now() - t0) * 100) / 100,
+    };
+  }
+
+  // (b) Plot geometry, oversize (>50,000 m2), and sliver validation AFTER zone check
+  const validated = validateAndRepairPlot(input.plotRingLngLat, input.rulesPack);
+
+  if (!validated.valid) {
+    return {
+      valid: false,
+      errorMessage: validated.errorMessage ?? 'Invalid plot polygon.',
+      infeasible: true,
+      infeasibleReasons: [validated.errorMessage ?? 'Invalid plot polygon.'],
+      noRoadFrontage: false,
+      dependsOnEstimatedRoadWidth: false,
+      estimatedRoadEdgesAffecting: [],
+      validationWarnings: validated.warnings,
+      assumptionWarnings: [],
+      repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
+      outsideZone: false,
+      straddlingZone: zoneAudit.straddlingZone,
+      outsideVertexCount: zoneAudit.outsideVertexCount,
+      totalVertexCount: zoneAudit.totalVertexCount,
+      activeZoneCode: zoneAudit.matchedZoneCode ?? input.rulesPack.zone.code,
+      plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
+      plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,
+      plotPolygonLngLat: [],
+      nearestStationM: null,
+      withinTransitRadius: false,
+      edges: [],
+      effectiveMaxRoadWidthM: 0,
+      baseFar: input.rulesPack.rules.farBase.value,
+      bonusFarPercent: 0,
+      effectiveFarCap: input.rulesPack.rules.farBase.value,
+      maxAllowedGfaSqm: 0,
+      effectiveHeightCapM: 0,
+      heightCapReason: 'Invalid plot',
       highRiseAllowed: false,
       over10000Allowed: false,
       setbackRegimeUsed: 'low_rise_9m',
@@ -415,6 +471,11 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
   }
 
   const warnings = [...validated.warnings];
+  if (zoneAudit.outsideVertexCount > 0) {
+    warnings.push(
+      `${zoneAudit.outsideVertexCount} of ${zoneAudit.totalVertexCount} plot vertices lie outside the modelled study zone boundary.`
+    );
+  }
   if (ctx.straddlingZone) {
     warnings.push(`Plot straddles the ${effectivePack.zone.code} boundary (evaluated using centroid zone).`);
   }
@@ -574,6 +635,8 @@ export function evaluateFeasibility(input: FeasibilityInput): FeasibilityResult 
     repairedFromSelfIntersection: validated.repairedFromSelfIntersection,
     outsideZone: ctx.outsideZone,
     straddlingZone: ctx.straddlingZone,
+    outsideVertexCount: zoneAudit.outsideVertexCount,
+    totalVertexCount: zoneAudit.totalVertexCount,
     activeZoneCode: effectivePack.zone.code,
     plotAreaSqm: Math.round(validated.areaSqm * 100) / 100,
     plotPerimeterM: Math.round(ringPerimeterUtm(validated.outerRingUtm) * 100) / 100,

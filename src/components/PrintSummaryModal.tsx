@@ -1,4 +1,5 @@
 import type { ConceptDesign, FeasibilityResult, RulesPack } from '../engine';
+import { formatDelta, normalizeZero } from '../utils/format';
 
 interface Props {
   result: FeasibilityResult;
@@ -90,8 +91,8 @@ export default function PrintSummaryModal({
               <div className="print-k">Setback Band Mode</div>
               <div className="print-v mono">
                 {result.setbackBandMode === 'whole_building' ? 'Whole-bldg' : 'Per-wall'}
-                {result.setbackConflictDelta && result.setbackConflictDelta.gfaDeltaSqm !== 0
-                  ? ` (Δ ${result.setbackConflictDelta.gfaDeltaSqm > 0 ? '+' : ''}${Math.round(result.setbackConflictDelta.gfaDeltaSqm)} m²)`
+                {result.setbackConflictDelta && normalizeZero(result.setbackConflictDelta.gfaDeltaSqm, 0) !== 0
+                  ? ` (Δ ${formatDelta(result.setbackConflictDelta.gfaDeltaSqm, 0, 'm²')})`
                   : ''}
               </div>
             </div>
@@ -152,8 +153,10 @@ export default function PrintSummaryModal({
             <div>
               <strong>[UNVERIFIED] Basement Parking FAR Mode:</strong>{' '}
               {result.basementParkingCountsTowardFar ? 'Counted toward FAR (Yes — conservative default)' : 'Excluded from FAR (No)'}
-              {result.basementFarConflictDelta && result.basementFarConflictDelta.gfaDeltaSqm !== 0
-                ? ` · Exempt vs Counted delta: +${Math.round(result.basementFarConflictDelta.gfaDeltaSqm).toLocaleString()} m² GFA · +${result.basementFarConflictDelta.heightDeltaM.toFixed(1)} m ht`
+              {result.basementFarConflictDelta &&
+              (normalizeZero(result.basementFarConflictDelta.gfaDeltaSqm, 0) !== 0 ||
+                normalizeZero(result.basementFarConflictDelta.heightDeltaM, 1) !== 0)
+                ? ` · Exempt vs Counted delta: ${formatDelta(result.basementFarConflictDelta.gfaDeltaSqm, 0, 'm² GFA')} · ${formatDelta(result.basementFarConflictDelta.heightDeltaM, 1, 'm ht')}`
                 : ''}
             </div>
             {result.keyAssumptions.map((ka) => (

@@ -11,7 +11,14 @@ import {
   type UtmPolygon,
 } from '../src/engine';
 import { ringToUtm } from '../src/engine/projection';
-import { findNearestRoadEdgeMatch, prefillEdgesFromOsm } from '../src/utils/osmRoadPrefill';
+import {
+  auditEdgeRoadAdjacency,
+  findNearestRoadEdgeMatch,
+  prefillEdgesFromOsm,
+  roadMatchThresholdM,
+} from '../src/utils/osmRoadPrefill';
+import { buildPresetsFromRoads, PLOT_PRESETS } from '../src/utils/presets';
+import { formatDelta, formatNumber } from '../src/utils/format';
 import { differenceUtm } from '../src/engine/polygonOps';
 import { polygonsAreaUtm, toLngLat } from '../src/engine/projection';
 import fs from 'node:fs';
@@ -1795,5 +1802,66 @@ describe('Bangkok Zoning Geometry Engine', () => {
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it('36. Phase 1 (D1/D6): road-derived presets sit flush against mapped roads & auditEdgeRoadAdjacency flags forced remote edges', () => {
+    const roads = JSON.parse(
+      fs.readFileSync('public/data/roads.geojson', 'utf8')
+    ) as FeatureCollection<LineString>;
+    const derived = buildPresetsFromRoads(roads);
+    expect(derived).toHaveLength(3);
+    expect(derived.map((p) => p.id)).toEqual(PLOT_PRESETS.map((p) => p.id));
+
+    for (const preset of derived) {
+      const roadEdges = preset.edges.filter((e) => e.role === 'road');
+      expect(roadEdges.length).toBeGreaterThanOrEqual(1);
+      for (const edge of roadEdges) {
+        expect(edge.notAdjacentToMappedRoad).toBe(false);
+        expect(edge.nearestMappedRoadDistanceM).toBeDefined();
+        expect(edge.nearestMappedRoadDistanceM!).toBeLessThanOrEqual(
+          roadMatchThresholdM(edge.roadWidthM)
+        );
+      }
+    }
+
+    // Forcing an interior neighbour edge on l-sukhumvit to 'road' flags it notAdjacentToMappedRoad
+    const lPreset = derived.find((p) => p.id === 'l-sukhumvit')!;
+    const forced = lPreset.edges.map((e) =>
+      e.role === 'neighbour' ? { ...e, role: 'road' as const, roadWidthM: 30, confirmedWidth: true } : e
+    );
+    const audited = auditEdgeRoadAdjacency(lPreset.ring, forced, roads);
+    const remoteForced = audited.filter((e) => e.index !== 0 && e.notAdjacentToMappedRoad);
+    expect(remoteForced.length).toBeGreaterThan(0);
+  });
+
+  it('37. Phase 1 (D7/D11): outside-zone checks run before oversize limits, vertex counts track straddling, and formatters never emit -0', () => {
+    const zones = JSON.parse(
+      fs.readFileSync('public/data/zone.geojson', 'utf8')
+    ) as FeatureCollection<Polygon>;
+    const farHugeBox: [number, number][] = [
+      [100.5, 13.75],
+      [100.51, 13.75],
+      [100.51, 13.76],
+      [100.5, 13.76],
+    ];
+    const farRes = evaluateFeasibility({
+      plotRingLngLat: farHugeBox,
+      buildingTypeId: 'condo',
+      rulesPack: plan2013,
+      activeBonusIds: [],
+      zoneFeatures: zones.features,
+    });
+    expect(farRes.valid).toBe(false);
+    expect(farRes.outsideZone).toBe(true);
+    expect(farRes.activeZoneCode).toBe('Outside study area');
+    expect(farRes.outsideVertexCount).toBe(4);
+    expect(farRes.totalVertexCount).toBe(4);
+
+    // Formatters normalize -0 and tiny negative decimals
+    expect(formatNumber(-0.004, 0)).toBe('0');
+    expect(formatNumber(-0, 1)).toBe('0.0');
+    expect(formatDelta(-0.2, 0, 'm²')).toBe('0 m²');
+    expect(formatDelta(-0.04, 1, 'm')).toBe('0.0 m');
+    expect(formatDelta(12.3, 0, 'm²')).toBe('+12 m²');
   });
 });

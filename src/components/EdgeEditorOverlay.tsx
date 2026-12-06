@@ -71,6 +71,15 @@ export function EdgeEditorOverlay() {
         <div style={{ marginTop: 8 }}>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span>{edge.roadName ? `Road: ${edge.roadName}` : 'Unmapped road edge'}</span>
+            {edge.role === 'road' && edge.notAdjacentToMappedRoad && (
+              <span
+                className="badge warn"
+                title={`Nearest mapped road centerline is ${edge.nearestMappedRoadDistanceM ?? '?'} m away`}
+                data-testid="edge-not-adjacent-badge"
+              >
+                not adjacent to a mapped road
+              </span>
+            )}
             {edge.role === 'road' && edge.confirmedWidth ? (
               <span className="badge pass" data-testid="edge-confirmed-badge">
                 user-confirmed

@@ -1,0 +1,191 @@
+[
+  {
+    "id": "l-sukhumvit",
+    "label": "L-Shape (Sukhumvit 31m)",
+    "description": "56 m frontage flush to Sukhumvit Rd east reserve (BMA 31 m ROW, near Bang Chak BTS)",
+    "center": [
+      100.605276,
+      13.697872
+    ],
+    "ring": [
+      [
+        100.6049257,
+        13.6979962
+      ],
+      [
+        100.6051479,
+        13.697539
+      ],
+      [
+        100.6053984,
+        13.6976553
+      ],
+      [
+        100.6052952,
+        13.6978676
+      ],
+      [
+        100.605504,
+        13.6979646
+      ],
+      [
+        100.605385,
+        13.6982095
+      ]
+    ],
+    "edges": [
+      {
+        "index": 0,
+        "role": "road",
+        "roadWidthM": 31,
+        "roadName": "ถนนสุขุมวิท",
+        "osmEstimated": false,
+        "widthSource": "bma_dpw_official",
+        "notAdjacentToMappedRoad": false,
+        "nearestMappedRoadDistanceM": 9,
+        "widthSourceNote": "Official BMA GIS ROAD_WIDTH=31 m (ถนนสุขุมวิท, สำนักการโยธา กทม.)"
+      },
+      {
+        "index": 1,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 2,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 3,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 4,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 5,
+        "role": "neighbour",
+        "roadWidthM": 0
+      }
+    ]
+  },
+  {
+    "id": "soi-6m",
+    "label": "6 m Soi Plot",
+    "description": "40 m × 32 m parcel flush to Soi Sukhumvit 97 (6 m estimated ROW, <23 m cap)",
+    "center": [
+      100.606996,
+      13.698197
+    ],
+    "ring": [
+      [
+        100.6068833,
+        13.6979935
+      ],
+      [
+        100.6072239,
+        13.6981343
+      ],
+      [
+        100.6071087,
+        13.6984007
+      ],
+      [
+        100.6067681,
+        13.6982599
+      ]
+    ],
+    "edges": [
+      {
+        "index": 0,
+        "role": "road",
+        "roadWidthM": 6,
+        "roadName": "ซอยสุขุมวิท 97",
+        "osmEstimated": true,
+        "widthSource": "class_default",
+        "notAdjacentToMappedRoad": false,
+        "nearestMappedRoadDistanceM": 4.5,
+        "widthSourceNote": "About 6 m, typically within ±2 m (calibrated p90 error; not a guarantee)"
+      },
+      {
+        "index": 1,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 2,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 3,
+        "role": "neighbour",
+        "roadWidthM": 0
+      }
+    ]
+  },
+  {
+    "id": "corner-unequal",
+    "label": "Corner Plot (31m + 6m)",
+    "description": "Corner parcel flush to Sukhumvit Rd (31 m) & Soi Sukhumvit 85 (6 m BMA)",
+    "center": [
+      100.603095,
+      13.702239
+    ],
+    "ring": [
+      [
+        100.6028338,
+        13.7023019
+      ],
+      [
+        100.6030162,
+        13.7019263
+      ],
+      [
+        100.603357,
+        13.7021751
+      ],
+      [
+        100.6031745,
+        13.7025507
+      ]
+    ],
+    "edges": [
+      {
+        "index": 0,
+        "role": "road",
+        "roadWidthM": 31,
+        "roadName": "ถนนสุขุมวิท",
+        "osmEstimated": false,
+        "widthSource": "bma_dpw_official",
+        "notAdjacentToMappedRoad": false,
+        "nearestMappedRoadDistanceM": 9,
+        "widthSourceNote": "Official BMA GIS ROAD_WIDTH=31 m (ถนนสุขุมวิท, สำนักการโยธา กทม.)"
+      },
+      {
+        "index": 1,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 2,
+        "role": "neighbour",
+        "roadWidthM": 0
+      },
+      {
+        "index": 3,
+        "role": "road",
+        "roadWidthM": 6,
+        "roadName": "ซอยสุขุมวิท 85",
+        "osmEstimated": false,
+        "widthSource": "bma_district_official",
+        "notAdjacentToMappedRoad": false,
+        "nearestMappedRoadDistanceM": 8.2,
+        "widthSourceNote": "Official BMA GIS ROAD_WIDTH=6 m (สุขุมวิท 85 (ซอยวัฒนคาม 2), สำนักงานเขตพระโขนง)"
+      }
+    ]
+  }
+]

@@ -305,9 +305,19 @@ test.describe('Bangkok Plot Feasibility 3D E2E & Adversarial Suite', () => {
     await page.getByTestId('data-quality-toggle').click();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/07-binding-rules-drawer.png` });
 
-    // Empty state check & screenshot
+    // Empty state + unfinished mid-draw vertex clear check & screenshot
     await page.getByRole('button', { name: 'Clear' }).click();
     await expect(page.getByText(/No active plot/i)).toBeVisible();
+    if (box) {
+      // Place 2 unfinished polygon vertices without closing, then click Clear again
+      await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.45);
+      await page.waitForTimeout(60);
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.45);
+      await page.waitForTimeout(60);
+      await page.getByRole('button', { name: 'Clear' }).click();
+      await expect(page.getByText(/No active plot/i)).toBeVisible();
+      await expect(page.getByTestId('kpi-plot-area')).toBeHidden();
+    }
     await page.screenshot({ path: `${SCREENSHOT_DIR}/08-empty-state.png` });
 
     // Out-of-zone error check by zooming far out and drawing plot across expressway west boundary

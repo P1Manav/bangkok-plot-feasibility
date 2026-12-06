@@ -141,6 +141,8 @@ export interface PlotEdgeInput {
   confirmedWidth?: boolean;
   widthSource?: string;
   widthSourceNote?: string;
+  notAdjacentToMappedRoad?: boolean;
+  nearestMappedRoadDistanceM?: number;
 }
 
 export interface ResolvedEdgeInfo extends PlotEdgeInput {
@@ -302,6 +304,8 @@ export interface FeasibilityResult {
   repairedFromSelfIntersection: boolean;
   outsideZone: boolean;
   straddlingZone: boolean;
+  outsideVertexCount?: number;
+  totalVertexCount?: number;
   activeZoneCode: string;
   plotAreaSqm: number;
   plotPerimeterM: number;

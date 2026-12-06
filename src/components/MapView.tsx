@@ -8,7 +8,7 @@ import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geo
 import type { FloorSlice, GhostStage, LngLatRing } from '../engine';
 import { useAppStore } from '../store/useAppStore';
 import { normalizePlotRingCcw } from '../utils/osmRoadPrefill';
-import { PLOT_PRESETS } from '../utils/presets';
+import { PLOT_PRESETS, resolvePreset } from '../utils/presets';
 
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
@@ -124,6 +124,7 @@ export function MapView() {
   const siteData = useAppStore((s) => s.siteData);
   const theme = useAppStore((s) => s.theme);
   const drawMode = useAppStore((s) => s.drawMode);
+  const clearCounter = useAppStore((s) => s.clearCounter);
   const activePresetId = useAppStore((s) => s.activePresetId);
   const plotRingLngLat = useAppStore((s) => s.plotRingLngLat);
   const selectedEdgeIndex = useAppStore((s) => s.selectedEdgeIndex);
@@ -606,6 +607,13 @@ export function MapView() {
     const draw = drawRef.current;
     if (!draw) return;
     const key = ringKey(plotRingLngLat);
+    if (plotRingLngLat.length === 0) {
+      suppressDrawSyncRef.current = true;
+      draw.clear();
+      lastSyncedKeyRef.current = '';
+      suppressDrawSyncRef.current = false;
+      return;
+    }
     if (key === lastSyncedKeyRef.current) return;
 
     suppressDrawSyncRef.current = true;
@@ -625,17 +633,17 @@ export function MapView() {
       }
     }
     suppressDrawSyncRef.current = false;
-  }, [plotRingLngLat]);
+  }, [plotRingLngLat, clearCounter]);
 
   // Fly map when preset changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !activePresetId) return;
-    const preset = PLOT_PRESETS.find((p) => p.id === activePresetId);
+    const preset = resolvePreset(activePresetId, siteData?.roads);
     if (preset) {
       map.easeTo({ center: preset.center, zoom: 17.5, pitch: 58, bearing: -22, duration: 550 });
     }
-  }, [activePresetId]);
+  }, [activePresetId, siteData]);
 
   // Push FeasibilityResult ghost slices, concept slices, and edge overlays to MapLibre
   useEffect(() => {
@@ -645,7 +653,7 @@ export function MapView() {
     const emptyFC: FeatureCollection = { type: 'FeatureCollection', features: [] };
     const stages: GhostStage[] = ['plot', 'setbacks', 'height_plane', 'caps', 'far_mass'];
 
-    if (!result || !result.valid) {
+    if (plotRingLngLat.length < 3 || !result || !result.valid) {
       for (const st of stages) {
         (map.getSource(`ghost-${st}`) as maplibregl.GeoJSONSource | undefined)?.setData(emptyFC);
       }
@@ -707,7 +715,7 @@ export function MapView() {
       })),
     };
     (map.getSource('plot-edge-midpoints') as maplibregl.GeoJSONSource | undefined)?.setData(edgePoints);
-  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility, mapLoaded]);
+  }, [result, selectedConcept, selectedEdgeIndex, ghostVisibility, mapLoaded, plotRingLngLat]);
 
   // Toggle context buildings visibility & theme tint without destroying TerraDraw
   useEffect(() => {
